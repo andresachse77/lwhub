@@ -1,0 +1,954 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LWHub &bull; Zug: bis zu drei Züge am Tag – Konzept</title>
+<style>
+  @import url('../assets/css/fonts.css'); /* selbst gehostet */
+  :root {
+    --bg-primary: #0e1117; --bg-secondary: #161b22; --bg-tertiary: #21262d;
+    --border-color: #30363d; --accent: #58a6ff; --success: #3fb950; --warning: #d29922; --danger: #f85149;
+    --text-primary: #f0f6fc; --text-secondary: #8b949e; --text-muted: #6e7681;
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --font-mono: SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
+    --gold: #f0a500; --red: #e05545; --green: #2ecb7a; --blue: #4a9eff; --purple: #9b6dff; --soft: #7a8498;
+    --tap: 48px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg-primary); color: var(--text-primary); font-family: var(--font-sans); line-height: 1.6; padding: 32px 16px; display: flex; justify-content: center; }
+  .container { max-width: 1040px; width: 100%; min-width: 0; }
+  .header { border-bottom: 1px solid var(--border-color); padding-bottom: 24px; margin-bottom: 36px; display: flex; flex-direction: column; gap: 12px; }
+  .badge-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .badge { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .5px; padding: 3px 9px; border-radius: 20px; background: var(--bg-tertiary); color: var(--text-secondary); border: 1px solid var(--border-color); text-decoration: none; }
+  .badge.blue { background: rgba(88,166,255,.15); color: var(--accent); border-color: rgba(88,166,255,.3); }
+  .badge.green { background: rgba(63,185,80,.15); color: var(--success); border-color: rgba(63,185,80,.3); }
+  .badge.amber { background: rgba(210,153,34,.15); color: var(--warning); border-color: rgba(210,153,34,.3); }
+  h1 { font-size: 28px; font-weight: 700; color: #fff; line-height: 1.25; }
+  .subtitle { color: var(--text-secondary); font-size: 15px; }
+  section { margin-bottom: 48px; }
+  h2 { font-size: 20px; font-weight: 600; margin-bottom: 16px; padding-bottom: 8px; border-bottom: 1px solid var(--border-color); }
+  h3 { font-size: 16px; margin: 18px 0 8px; }
+  p { color: var(--text-secondary); margin-bottom: 12px; font-size: 14px; }
+  ul, ol { margin: 0 0 16px 24px; color: var(--text-secondary); font-size: 14px; }
+  li { margin-bottom: 6px; }
+  strong, b { color: var(--text-primary); }
+  code { font-family: var(--font-mono); font-size: 12.5px; background: var(--bg-tertiary); padding: 1px 6px; border-radius: 4px; color: var(--text-primary); word-break: break-word; }
+  .card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin: 16px 0; }
+  .card { background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 10px; padding: 14px 16px; }
+  .card h4 { font-size: 15px; margin-bottom: 6px; display: flex; align-items: center; gap: 8px; }
+  .card p { font-size: 13px; margin-bottom: 0; }
+  .card.rec { border-color: rgba(63,185,80,.6); box-shadow: 0 0 0 1px rgba(63,185,80,.25) inset; }
+  .vid { font-family: var(--font-mono); font-size: 12px; color: var(--gold); background: rgba(240,165,0,.12); border: 1px solid rgba(240,165,0,.3); padding: 1px 7px; border-radius: 999px; }
+  .table-wrap { overflow-x: auto; margin-bottom: 16px; border: 1px solid var(--border-color); border-radius: 10px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; min-width: 560px; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border-color); vertical-align: top; color: var(--text-secondary); }
+  th { background: var(--bg-secondary); color: var(--text-primary); font-weight: 600; }
+  tr:last-child td { border-bottom: none; }
+  td.good { color: var(--success); } td.mid { color: var(--warning); } td.bad { color: var(--danger); }
+  .note { border-left: 3px solid var(--accent); background: rgba(88,166,255,.08); padding: 10px 14px; border-radius: 0 6px 6px 0; margin: 14px 0; font-size: 13.5px; color: var(--text-secondary); }
+  .note.warn { border-left-color: var(--warning); background: rgba(210,153,34,.08); }
+  .footer { color: var(--text-muted); font-size: 12px; border-top: 1px solid var(--border-color); padding-top: 16px; text-align: center; }
+  .back-to-app { position: fixed; top: 12px; right: 12px; z-index: 1000; padding: 7px 14px; border-radius: 999px;
+    background: rgba(13,17,23,.92); border: 1px solid rgba(240,165,0,.45); color: #f0a500; font: 600 13px/1 system-ui, sans-serif;
+    text-decoration: none; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+
+  /* ══ Testbereich ══ */
+  .variants { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; width: 100%; max-width: 720px; margin: 0 auto 10px; }
+  .vbtn { min-height: 56px; padding: 6px 4px; border-radius: 12px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-secondary); font: inherit; font-size: 12px; line-height: 1.25; cursor: pointer; }
+  .vbtn b { display: block; font-size: 16px; color: var(--text-primary); }
+  .vbtn.on { border-color: rgba(240,165,0,.6); background: rgba(240,165,0,.12); color: var(--gold); }
+  .vbtn.on b { color: var(--gold); }
+  .vdesc { max-width: 720px; text-align: center; font-size: 13.5px; color: var(--text-secondary); min-height: 44px; margin: 0 auto 14px; }
+  .vdesc b { color: var(--gold); }
+  .device { margin: 0 auto; background: #000; width: 100%; max-width: 400px; border: 10px solid #000; border-radius: 34px; box-shadow: 0 0 0 1px #333, 0 24px 60px rgba(0,0,0,.55); }
+  .screen { position: relative; height: 780px; overflow: hidden; background: #0c0e14; display: flex; flex-direction: column; color: #dde1ec; font-family: Inter, var(--font-sans); line-height: 1.4; border-radius: 24px; font-size: 14px; }
+  @media (max-width: 760px) {
+    body { padding: 20px 0; }
+    .container > :not(#try), #try > h2, #try > p, #try > .note { padding-left: 16px; padding-right: 16px; }
+    .variants { padding: 0 10px; }
+    .device { border: 0; border-radius: 0; box-shadow: none; max-width: none; }
+    .screen { border-radius: 0; height: 100dvh; }
+  }
+
+  /* App-Kopf im Mockup */
+  .m-top { flex: none; padding: 8px 12px; background: #141720; border-bottom: 1px solid rgba(255,255,255,.08); display: flex; align-items: center; gap: 8px; min-height: 60px; }
+  .m-top b { font-family: Rajdhani, var(--font-sans); font-size: 20px; color: var(--gold); }
+  .m-top .kw { margin-left: auto; display: flex; align-items: center; gap: 2px; font-weight: 700; font-size: 14px; }
+  .m-top .kw button { width: 40px; height: 40px; border-radius: 12px; border: 1px solid rgba(255,255,255,.12); background: transparent; color: #dde1ec; font-size: 16px; }
+  .m-body { flex: 1; overflow-y: auto; padding: 10px 10px 90px; }
+  .m-body.np { padding: 0; display: flex; flex-direction: column; }
+  .muted { color: var(--soft); font-size: 12.5px; }
+  .gold { color: var(--gold); }
+  .btn { min-height: var(--tap); padding: 0 16px; border-radius: 12px; border: 1px solid rgba(255,255,255,.14); background: #1c2030; color: #dde1ec; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+  .btn.goldb { background: var(--gold); border-color: var(--gold); color: #111; }
+  .btn.danger { background: transparent; color: #ff9f94; border-color: rgba(224,85,69,.45); }
+  .btn.ok { background: rgba(46,203,122,.16); border-color: rgba(46,203,122,.5); color: #7ee2a8; }
+  .btn.wide { width: 100%; }
+  .btn.sm { min-height: 40px; font-size: 13px; padding: 0 12px; }
+  .btn.add { width: 100%; border-style: dashed; color: var(--gold); border-color: rgba(240,165,0,.45); background: transparent; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .grow { flex: 1; min-width: 0; }
+  .pill { flex: none; font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(255,255,255,.15); color: var(--soft); white-space: nowrap; }
+  .pill.st-plan { color: #9cc7ff; border-color: rgba(74,158,255,.45); }
+  .pill.st-ok { color: #7ee2a8; border-color: rgba(46,203,122,.5); }
+  .pill.st-no { color: #ff9f94; border-color: rgba(224,85,69,.5); }
+  .pill.st-done { color: #c9b3ff; border-color: rgba(155,109,255,.5); }
+  .pill.open { color: var(--gold); border-color: rgba(240,165,0,.45); }
+  .warn { color: #ffcf6b; font-size: 12.5px; }
+  .err { color: #ff9f94; font-size: 12.5px; }
+  .okt { color: #7ee2a8; font-size: 12.5px; }
+  .chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+  .chip { flex: none; min-height: 44px; min-width: 52px; padding: 0 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,.13); background: #1a1e2a; color: #dde1ec; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; line-height: 1.1; }
+  .chip small { display: block; font-size: 10.5px; color: var(--soft); font-weight: 500; }
+  .chip.on { border-color: rgba(240,165,0,.6); background: rgba(240,165,0,.14); color: var(--gold); }
+  .seg { display: flex; background: #1a1e2a; border-radius: 12px; padding: 3px; gap: 3px; }
+  .seg button { flex: 1; min-height: 42px; border: 0; border-radius: 10px; background: transparent; color: var(--soft); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .seg button.on { background: #2b3242; color: #fff; }
+  .seg button.on.c-ok { background: rgba(46,203,122,.25); color: #7ee2a8; }
+  .seg button.on.c-no { background: rgba(224,85,69,.25); color: #ff9f94; }
+  .seg button.on.c-done { background: rgba(155,109,255,.25); color: #c9b3ff; }
+  .box { background: #141822; border: 1px solid rgba(255,255,255,.08); border-radius: 14px; padding: 10px 12px; margin-bottom: 10px; }
+  .box h4 { font-size: 15px; display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .box.today { border-color: rgba(240,165,0,.45); }
+
+  /* Zug-Zeile (A, C, F …) */
+  .tr { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 6px 8px; margin: 0 -4px; border-radius: 10px; cursor: pointer; }
+  .tr:hover { background: rgba(255,255,255,.03); }
+  .tr + .tr { border-top: 1px solid rgba(255,255,255,.05); }
+  .tr .num { flex: none; width: 34px; height: 34px; border-radius: 10px; background: rgba(240,165,0,.13); color: var(--gold); font-weight: 800; display: flex; align-items: center; justify-content: center; font-size: 14px; }
+  .tr .num.n3 { background: rgba(155,109,255,.15); color: #c9b3ff; }
+  .tr .who { font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tr .who.empty { color: var(--gold); font-weight: 600; }
+  .tr .meta { font-size: 12px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tr .chev { color: var(--soft); font-size: 18px; }
+
+  /* D: Raster */
+  .grid { display: grid; gap: 4px; }
+  .grid .gh { font-size: 12px; font-weight: 700; color: var(--soft); text-align: center; padding: 4px 0; }
+  .grid .gd { font-weight: 700; font-size: 13px; display: flex; flex-direction: column; justify-content: center; }
+  .grid .gd small { color: var(--soft); font-weight: 500; font-size: 11px; }
+  .cell { min-height: 58px; border-radius: 10px; border: 1px solid rgba(255,255,255,.08); background: #161a24; padding: 5px 6px; font-size: 12.5px; cursor: pointer; text-align: left; color: #dde1ec; font-family: inherit; overflow: hidden; }
+  .cell b { display: block; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cell span { color: var(--soft); font-size: 11px; }
+  .cell.empty { border-style: dashed; color: var(--gold); }
+  .cell.none { border-style: dashed; color: var(--soft); text-align: center; font-size: 20px; }
+  .cell.c-ok { border-color: rgba(46,203,122,.5); }
+  .cell.c-no { border-color: rgba(224,85,69,.55); }
+  .cell.c-done { border-color: rgba(155,109,255,.5); }
+  .cell.has-warn { box-shadow: inset 0 0 0 1px rgba(240,165,0,.6); }
+
+  /* B: Zeitstrahl */
+  .tl { position: relative; margin: 36px 0 0 44px; }
+  .tl .hr { position: absolute; left: -44px; right: 0; border-top: 1px solid rgba(255,255,255,.06); font-size: 11px; color: var(--soft); }
+  .tl .hr span { position: relative; top: -8px; background: #0c0e14; padding-right: 4px; }
+  .tl .reset { position: absolute; left: -44px; right: 0; border-top: 2px dashed rgba(224,85,69,.7); font-size: 11px; color: #ff9f94; }
+  .tl .reset span { position: relative; top: -16px; left: 44px; }
+  .tl .now { position: absolute; left: -6px; right: 0; border-top: 2px solid var(--gold); z-index: 3; }
+  .tl .col { position: absolute; top: 0; bottom: 0; }
+  .tl .blk { position: absolute; left: 3px; right: 3px; border-radius: 8px; font-size: 11px; padding: 3px 5px; overflow: hidden; line-height: 1.2; }
+  .blk.meld { background: rgba(74,158,255,.28); border: 1px solid rgba(74,158,255,.6); }
+  .blk.nach { background: rgba(240,165,0,.25); border: 1px solid rgba(240,165,0,.6); }
+  .blk.prep { background: repeating-linear-gradient(135deg, rgba(255,255,255,.05) 0 6px, transparent 6px 12px); border: 1px dashed rgba(255,255,255,.15); color: var(--soft); }
+  .blk.dep { background: rgba(46,203,122,.28); border: 1px solid rgba(46,203,122,.6); }
+  .tl .colh { position: absolute; top: -26px; left: 3px; right: 3px; text-align: center; font-weight: 700; font-size: 12px; color: var(--gold); cursor: pointer; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px; font-size: 11.5px; color: var(--soft); margin: 4px 0 8px; }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 3px; }
+  .legend .l1 { background: rgba(74,158,255,.5); } .legend .l2 { background: rgba(240,165,0,.5); } .legend .l3 { background: rgba(46,203,122,.5); }
+
+  /* E: Heute */
+  .clock { display: flex; align-items: center; gap: 10px; }
+  .clock input[type=range] { flex: 1; height: 40px; accent-color: var(--gold); }
+  .clock b { font-size: 22px; font-family: Rajdhani, var(--font-sans); color: var(--gold); min-width: 64px; }
+  .phase { font-size: 13px; font-weight: 700; padding: 8px 10px; border-radius: 10px; margin: 6px 0; }
+  .phase.p-wait { background: rgba(255,255,255,.05); color: var(--soft); }
+  .phase.p-meld { background: rgba(74,158,255,.15); color: #9cc7ff; }
+  .phase.p-nach { background: rgba(240,165,0,.15); color: #ffcf6b; }
+  .phase.p-late { background: rgba(224,85,69,.18); color: #ff9f94; }
+  .phase.p-run { background: rgba(46,203,122,.14); color: #7ee2a8; }
+  .phase.p-done { background: rgba(155,109,255,.15); color: #c9b3ff; }
+  .big { font-size: 19px; font-weight: 800; }
+
+  /* F: Assistent */
+  .steps { display: flex; gap: 4px; margin-bottom: 10px; }
+  .steps i { flex: 1; height: 5px; border-radius: 3px; background: #2a303c; }
+  .steps i.on { background: var(--gold); }
+  .foot { position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 12px; background: #141720; border-top: 1px solid rgba(255,255,255,.08); display: flex; gap: 8px; z-index: 5; }
+  .foot .btn { flex: 1; }
+  .skip { text-decoration: line-through; color: var(--soft); }
+  .ol { list-style: none; margin: 0; padding: 0; }
+  .ol li { display: flex; gap: 8px; align-items: center; min-height: 40px; border-bottom: 1px solid rgba(255,255,255,.05); margin: 0; font-size: 14px; color: #dde1ec; }
+
+  /* G: Regeln */
+  .fld { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; font-size: 12.5px; color: var(--soft); }
+  .fld.inline { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
+  select, input.tx, input[type=time], input[type=number], textarea { min-height: var(--tap); border-radius: 12px; border: 1px solid rgba(255,255,255,.14); background: #1c2030; color: #dde1ec; font: inherit; font-size: 16px; padding: 0 10px; width: 100%; }
+  input[type=time] { width: 118px; }
+  input[type=number] { width: 96px; }
+  textarea { padding: 10px; min-height: 260px; font-size: 13px; font-family: var(--font-mono); line-height: 1.45; }
+  .tm { display: flex; align-items: center; gap: 6px; color: #dde1ec; }
+  .wk7 { display: grid; grid-template-columns: 40px 1fr; gap: 6px; align-items: center; margin-bottom: 10px; }
+  .wk7 span { font-weight: 700; font-size: 13px; }
+  .calc { font-size: 13px; background: #10131b; border-radius: 10px; padding: 8px 10px; margin-top: 6px; }
+  .calc div { display: flex; justify-content: space-between; gap: 8px; }
+
+  /* H: Los */
+  .wheel { width: 180px; height: 180px; margin: 10px auto; border-radius: 50%; border: 6px solid rgba(240,165,0,.6); display: flex; align-items: center; justify-content: center; text-align: center; font-size: 20px; font-weight: 800; background: radial-gradient(circle, #1c2030 55%, #141822 56%); padding: 14px; transition: transform .9s cubic-bezier(.2,.8,.2,1); }
+  .wheel.spin { transform: rotate(720deg); }
+  .pool { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+  .pool span { font-size: 12px; padding: 3px 8px; border-radius: 999px; background: #1a1e2a; border: 1px solid rgba(255,255,255,.08); }
+  .pool span.x { text-decoration: line-through; color: var(--soft); }
+
+  /* I: Ablauf */
+  .ev { display: flex; gap: 10px; min-height: 52px; align-items: center; border-bottom: 1px solid rgba(255,255,255,.05); }
+  .ev .t { flex: none; width: 52px; font-weight: 800; font-family: Rajdhani, var(--font-sans); font-size: 17px; color: var(--gold); }
+  .ev .t.p1 { color: var(--soft); }
+  .ev .tick { flex: none; width: 44px; height: 44px; border-radius: 12px; border: 1px solid rgba(255,255,255,.15); background: transparent; color: #7ee2a8; font-size: 18px; cursor: pointer; }
+  .ev.done { opacity: .45; }
+  .ev.done .tick { background: rgba(46,203,122,.2); }
+  .dayh { position: sticky; top: -10px; background: #0c0e14; padding: 8px 0 4px; font-weight: 800; color: #fff; z-index: 2; }
+
+  /* Blatt + Hinweis */
+  .sheet-bg { position: absolute; inset: 0; background: rgba(0,0,0,.55); z-index: 20; }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; max-height: 88%; display: flex; flex-direction: column; background: #161a24; border-radius: 20px 20px 0 0; border-top: 1px solid rgba(255,255,255,.15); z-index: 21; }
+  .sheet-grab { width: 44px; height: 5px; border-radius: 3px; background: #4a525e; margin: 8px auto 2px; flex: none; }
+  .sheet-body { overflow-y: auto; padding: 6px 14px 20px; }
+  .sheet h3 { margin: 4px 0 2px; font-size: 18px; }
+  .saved { color: #7ee2a8; font-size: 12.5px; min-height: 18px; }
+  .toast { position: absolute; left: 10px; right: 10px; bottom: 12px; z-index: 25; display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 6px 6px 6px 14px; border-radius: 14px; background: #2b333f; border: 1px solid #3f4855; box-shadow: 0 8px 24px rgba(0,0,0,.45); font-size: 14px; visibility: hidden; pointer-events: none; opacity: 0; transform: translateY(20px); transition: transform .2s, opacity .2s, visibility 0s .2s; }
+  .toast.on { transform: none; opacity: 1; visibility: visible; pointer-events: auto; transition: transform .2s, opacity .2s; }
+  .toast span { flex: 1; min-width: 0; }
+  .toast button { flex: none; height: 48px; padding: 0 14px; border-radius: 10px; border: 0; background: transparent; color: var(--gold); font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; }
+  .toast button[hidden] { display: none; }
+  .foot ~ .toast { bottom: 80px; }
+</style>
+</head>
+<body>
+<div class="container">
+
+<div class="header">
+  <div class="badge-row">
+    <span class="badge blue">Konzept · Stand 06.12.2026</span>
+    <span class="badge amber">Spiel ändert sich ab Mo 07.12.</span>
+    <span class="badge">Mockup speichert nichts</span>
+    <a class="badge green" href="#try">▶ Zum Ausprobieren</a>
+  </div>
+  <h1>Zug: bis zu drei Züge am Tag planen</h1>
+  <p class="subtitle">Ab Montag gibt es im Spiel einen zweiten kostenlosen Zug, ein dritter lässt sich kaufen; zwischen zwei Abfahrten liegen 4 Stunden. Der Zugplaner kennt bisher nur einen Zug pro Tag. Hier sind die Regeln aus dem Vorschlag von MannDesFeuers (Mail vom 06.12.) als Daten aufgeschrieben, dazu zehn Handy-Varianten zum Ausprobieren.</p>
+</div>
+
+<section>
+  <h2>1. Was heute nicht passt</h2>
+  <ul>
+    <li><b>Ein Zug pro Tag ist fest eingebaut.</b> In der Tabelle <code>zug_schedule</code> ist <code>(alliance, event_date, ruleset_key)</code> eindeutig. Ein zweiter Eintrag am selben Tag geht gar nicht.</li>
+    <li><b>Nur ein Verfahren.</b> Der Planer arbeitet nur mit der Warteschlange (<code>zug_queue</code>, also der Alphabetliste). Für Zug 2 gibt es je Wochentag ein anderes Verfahren: MVP, Los, Losrad, Belohnung, Spiel.</li>
+    <li><b>Keine Uhrzeiten.</b> Es gibt kein Meldefenster, keine Nachbestimmung und keine Abfahrtszeit. Genau daran hängt aber, wann R4 einen neuen Schaffner bestimmen muss.</li>
+    <li><b>Doppelte werden nur für den Schaffner gezählt</b> (eine Woche, ein Mal). Dass der VIP in der Woche weder Schaffner noch VIP war, prüft niemand.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>2. Die Regeln aus der Mail als Daten</h2>
+  <div class="table-wrap"><table>
+    <tr><th>Tag</th><th>Zug 1</th><th>Zug 2</th><th>Was der LWHub dafür braucht</th></tr>
+    <tr><td><b>Mo</b></td><td>Alphabetliste</td><td>MVP VS-Allianzduell (Sparwoche → MVP Allianzspenden, 7,2-Mio-Woche → deren Gewinner)</td><td>Auswahl „Art der Woche“; Name eintragen</td></tr>
+    <tr><td><b>Di</b></td><td>Alphabetliste</td><td>MVP der Allianzsterne</td><td>Name eintragen</td></tr>
+    <tr><td><b>Mi</b></td><td>Alphabetliste</td><td>Auslosung aus den Allianzsternen</td><td>Los ziehen (im LWHub oder Ergebnis eintragen)</td></tr>
+    <tr><td><b>Do</b></td><td>Alphabetliste</td><td>Auslosung aus den Allianzsternen</td><td>wie Mi</td></tr>
+    <tr><td><b>Fr</b></td><td>Alphabetliste</td><td>Losrad auf Discord: Zahl = Platz in der Stärke-Rangliste</td><td>Zahl eingeben → Mitglied auf diesem Platz (Stärke aus dem Scan)</td></tr>
+    <tr><td><b>Sa</b></td><td>Alphabetliste</td><td>Belohnung für Besonderes, R4/R5 bestimmen</td><td>Name + Grund</td></tr>
+    <tr><td><b>So</b></td><td>Alphabetliste</td><td>Spiel-/Quiz-Tag, Bestimmung pünktlich 20:00</td><td>Name eintragen</td></tr>
+  </table></div>
+  <div class="card-grid">
+    <div class="card"><h4>⏰ Zeitfenster</h4><p>Zug 1: melden 11:30–13:30, sonst Nachbestimmung 13:30–14:00. Zug 2: melden 18:00–20:00, Nachbestimmung 20:00–20:15. Nach der Einsetzung braucht der Zug 4 h bis zur Abfahrt.</p></div>
+    <div class="card"><h4>🔁 Keine Doppelten</h4><p>Jeder höchstens einmal pro Woche Schaffner. Bei Überschneidung hat Zug 2 Vorrang, in der Alphabetliste wird übersprungen, der Nächste rückt nach. Neue Mitglieder kommen alphabetisch dazu.</p></div>
+    <div class="card"><h4>⭐ VIP</h4><p>Jeder Schaffner wählt einen VIP. Der darf in derselben Woche weder Schaffner noch VIP gewesen sein. Der LWHub kann das beim Eintragen prüfen.</p></div>
+    <div class="card"><h4>📣 Bekanntgabe</h4><p>Sonntags per Allianz-Mail für die kommende Woche, die Schaffner bekommen zusätzlich eine DM. Der LWHub kann den Text fertig zum Kopieren liefern.</p></div>
+  </div>
+  <div class="note warn"><b>Rechnung mit den Zeiten aus der Mail:</b> Zug 1 fährt spätestens um 17:30 (bei Nachbestimmung 18:00). Zug 2 fährt zwischen 22:00 und 00:15. Ein <b>dritter</b> (gekaufter) Zug könnte frühestens 4 h später fahren, also gegen 04:15. Das liegt nach dem Tageswechsel im Spiel. Variante G rechnet das live nach und zeigt es an.</div>
+</section>
+
+<section>
+  <h2>3. Gilt für alle Varianten</h2>
+  <ul>
+    <li><b>Datenbank:</b> <code>zug_schedule</code> bekommt eine Spalte <code>train_no</code> (1–3). Eindeutig wird dann <code>(alliance, event_date, train_no)</code>. Alte Einträge werden zu Zug 1. Dazu kommen die Spalten <code>method</code>, <code>reported_at</code> (eingesetzt um) und <code>vip_name</code> (gibt es schon).</li>
+    <li><b>Zug-Vorlagen</b> (neue Tabelle <code>zug_trains</code>): je Zug ein Meldefenster, ein Nachbestimmungsfenster und ein Verfahren je Wochentag, dazu für alle Züge Vorlauf (4 h) und Abstand (4 h). Alles einstellbar für R4/R5.</li>
+    <li><b>Zug hinzufügen und löschen:</b> „＋ Zug“ an jedem Tag, höchstens 3. Löschen mit „Rückgängig“ unten wie in der Verwaltung, kein Nachfragen. Zug 1 bleibt immer.</li>
+    <li><b>Alles speichert sofort</b> (wie in der Verwaltung), mit „✓ gespeichert“ im Blatt.</li>
+    <li><b>Prüfungen beim Eintragen:</b> Schaffner doppelt in der Woche, VIP schon Schaffner oder VIP, Schaffner = VIP. Die Alphabetliste überspringt automatisch, wer in der Woche Zug 2 hat.</li>
+    <li><b>Ansicht für alle (/train):</b> zeigt pro Tag alle Züge mit Uhrzeiten. Die Varianten unten sind der R4-Planer (/train/plan).</li>
+    <li><b>Tippflächen</b> mindestens 48 px, Felder 16 px Schrift.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>4. Zehn Varianten</h2>
+  <div class="table-wrap"><table>
+    <tr><th>#</th><th>Idee</th><th>Gut für</th><th>Schwäche</th></tr>
+    <tr><td><span class="vid">A</span></td><td><b>Tageskarten:</b> Woche als Liste, jeder Tag eine Karte mit einer Zeile je Zug, „＋ Zug“ unten</td><td class="good">schnell zu verstehen, nah an heute</td><td>lang bei 3 Zügen</td></tr>
+    <tr><td><span class="vid">B</span></td><td><b>Zeitstrahl:</b> ein Tag senkrecht von 10 bis 6 Uhr, Meldefenster, Nachbestimmung, Abfahrt als Blöcke</td><td class="good">zeigt Abstände und Tageswechsel</td><td class="mid">zum Eintragen umständlich</td></tr>
+    <tr><td><span class="vid">C</span></td><td><b>Reiter je Zug:</b> „Zug 1 · Zug 2 · Zug 3“, darunter die Woche wie heute</td><td class="good">wenig Umbau am bestehenden Planer</td><td class="mid">Doppelte zwischen den Zügen schlecht sichtbar</td></tr>
+    <tr><td><span class="vid">D</span></td><td><b>Wochenraster:</b> Tage × Züge als kleine Kacheln</td><td class="good">ganze Woche auf einen Blick</td><td class="mid">Namen werden abgeschnitten</td></tr>
+    <tr><td><span class="vid">E</span></td><td><b>Heute live:</b> nur der aktuelle Tag, Phase und Countdown, Knöpfe „gemeldet“ / „nicht gemeldet → Ersatz“</td><td class="good">für den R4 im Dienst, Puffer klar</td><td>keine Wochenplanung</td></tr>
+    <tr><td><span class="vid">F</span></td><td><b>Assistent „Woche planen“:</b> 4 Schritte: Alphabetliste, Zug 2, Prüfen, Bekanntgabe</td><td class="good">Sonntagsplanung ohne Fehler</td><td class="mid">für kleine Änderungen zu lang</td></tr>
+    <tr><td><span class="vid">G</span></td><td><b>Regeln einstellen:</b> Zeitfenster, Vorlauf, Verfahren je Wochentag, mit Prüfung, ob alles passt</td><td class="good">macht alles einstellbar</td><td>nur Einstellungen, kein Plan</td></tr>
+    <tr><td><span class="vid">H</span></td><td><b>Losen:</b> Los aus den Allianzsternen ziehen, Losrad-Zahl → Stärke-Rang, Gesperrte durchgestrichen</td><td class="good">nachvollziehbar und fair</td><td>nur für Lostage</td></tr>
+    <tr><td><span class="vid">I</span></td><td><b>Ablauf:</b> alle Termine der Woche nach Uhrzeit, zum Abhaken</td><td class="good">wer muss wann was tun</td><td class="mid">Bearbeiten nur über Antippen</td></tr>
+    <tr><td><span class="vid">J</span></td><td><b>Mail-Vorschau:</b> Plan so, wie er in der Allianz-Mail steht, Namen antippen zum Ändern, Kopieren-Knopf</td><td class="good">spart das Abtippen am Sonntag</td><td class="mid">wenig Übersicht über Zeiten</td></tr>
+  </table></div>
+</section>
+
+<section id="try">
+  <h2>5. Zum Ausprobieren</h2>
+  <p>Woche KW 50 (07.–13.12.). Tippe einen Zug an, um Schaffner, VIP, Verfahren und Status zu ändern. Doppelte werden gelb markiert. Alle Varianten teilen sich dieselben Daten, eine Änderung in A siehst du also auch in D oder J.</p>
+  <div class="variants" id="variants"></div>
+  <div class="vdesc" id="vdesc"></div>
+  <div class="device"><div class="screen" id="screen"></div></div>
+</section>
+
+<section>
+  <h2>6. Empfehlung und offene Fragen</h2>
+  <div class="card-grid">
+    <div class="card rec"><h4><span class="vid">A</span> + <span class="vid">E</span> als Hauptseite</h4><p>Oben „Heute“ (E) als Karte mit Countdown und Knöpfen, darunter die Woche als Tageskarten (A). Das ist fast der heutige Planer, nur mit mehreren Zeilen pro Tag.</p></div>
+    <div class="card rec"><h4><span class="vid">G</span> als ⚙️ Regeln</h4><p>Ein Zahnrad öffnet die Zug-Vorlagen mit Zeitfenstern und Verfahren. So kann MDF alles einstellen, ohne dass wir Code ändern.</p></div>
+    <div class="card"><h4><span class="vid">H</span> + <span class="vid">J</span> als Werkzeuge</h4><p>„🎲 Losen“ erscheint an Tagen mit Los-Verfahren direkt im Blatt; „📋 Bekanntgabe“ liefert sonntags den Mail-Text.</p></div>
+  </div>
+  <h3>Schnell bis Montag (Stufe 1)</h3>
+  <ol>
+    <li>Spalte <code>train_no</code> + neuer eindeutiger Schlüssel, Zug hinzufügen/löschen (max. 3), Anzeige mehrerer Züge pro Tag in Planer und /train.</li>
+    <li>Feste Zeitfenster aus der Mail als Text am Zug anzeigen.</li>
+    <li>Prüfung „schon Schaffner/VIP diese Woche“ über alle Züge.</li>
+  </ol>
+  <h3>Danach (Stufe 2)</h3>
+  <ol>
+    <li>Zug-Vorlagen einstellbar (G), Verfahren je Wochentag, Alphabetliste überspringt Zug-2-Schaffner.</li>
+    <li>Heute-Ansicht mit Status „gemeldet um …“ und Nachbestimmung (E).</li>
+    <li>Losen (H) und Bekanntgabe-Text (J).</li>
+  </ol>
+  <h3>Offene Fragen an MDF</h3>
+  <ul>
+    <li>Wann ist im Spiel der Tageswechsel (02:00 deutscher Zeit?), und gehört ein Zug nach Mitternacht noch zum Vortag?</li>
+    <li>Darf Zug 2 erst eingesetzt werden, wenn Zug 1 abgefahren ist, oder laufen beide Vorbereitungen gleichzeitig?</li>
+    <li>Wer bestimmt den Schaffner für den gekauften Zug 3: der Käufer selbst oder eine Regel?</li>
+    <li>Auslosung aus den Allianzsternen: ein Los pro Person oder ein Los pro Stern?</li>
+    <li>Losrad: Was passiert, wenn auf dem gezogenen Platz jemand steht, der diese Woche schon dran war? Neu drehen oder der Nächste in der Rangliste?</li>
+    <li>Zählt ein Ersatz-Schaffner (bei Nichtmeldung) als „war diese Woche schon Schaffner“?</li>
+  </ul>
+</section>
+
+<div class="footer">LWHub · Konzept Zug mit mehreren Zügen · Grundlage: Mail „Vorschlag für neuen Schaffner“ von MannDesFeuers, 06.12.2026</div>
+</div>
+<a class="back-to-app" href="../">&larr; Zur App</a>
+<script>
+  function backToApp() {
+    try { window.close(); } catch (e) {}
+    setTimeout(function () { location.href = '../'; }, 150);
+    return false;
+  }
+  document.querySelector('.back-to-app').addEventListener('click', function (e) { e.preventDefault(); backToApp(); });
+
+  // ══ Mockup: ein kleiner Zugplaner, zehn Darstellungen. Gespeichert wird nichts. ══
+  var DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+  var DAYL = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+  var DATES = ['07.12.', '08.12.', '09.12.', '10.12.', '11.12.', '12.12.', '13.12.'];
+  var MEMBERS = ['Amsel', 'Ankerfaust', 'Bolzen', 'Brakka', 'Caro', 'Dornfeuer', 'Eiswolf', 'Falkenauge', 'Feuerkralle', 'Gipsy',
+    'Hagel', 'Jade', 'Kobold', 'Lavendel', 'Luna', 'MannDesFeuers', 'Mira', 'Nebelkrähe', 'Odin', 'Pixel',
+    'Quarz', 'Rabe', 'Rost', 'Sturmtief', 'Tigerlilly', 'Ursa', 'Vulkan', 'Wespe', 'Zander'];
+  // Staerke-Rangliste (Platz 1 = staerkstes Mitglied)
+  var POWER = ['Odin', 'Vulkan', 'MannDesFeuers', 'Luna', 'Sturmtief', 'Brakka', 'Eiswolf', 'Rost', 'Falkenauge', 'Jade', 'Dornfeuer', 'Hagel', 'Ursa', 'Zander',
+    'Ankerfaust', 'Rabe', 'Kobold', 'Quarz', 'Feuerkralle', 'Mira', 'Wespe', 'Bolzen', 'Caro', 'Nebelkrähe', 'Gipsy', 'Pixel', 'Lavendel', 'Amsel', 'Tigerlilly'];
+  // Allianzsterne dieser Woche
+  var STARS = { Jade: 5, Caro: 3, Wespe: 3, Pixel: 2, Rabe: 2, Ursa: 1, Amsel: 1, Bolzen: 1, Kobold: 1 };
+
+  var METH = {
+    alpha: { i: '🔤', l: 'Alphabetliste' },
+    vs: { i: '⚔️', l: 'MVP VS-Duell' },
+    smvp: { i: '⭐', l: 'MVP Allianzsterne' },
+    sdraw: { i: '🎟️', l: 'Los aus Allianzsternen' },
+    wheel: { i: '🎡', l: 'Losrad → Stärke-Rang' },
+    reward: { i: '🏅', l: 'Belohnung (R4/R5)' },
+    game: { i: '🎲', l: 'Spiel & Quiz 20:00' },
+    buy: { i: '💶', l: 'Gekauft / frei' }
+  };
+  var WEEKTYPE = { normal: 'MVP VS-Duell', spar: 'Sparwoche: MVP Spenden', big: '7,2-Mio-Woche: Gewinner' };
+  var STL = { plan: 'Geplant', ok: 'Eingesetzt', no: 'Nicht gemeldet', done: 'Abgefahren' };
+
+  // Regeln: Minuten seit 0:00 (ueber 1440 = naechster Tag)
+  var R = {
+    lead: 240, gap: 240, reset: 1560, seq: true,
+    trains: [
+      { meld: [690, 810], nach: [810, 840], week: ['alpha', 'alpha', 'alpha', 'alpha', 'alpha', 'alpha', 'alpha'] },
+      { meld: [1080, 1200], nach: [1200, 1215], week: ['vs', 'smvp', 'sdraw', 'sdraw', 'wheel', 'reward', 'game'] },
+      { meld: [1455, 1500], nach: [1500, 1515], week: ['buy', 'buy', 'buy', 'buy', 'buy', 'buy', 'buy'] }
+    ]
+  };
+
+  var S = { v: 'A', weekType: 'normal', sheet: null, day: 0, cTab: 1, clock: 12 * 60 + 40, fStep: 0, hDay: 2, hRes: '', hNum: '', iDone: {}, mailText: null };
+  var P = [];   // P[tag] = Liste der Zuege
+  var ALPHA_START = MEMBERS.indexOf('Hagel');
+
+  function T(n, d, who, vip) { return { n: n, m: R.trains[n - 1].week[d], who: who || '', vip: vip || '', st: 'plan', sub: '', at: null }; }
+  function initPlan() {
+    P = [];
+    for (var d = 0; d < 7; d++) P.push([T(1, d), T(2, d)]);
+    P[0][1].who = 'Brakka'; P[1][1].who = 'Jade';
+    P[0][0].vip = 'Pixel'; P[0][1].vip = 'Ursa'; P[1][1].vip = 'Caro';
+    assignAlpha();
+    P[2][0].vip = 'Kobold'; // absichtlich: Kobold ist Di Schaffner → Warnung
+  }
+  // Alphabetliste: weiter ab Zeiger, Zug-2-Schaffner der Woche werden uebersprungen
+  function assignAlpha() {
+    var used = {};
+    P.forEach(function (ts) { ts.forEach(function (t) { if (t.m !== 'alpha' && t.who) used[t.who] = 1; }); });
+    var p = ALPHA_START;
+    P.forEach(function (ts) {
+      ts.forEach(function (t) {
+        if (t.m !== 'alpha') return;
+        var skipped = [];
+        for (var k = 0; k < MEMBERS.length; k++) {
+          var name = MEMBERS[(p + k) % MEMBERS.length];
+          if (used[name]) { skipped.push(name); continue; }
+          t.who = name; t.skipped = skipped; used[name] = 1; p = (p + k + 1) % MEMBERS.length; break;
+        }
+      });
+    });
+  }
+  initPlan();
+
+  // ── Helfer ──
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function fm(m) { var x = ((m % 1440) + 1440) % 1440; var s = String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); return m >= 1440 ? s + ' (+1)' : s; }
+  function fmShort(m) { var x = ((m % 1440) + 1440) % 1440; return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); }
+  function pm(s) { var a = s.split(':'); return +a[0] * 60 + +a[1]; }
+  function rules(t) { return R.trains[t.n - 1]; }
+  function depEarly(t) { return rules(t).meld[0] + R.lead; }
+  function depLate(t) { return rules(t).nach[1] + R.lead; }
+  function eff(t) { return t.st === 'no' && t.sub ? t.sub : t.who; }
+  function methLabel(t) { return t.m === 'vs' ? WEEKTYPE[S.weekType] : METH[t.m].l; }
+  function methIcon(t) { return METH[t.m].i; }
+  function find(d, n) { for (var i = 0; i < P[d].length; i++) if (P[d][i].n === n) return P[d][i]; return null; }
+  function where(d, n) { return DAYS[d] + ' Zug ' + n; }
+
+  // Pruefungen fuer einen Zug: Liste von {lvl, msg}
+  function checks(d, n) {
+    var t = find(d, n), out = [];
+    if (!t) return out;
+    var who = eff(t);
+    if (!who) out.push({ lvl: 'open', msg: 'Schaffner noch offen' });
+    if (who && who === t.vip) out.push({ lvl: 'err', msg: 'Schaffner und VIP sind dieselbe Person' });
+    P.forEach(function (ts, dd) {
+      ts.forEach(function (o) {
+        if (dd === d && o.n === n) return;
+        var ow = eff(o);
+        var before = dd < d || (dd === d && o.n < n);
+        if (who && ow === who) out.push({ lvl: 'warn', msg: who + ' ist auch ' + where(dd, o.n) + ' Schaffner' });
+        if (t.vip && before && (ow === t.vip || o.vip === t.vip)) out.push({ lvl: 'warn', msg: 'VIP ' + t.vip + ' war schon ' + (ow === t.vip ? 'Schaffner' : 'VIP') + ' (' + where(dd, o.n) + ')' });
+      });
+    });
+    return out;
+  }
+  function warnCount(d, n) { return checks(d, n).filter(function (c) { return c.lvl !== 'open'; }).length; }
+  function usedWhere(name) {
+    var r = [];
+    P.forEach(function (ts, d) { ts.forEach(function (t) { if (eff(t) === name) r.push(DAYS[d] + ' Z' + t.n); else if (t.vip === name) r.push('VIP ' + DAYS[d]); }); });
+    return r;
+  }
+  function memberOpts(sel, empty) {
+    var h = '<option value="">' + empty + '</option>';
+    MEMBERS.forEach(function (m) {
+      var u = usedWhere(m);
+      h += '<option value="' + esc(m) + '"' + (m === sel ? ' selected' : '') + '>' + esc(m) + (u.length && m !== sel ? ' · ' + u.join(', ') : '') + '</option>';
+    });
+    return h;
+  }
+  function stPill(t) {
+    if (!eff(t)) return '<span class="pill open">offen</span>';
+    return '<span class="pill st-' + t.st + '">' + STL[t.st] + '</span>';
+  }
+
+  // Zug hinzufuegen / loeschen mit Rueckgaengig
+  function addTrain(d) {
+    if (P[d].length >= 3) return;
+    var n = 1; while (find(d, n)) n++;
+    var t = T(n, d); P[d].push(t); P[d].sort(function (a, b) { return a.n - b.n; });
+    S.sheet = { d: d, n: n };
+    toast('Zug ' + n + ' am ' + DAYL[d] + ' hinzugefügt', function () { P[d] = P[d].filter(function (x) { return x !== t; }); S.sheet = null; });
+  }
+  function delTrain(d, n) {
+    var t = find(d, n); if (!t || n === 1) return;
+    var idx = P[d].indexOf(t);
+    P[d].splice(idx, 1); S.sheet = null;
+    toast('Zug ' + n + ' am ' + DAYL[d] + ' gelöscht', function () { P[d].splice(idx, 0, t); });
+  }
+
+  var toastTimer = null, undoFn = null, savedTimer = null;
+  function toast(text, undo) {
+    undoFn = undo || null;
+    S.toast = text;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { S.toast = null; undoFn = null; var el = screen.querySelector('.toast'); if (el) el.classList.remove('on'); }, 5000);
+  }
+
+  // ══ Bausteine ══
+  function trainRow(d, t, opt) {
+    opt = opt || {};
+    var who = eff(t), w = warnCount(d, t.n);
+    var meta = methIcon(t) + ' ' + methLabel(t) + ' · ' + fmShort(rules(t).meld[0]) + '–' + fmShort(rules(t).meld[1]);
+    if (t.vip) meta = '⭐ ' + t.vip + ' · ' + meta;
+    if (t.st === 'no' && t.sub) meta = 'Ersatz für ' + t.who + ' · ' + meta;
+    return '<div class="tr" data-act="open" data-d="' + d + '" data-n="' + t.n + '">' +
+      '<div class="num' + (t.n === 3 ? ' n3' : '') + '">' + t.n + '</div>' +
+      '<div class="grow"><div class="who' + (who ? '' : ' empty') + '">' + (who ? esc(who) : (t.m === 'game' ? 'wird um 20:00 bestimmt' : 'noch offen')) + (w ? ' <span class="warn">⚠ ' + w + '</span>' : '') + '</div>' +
+      '<div class="meta">' + esc(meta) + '</div></div>' + (opt.noPill ? '' : stPill(t)) + '<span class="chev">›</span></div>';
+  }
+  function addBtn(d) {
+    if (P[d].length >= 3) return '';
+    var n = 1; while (find(d, n)) n++;
+    return '<button class="btn add sm" data-act="add" data-d="' + d + '">＋ Zug ' + n + (n === 3 ? ' (gekauft)' : '') + '</button>';
+  }
+  function mTop(title, extra) {
+    return '<div class="m-top"><span>🚂</span><b>' + title + '</b>' + (extra || '<div class="kw"><button>‹</button><span>KW 50</span><button>›</button></div>') + '</div>';
+  }
+  function dayChips(sel, act) {
+    return '<div class="chips">' + DAYS.map(function (x, d) {
+      return '<button class="chip' + (d === sel ? ' on' : '') + '" data-act="' + act + '" data-d="' + d + '">' + x + '<small>' + DATES[d].slice(0, 5) + ' · ' + P[d].length + '🚂</small></button>';
+    }).join('') + '</div>';
+  }
+
+  // ══ Varianten ══
+  var V = {};
+  V.A = { t: 'Tageskarten', d: '<b>A · Tageskarten:</b> Die Woche als Liste. Jeder Tag hat eine Zeile pro Zug und unten „＋ Zug“. Antippen öffnet das Blatt zum Bearbeiten.',
+    r: function () {
+      var h = mTop('Zugplan');
+      h += '<div class="m-body">';
+      P.forEach(function (ts, d) {
+        h += '<div class="box' + (d === 0 ? ' today' : '') + '"><h4>' + DAYL[d] + ' <span class="muted">' + DATES[d] + '</span>' + (d === 0 ? ' <span class="pill open">morgen</span>' : '') + '</h4>';
+        ts.forEach(function (t) { h += trainRow(d, t); });
+        h += addBtn(d) + '</div>';
+      });
+      return h + '</div>';
+    } };
+
+  V.B = { t: 'Zeitstrahl', d: '<b>B · Zeitstrahl:</b> Ein Tag von 10:00 bis 06:00. Blau = Meldefenster, gelb = Nachbestimmung, grün = mögliche Abfahrt. Die rote Linie ist der Tageswechsel im Spiel. Spaltenkopf antippen zum Bearbeiten.',
+    r: function () {
+      var d = S.day, from = 600, to = 1800, px = 0.52;
+      var h = mTop('Zeitstrahl') + '<div class="m-body">' + dayChips(d, 'day');
+      h += '<div class="legend"><span><i class="l1"></i>melden</span><span><i class="l2"></i>Nachbestimmung</span><span><i class="l3"></i>Abfahrt</span></div>';
+      h += '<div class="row">' + addBtn(d) + '</div>';
+      h += '<div class="tl" data-css-h="' + Math.round((to - from) * px) + '">';
+      for (var m = from; m <= to; m += 120) h += '<div class="hr" data-css-top="' + Math.round((m - from) * px) + '"><span>' + fmShort(m) + '</span></div>';
+      h += '<div class="reset" data-css-top="' + Math.round((R.reset - from) * px) + '"><span>Tageswechsel ' + fmShort(R.reset) + '</span></div>';
+      var cols = P[d].length, w = 100 / cols;
+      P[d].forEach(function (t, i) {
+        var r = rules(t);
+        h += '<div class="col" data-css-left="' + (i * w) + '%" data-css-w="' + w + '%">';
+        h += '<div class="colh" data-act="open" data-d="' + d + '" data-n="' + t.n + '">Zug ' + t.n + ' ›</div>';
+        function blk(cls, a, b, txt) { h += '<div class="blk ' + cls + '" data-css-top="' + Math.round((a - from) * px) + '" data-css-h="' + Math.max(16, Math.round((b - a) * px)) + '">' + txt + '</div>'; }
+        blk('meld', r.meld[0], r.meld[1], '<b>' + esc(eff(t) || 'offen') + '</b><br>' + fmShort(r.meld[0]) + '–' + fmShort(r.meld[1]));
+        blk('nach', r.nach[0], r.nach[1], 'R4');
+        blk('prep', r.nach[1], r.meld[0] + R.lead, '4 h Vorlauf');
+        blk('dep', r.meld[0] + R.lead, r.nach[1] + R.lead, '🚂 ' + fmShort(r.meld[0] + R.lead) + '–' + fmShort(r.nach[1] + R.lead));
+        h += '</div>';
+      });
+      h += '</div>';
+      var warns = ruleChecks().filter(function (c) { return c.lvl !== 'ok'; });
+      h += '<div class="box" data-css-mt="16px">' + (warns.length ? warns.map(function (c) { return '<div class="' + c.lvl + '">' + (c.lvl === 'err' ? '⛔ ' : '⚠ ') + esc(c.msg) + '</div>'; }).join('') : '<div class="okt">✓ Zeiten passen zusammen</div>') + '</div>';
+      return h + '</div>';
+    } };
+
+  V.C = { t: 'Reiter je Zug', d: '<b>C · Reiter je Zug:</b> Oben Zug 1, 2, 3. Darunter die Woche nur für diesen Zug, mit Regel-Kopf. Ein Tag ohne diesen Zug bekommt „＋“.',
+    r: function () {
+      var n = S.cTab, r = R.trains[n - 1];
+      var h = mTop('Zugplan') + '<div class="m-body"><div class="seg">' + [1, 2, 3].map(function (k) {
+        return '<button class="' + (k === n ? 'on' : '') + '" data-act="ctab" data-n="' + k + '">Zug ' + k + '</button>';
+      }).join('') + '</div>';
+      h += '<div class="box" data-css-mt="10px"><div class="muted">Meldung ' + fmShort(r.meld[0]) + '–' + fmShort(r.meld[1]) + ' · Nachbestimmung bis ' + fmShort(r.nach[1]) + ' · Abfahrt ' + fmShort(r.meld[0] + R.lead) + '–' + fm(r.nach[1] + R.lead) + '</div></div>';
+      P.forEach(function (ts, d) {
+        var t = find(d, n);
+        h += '<div class="box"><div class="muted">' + DAYL[d] + ' ' + DATES[d] + '</div>';
+        h += t ? trainRow(d, t) : '<button class="btn add sm" data-act="addn" data-d="' + d + '" data-n="' + n + '">＋ Zug ' + n + ' an diesem Tag</button>';
+        h += '</div>';
+      });
+      return h + '</div>';
+    } };
+
+  V.D = { t: 'Wochenraster', d: '<b>D · Wochenraster:</b> Tage × Züge als Kacheln. Farbe = Status, gelber Rand = Prüfung schlägt an. Leere Kachel „＋“ legt Zug 3 an.',
+    r: function () {
+      var h = mTop('Woche') + '<div class="m-body"><div class="grid" data-css-cols="58px 1fr 1fr 1fr">';
+      h += '<div></div><div class="gh">Zug 1<br><span class="muted">' + fmShort(R.trains[0].meld[0]) + '</span></div><div class="gh">Zug 2<br><span class="muted">' + fmShort(R.trains[1].meld[0]) + '</span></div><div class="gh">Zug 3<br><span class="muted">gekauft</span></div>';
+      P.forEach(function (ts, d) {
+        h += '<div class="gd">' + DAYS[d] + '<small>' + DATES[d] + '</small></div>';
+        [1, 2, 3].forEach(function (n) {
+          var t = find(d, n);
+          if (!t) { h += '<button class="cell none" data-act="addn" data-d="' + d + '" data-n="' + n + '">＋</button>'; return; }
+          var who = eff(t), w = warnCount(d, n);
+          h += '<button class="cell' + (who ? ' c-' + t.st : ' empty') + (w ? ' has-warn' : '') + '" data-act="open" data-d="' + d + '" data-n="' + n + '"><b>' + esc(who || 'offen') + '</b><span>' + methIcon(t) + (t.vip ? ' ⭐' + esc(t.vip) : '') + '</span></button>';
+        });
+      });
+      h += '</div><div class="legend" data-css-mt="10px"><span class="pill st-plan">Geplant</span><span class="pill st-ok">Eingesetzt</span><span class="pill st-no">Nicht gemeldet</span><span class="pill st-done">Abgefahren</span></div>';
+      var all = 0; P.forEach(function (ts, d) { ts.forEach(function (t) { all += warnCount(d, t.n); }); });
+      h += '<div class="box">' + (all ? '<span class="warn">⚠ ' + all + ' Hinweise in dieser Woche, gelb umrandete Kacheln antippen</span>' : '<span class="okt">✓ keine Doppelten</span>') + '</div>';
+      return h + '</div>';
+    } };
+
+  function phase(t) {
+    var r = rules(t), c = S.clock;
+    if (t.st === 'ok' && t.at != null) {
+      var dep = t.at + R.lead;
+      if (c >= dep) return { cls: 'p-done', txt: '🚂 abgefahren um ' + fmShort(dep) };
+      return { cls: 'p-run', txt: '✓ eingesetzt ' + fmShort(t.at) + ' · Abfahrt ' + fmShort(dep) + ' · noch ' + dur(dep - c) };
+    }
+    if (t.st === 'done') return { cls: 'p-done', txt: '🚂 abgefahren' };
+    if (c < r.meld[0]) return { cls: 'p-wait', txt: 'Meldung öffnet um ' + fmShort(r.meld[0]) + ' (in ' + dur(r.meld[0] - c) + ')' };
+    if (c < r.meld[1] && t.st !== 'no') return { cls: 'p-meld', txt: '📢 Meldung offen · noch ' + dur(r.meld[1] - c) };
+    if (c < r.nach[1]) return { cls: 'p-nach', txt: '⏳ Nachbestimmung durch R4 · noch ' + dur(r.nach[1] - c) };
+    return { cls: 'p-late', txt: '⛔ Zeitfenster vorbei, Zug fährt erst ' + fmShort(c + R.lead) + ' (später als ' + fmShort(depLate(t)) + ')' };
+  }
+  function dur(m) { return m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60 ? m % 60 + ' min' : '') : m + ' min'; }
+  function nextAlpha(d) {
+    var used = {}; P.forEach(function (ts) { ts.forEach(function (t) { if (eff(t)) used[eff(t)] = 1; }); });
+    var last = 0; P.forEach(function (ts) { ts.forEach(function (t) { if (t.m === 'alpha' && t.who) last = Math.max(last, MEMBERS.indexOf(t.who)); }); });
+    for (var k = 1; k <= MEMBERS.length; k++) { var n = MEMBERS[(last + k) % MEMBERS.length]; if (!used[n]) return n; }
+    return '';
+  }
+
+  V.E = { t: 'Heute live', d: '<b>E · Heute live:</b> Nur der aktuelle Tag. Der Schieber spielt die Uhrzeit durch. Knöpfe „hat sich gemeldet“ (setzt die Abfahrt = jetzt + 4 h) und „nicht gemeldet → Ersatz“ mit Vorschlag.',
+    r: function () {
+      var d = S.day;
+      var h = mTop('Heute', '<span class="muted" data-css-ml="auto">' + DAYL[d] + ' ' + DATES[d] + '</span>') + '<div class="m-body">';
+      h += '<div class="box"><div class="clock"><b>' + fmShort(S.clock) + '</b><input type="range" min="600" max="1560" step="5" value="' + S.clock + '" data-ch="clock"></div><div class="muted">Uhrzeit zum Ausprobieren verschieben</div></div>';
+      P[d].forEach(function (t) {
+        var ph = phase(t), who = eff(t);
+        h += '<div class="box today"><h4><span class="num gold">Zug ' + t.n + '</span><span class="muted">' + methIcon(t) + ' ' + esc(methLabel(t)) + '</span></h4>';
+        h += '<div class="big">' + (who ? esc(who) : '<span class="gold">noch offen</span>') + '</div>';
+        h += '<div class="muted">' + (t.vip ? '⭐ VIP ' + esc(t.vip) + ' · ' : '') + 'melden ' + fmShort(rules(t).meld[0]) + '–' + fmShort(rules(t).meld[1]) + (t.st === 'no' && t.sub ? ' · Ersatz für ' + esc(t.who) : '') + '</div>';
+        h += '<div class="phase ' + ph.cls + '">' + ph.txt + '</div>';
+        if (t.st === 'plan' || t.st === 'no') {
+          h += '<div class="row"><button class="btn ok grow" data-act="eok" data-d="' + d + '" data-n="' + t.n + '"' + (who ? '' : ' disabled') + '>✓ Eingesetzt ' + fmShort(S.clock) + '</button>';
+          if (t.st === 'plan') h += '<button class="btn danger grow" data-act="eno" data-d="' + d + '" data-n="' + t.n + '">✗ Nicht gemeldet</button>';
+          h += '</div>';
+          if (t.st === 'no' && !t.sub) h += '<div class="muted" data-css-mt="8px">Vorschlag (nächster in der Alphabetliste): <b>' + esc(nextAlpha(d)) + '</b></div><button class="btn wide" data-css-mt="6px" data-act="esub" data-d="' + d + '" data-n="' + t.n + '">Als Ersatz eintragen</button>';
+        } else {
+          h += '<button class="btn sm" data-act="ereset" data-d="' + d + '" data-n="' + t.n + '">↺ zurücksetzen</button>';
+        }
+        h += '</div>';
+      });
+      h += addBtn(d) + '<div class="muted" data-css-mt="12px">Andere Tage: ' + DAYS.map(function (x, i) { return '<button class="chip' + (i === d ? ' on' : '') + '" data-act="day" data-d="' + i + '">' + x + '</button>'; }).join(' ') + '</div>';
+      return h + '</div>';
+    } };
+
+  V.F = { t: 'Assistent', d: '<b>F · Assistent „Woche planen“:</b> Sonntags in 4 Schritten: Alphabetliste übernehmen, Zug 2 je Tag festlegen, Doppelte prüfen, Bekanntgabe kopieren.',
+    r: function () {
+      var s = S.fStep, h = mTop('Woche planen', '<span class="muted" data-css-ml="auto">Schritt ' + (s + 1) + '/4</span>') + '<div class="m-body"><div class="steps">' + [0, 1, 2, 3].map(function (i) { return '<i class="' + (i <= s ? 'on' : '') + '"></i>'; }).join('') + '</div>';
+      if (s === 0) {
+        h += '<h4 class="gold">1 · Zug 1 nach Alphabetliste</h4><p class="muted">Weiter ab <b>' + MEMBERS[ALPHA_START] + '</b>. Wer diese Woche Zug 2 hat, wird übersprungen.</p><ul class="ol">';
+        P.forEach(function (ts, d) {
+          var t = find(d, 1);
+          h += '<li><b data-css-w="34px">' + DAYS[d] + '</b><span class="grow">' + esc(t ? t.who : '–') + (t && t.skipped && t.skipped.length ? ' <span class="skip">' + esc(t.skipped.join(', ')) + '</span> <span class="muted">übersprungen</span>' : '') + '</span></li>';
+        });
+        h += '</ul><button class="btn wide" data-css-mt="10px" data-act="realpha">↻ Neu vorschlagen</button>';
+      } else if (s === 1) {
+        h += '<h4 class="gold">2 · Zug 2 je Tag</h4><div class="fld">Art der VS-Woche<select data-ch="weektype">' + Object.keys(WEEKTYPE).map(function (k) { return '<option value="' + k + '"' + (k === S.weekType ? ' selected' : '') + '>' + WEEKTYPE[k] + '</option>'; }).join('') + '</select></div>';
+        P.forEach(function (ts, d) {
+          var t = find(d, 2);
+          h += '<div class="box"><div class="muted">' + DAYL[d] + '</div>' + (t ? trainRow(d, t, { noPill: true }) : addBtn(d)) + '</div>';
+        });
+      } else if (s === 2) {
+        h += '<h4 class="gold">3 · Prüfen</h4>';
+        var any = 0;
+        P.forEach(function (ts, d) { ts.forEach(function (t) {
+          checks(d, t.n).forEach(function (c) { any++; h += '<div class="tr" data-act="open" data-d="' + d + '" data-n="' + t.n + '"><div class="num">' + t.n + '</div><div class="grow"><b>' + DAYS[d] + '</b> <span class="' + (c.lvl === 'open' ? 'muted' : c.lvl) + '">' + esc(c.msg) + '</span></div><span class="chev">›</span></div>'; });
+        }); });
+        if (!any) h += '<div class="okt">✓ Alles passt</div>';
+        h += '<p class="muted" data-css-mt="10px">„Offen“ ist für Lostage und Sonntag normal, die werden am Tag bestimmt.</p>';
+      } else {
+        h += '<h4 class="gold">4 · Bekanntgabe</h4><textarea readonly>' + esc(mailText()) + '</textarea><button class="btn goldb wide" data-css-mt="8px" data-act="copy">📋 Text kopieren</button>';
+      }
+      h += '</div><div class="foot"><button class="btn" data-act="fprev"' + (s ? '' : ' disabled') + '>‹ Zurück</button><button class="btn goldb" data-act="fnext">' + (s < 3 ? 'Weiter ›' : '✓ Fertig') + '</button></div>';
+      return h;
+    } };
+
+  function ruleChecks() {
+    var out = [];
+    R.trains.forEach(function (r, i) {
+      if (!(r.meld[0] < r.meld[1] && r.meld[1] <= r.nach[0] && r.nach[0] < r.nach[1])) out.push({ lvl: 'err', msg: 'Zug ' + (i + 1) + ': Fenster in falscher Reihenfolge' });
+      var de = r.meld[0] + R.lead, dl = r.nach[1] + R.lead;
+      if (dl > R.reset) out.push({ lvl: 'warn', msg: 'Zug ' + (i + 1) + ' fährt eventuell erst ' + fmShort(dl) + ', nach dem Tageswechsel ' + fmShort(R.reset) });
+      if (i > 0) {
+        var p = R.trains[i - 1], pl = p.nach[1] + R.lead;
+        if (R.seq && r.meld[0] < pl) out.push({ lvl: 'warn', msg: 'Zug ' + (i + 1) + ': Meldung ab ' + fmShort(r.meld[0]) + ', aber Zug ' + i + ' fährt eventuell erst ' + fmShort(pl) });
+        if (de - pl < R.gap) out.push({ lvl: 'warn', msg: 'Zug ' + i + '→' + (i + 1) + ': nur ' + dur(Math.max(0, de - pl)) + ' Abstand im ungünstigsten Fall (nötig ' + dur(R.gap) + ')' });
+        else out.push({ lvl: 'ok', msg: 'Zug ' + i + '→' + (i + 1) + ': mindestens ' + dur(de - pl) + ' Abstand' });
+      }
+    });
+    return out;
+  }
+  function tIn(key, val) { return '<input type="time" value="' + fmShort(val) + '" data-ch="' + key + '">'; }
+
+  V.G = { t: 'Regeln', d: '<b>G · Regeln einstellen:</b> Zeitfenster je Zug, 4 h Vorlauf, 4 h Abstand und das Verfahren je Wochentag. Unten wird live geprüft, ob alles zusammenpasst (z. B. Zug 3 nach dem Tageswechsel).',
+    r: function () {
+      var h = mTop('⚙️ Zug-Regeln', ' ') + '<div class="m-body">';
+      h += '<div class="box"><h4>Für alle Züge</h4>';
+      h += '<div class="fld inline">Vorlauf nach Einsetzung (min)<input type="number" min="0" step="15" value="' + R.lead + '" data-ch="lead"></div>';
+      h += '<div class="fld inline">Mindestabstand zwischen Abfahrten (min)<input type="number" min="0" step="15" value="' + R.gap + '" data-ch="gap"></div>';
+      h += '<div class="fld inline">Tageswechsel im Spiel' + tIn('reset', R.reset) + '</div>';
+      h += '<div class="fld inline">Nächster Zug erst nach Abfahrt<select data-ch="seq" data-css-w="110px"><option value="1"' + (R.seq ? ' selected' : '') + '>ja</option><option value="0"' + (R.seq ? '' : ' selected') + '>nein</option></select></div></div>';
+      R.trains.forEach(function (r, i) {
+        h += '<div class="box"><h4><span class="gold">Zug ' + (i + 1) + '</span>' + (i === 2 ? '<span class="muted">nur wenn gekauft</span>' : '') + '</h4>';
+        h += '<div class="fld">Meldung<div class="tm">' + tIn('m0-' + i, r.meld[0]) + '–' + tIn('m1-' + i, r.meld[1]) + '</div></div>';
+        h += '<div class="fld">Nachbestimmung durch R4/R5<div class="tm">' + tIn('n0-' + i, r.nach[0]) + '–' + tIn('n1-' + i, r.nach[1]) + '</div></div>';
+        h += '<div class="calc"><div><span>Abfahrt regulär</span><b>' + fmShort(r.meld[0] + R.lead) + '–' + fm(r.meld[1] + R.lead) + '</b></div><div><span>mit Nachbestimmung bis</span><b>' + fm(r.nach[1] + R.lead) + '</b></div></div>';
+        h += '<details data-css-mt="8px"><summary class="muted">Verfahren je Wochentag</summary><div class="wk7" data-css-mt="6px">';
+        DAYS.forEach(function (x, d) {
+          h += '<span>' + x + '</span><select data-ch="w-' + i + '-' + d + '">' + Object.keys(METH).map(function (k) { return '<option value="' + k + '"' + (r.week[d] === k ? ' selected' : '') + '>' + METH[k].i + ' ' + METH[k].l + '</option>'; }).join('') + '</select>';
+        });
+        h += '</div></details></div>';
+      });
+      h += '<div class="box"><h4>Prüfung</h4>' + ruleChecks().map(function (c) { return '<div class="' + (c.lvl === 'ok' ? 'okt' : c.lvl) + '">' + (c.lvl === 'ok' ? '✓ ' : c.lvl === 'err' ? '⛔ ' : '⚠ ') + esc(c.msg) + '</div>'; }).join('') + '</div>';
+      return h + '</div>';
+    } };
+
+  V.H = { t: 'Losen', d: '<b>H · Losen:</b> Für Lostage. Mi/Do: Los aus den Allianzsternen (wer diese Woche schon dran war, ist durchgestrichen). Fr: Zahl vom Discord-Losrad eingeben, der LWHub zeigt, wer auf diesem Platz der Stärke-Rangliste steht.',
+    r: function () {
+      var lotDays = []; P.forEach(function (ts, d) { ts.forEach(function (t) { if (t.m === 'sdraw' || t.m === 'wheel') lotDays.push([d, t.n]); }); });
+      if (!lotDays.some(function (x) { return x[0] === S.hDay; })) S.hDay = lotDays.length ? lotDays[0][0] : 0;
+      var pair = lotDays.filter(function (x) { return x[0] === S.hDay; })[0];
+      var h = mTop('🎲 Losen') + '<div class="m-body"><div class="chips">' + lotDays.map(function (x) {
+        var t = find(x[0], x[1]);
+        return '<button class="chip' + (x[0] === S.hDay ? ' on' : '') + '" data-act="hday" data-d="' + x[0] + '">' + DAYS[x[0]] + ' Z' + x[1] + '<small>' + METH[t.m].i + ' ' + esc(eff(t) || 'offen') + '</small></button>';
+      }).join('') + '</div>';
+      if (!pair) return h + '<p class="muted">Keine Lostage diese Woche.</p></div>';
+      var t = find(pair[0], pair[1]), used = {};
+      P.forEach(function (ts) { ts.forEach(function (o) { if (o !== t && eff(o)) used[eff(o)] = 1; }); });
+      h += '<div class="box" data-css-mt="10px"><h4>' + DAYL[pair[0]] + ' · Zug ' + pair[1] + '</h4><div class="muted">' + METH[t.m].i + ' ' + METH[t.m].l + '</div>';
+      if (t.m === 'sdraw') {
+        var pool = Object.keys(STARS);
+        h += '<div class="pool">' + pool.map(function (m) { return '<span class="' + (used[m] ? 'x' : '') + '">' + esc(m) + ' ⭐' + STARS[m] + '</span>'; }).join('') + '</div>';
+        h += '<div class="muted" data-css-mt="6px">Je Stern ein Los · ' + pool.filter(function (m) { return !used[m]; }).reduce(function (a, m) { return a + STARS[m]; }, 0) + ' Lose im Topf</div>';
+      } else {
+        h += '<div class="fld" data-css-mt="8px">Zahl vom Discord-Losrad (1–' + POWER.length + ')<input type="number" min="1" max="' + POWER.length + '" value="' + esc(S.hNum) + '" data-ch="hnum"></div>';
+        if (S.hNum) {
+          var nm = POWER[+S.hNum - 1];
+          h += nm ? '<div>Platz ' + S.hNum + ' der Stärke-Rangliste: <b class="gold">' + esc(nm) + '</b>' + (used[nm] ? ' <span class="warn">⚠ war diese Woche schon Schaffner → neu drehen</span>' : '') + '</div>' : '<div class="err">Diese Zahl gibt es nicht</div>';
+        }
+      }
+      h += '<div class="wheel" id="wheel">' + esc(S.hRes || eff(t) || '?') + '</div>';
+      h += '<div class="row"><button class="btn grow" data-act="draw" data-d="' + pair[0] + '" data-n="' + pair[1] + '">🎲 Im LWHub ziehen</button>';
+      h += '<button class="btn goldb grow" data-act="take" data-d="' + pair[0] + '" data-n="' + pair[1] + '"' + ((S.hRes || (t.m === 'wheel' && POWER[+S.hNum - 1])) ? '' : ' disabled') + '>Eintragen</button></div></div>';
+      return h + '</div>';
+    } };
+
+  V.I = { t: 'Ablauf', d: '<b>I · Ablauf:</b> Alle Termine der Woche nach Uhrzeit: Meldung öffnet, Nachbestimmung, spätestens Abfahrt. Abhaken, was erledigt ist. Zeile antippen öffnet den Zug.',
+    r: function () {
+      var h = mTop('Ablauf') + '<div class="m-body">';
+      P.forEach(function (ts, d) {
+        var evs = [];
+        ts.forEach(function (t) {
+          var r = rules(t), who = eff(t) || 'offen';
+          evs.push({ m: r.meld[0], n: t.n, k: 'm', txt: 'Zug ' + t.n + ': ' + who + ' meldet sich (bis ' + fmShort(r.meld[1]) + ')' });
+          evs.push({ m: r.nach[0], n: t.n, k: 'n', txt: 'Zug ' + t.n + ': falls nicht gemeldet → R4 bestimmt neu (bis ' + fmShort(r.nach[1]) + ')' });
+          evs.push({ m: r.meld[0] + R.lead, n: t.n, k: 'd', txt: 'Zug ' + t.n + ': Abfahrt frühestens, spätestens ' + fmShort(r.nach[1] + R.lead) });
+          if (t.m === 'game') evs.push({ m: 1200, n: t.n, k: 'g', txt: 'Zug ' + t.n + ': Spiel/Quiz, Bestimmung pünktlich 20:00' });
+        });
+        evs.sort(function (a, b) { return a.m - b.m; });
+        h += '<div class="dayh">' + DAYL[d] + ' ' + DATES[d] + '</div>';
+        evs.forEach(function (e) {
+          var id = d + '-' + e.n + '-' + e.k, done = S.iDone[id];
+          h += '<div class="ev' + (done ? ' done' : '') + '"><div class="t' + (e.m >= 1440 ? ' p1' : '') + '">' + fmShort(e.m) + '</div><div class="grow" data-act="open" data-d="' + d + '" data-n="' + e.n + '">' + esc(e.txt) + '</div><button class="tick" data-act="tick" data-id="' + id + '">' + (done ? '✓' : '') + '</button></div>';
+        });
+        h += '<div data-css-mt="6px">' + addBtn(d) + '</div>';
+      });
+      return h + '</div>';
+    } };
+
+  function mailText() {
+    var L = ['Schaffner KW 50 (07.12.–13.12.)', ''];
+    P.forEach(function (ts, d) {
+      L.push('--' + DAYL[d] + ' ' + DATES[d] + '--');
+      ts.forEach(function (t) {
+        var who = eff(t);
+        var txt = who ? who : (t.m === 'game' ? 'Spiel & Quiz, 20:00' : t.m === 'reward' ? 'Belohnung, wird bestimmt' : t.m === 'sdraw' || t.m === 'wheel' ? 'Auslosung am Tag' : 'offen');
+        L.push(t.n + '. Schaffner: ' + txt + (t.vip ? ' (VIP: ' + t.vip + ')' : '') + ' · melden ' + fmShort(rules(t).meld[0]) + '–' + fmShort(rules(t).meld[1]));
+      });
+      L.push('');
+    });
+    L.push('Alle Zeiten deutsche Ortszeit. Nicht gemeldet → R4/R5 bestimmt neu.');
+    return L.join('\n');
+  }
+  V.J = { t: 'Mail-Vorschau', d: '<b>J · Mail-Vorschau:</b> Der Plan so, wie er in der Allianz-Mail stehen soll. Namen antippen zum Ändern, unten kopieren. Darunter die DM-Texte für die Schaffner.',
+    r: function () {
+      var h = mTop('📣 Bekanntgabe') + '<div class="m-body"><div class="box"><div class="muted">Schaffner KW 50 (07.12.–13.12.)</div>';
+      P.forEach(function (ts, d) {
+        h += '<div class="dayh" data-css-pos="static">--' + DAYL[d] + '--</div>';
+        ts.forEach(function (t) {
+          var who = eff(t);
+          h += '<div class="tr" data-act="open" data-d="' + d + '" data-n="' + t.n + '"><div class="grow"><b>' + t.n + '. Schaffner:</b> <span class="' + (who ? '' : 'gold') + '">' + esc(who || methLabel(t)) + '</span>' + (t.vip ? ' <span class="muted">VIP ' + esc(t.vip) + '</span>' : '') + (warnCount(d, t.n) ? ' <span class="warn">⚠</span>' : '') + '</div><span class="chev">✎</span></div>';
+        });
+        if (P[d].length < 3) h += '<div class="muted">' + addBtn(d) + '</div>';
+      });
+      h += '</div><button class="btn goldb wide" data-act="copy">📋 Mail-Text kopieren</button>';
+      h += '<h4 data-css-mt="16px">DMs an die Schaffner</h4>';
+      P.forEach(function (ts, d) { ts.forEach(function (t) { if (!eff(t)) return;
+        h += '<div class="box row"><div class="grow"><b>' + esc(eff(t)) + '</b><div class="muted">' + DAYL[d] + ' Zug ' + t.n + ', melden ' + fmShort(rules(t).meld[0]) + '–' + fmShort(rules(t).meld[1]) + '</div></div><button class="btn sm" data-act="copydm" data-d="' + d + '" data-n="' + t.n + '">📋 DM</button></div>';
+      }); });
+      return h + '</div>';
+    } };
+
+  // ══ Blatt zum Bearbeiten eines Zugs ══
+  function sheetHtml() {
+    var d = S.sheet.d, t = find(d, S.sheet.n);
+    if (!t) { S.sheet = null; return ''; }
+    var r = rules(t);
+    var h = '<div class="sheet-bg" data-act="close"></div><div class="sheet"><div class="sheet-grab"></div><div class="sheet-body">';
+    h += '<h3>🚂 Zug ' + t.n + ' · ' + DAYL[d] + ' ' + DATES[d] + '</h3>';
+    h += '<div class="muted">melden ' + fmShort(r.meld[0]) + '–' + fmShort(r.meld[1]) + ' · Nachbestimmung bis ' + fmShort(r.nach[1]) + ' · Abfahrt ' + fmShort(r.meld[0] + R.lead) + '–' + fm(r.nach[1] + R.lead) + '</div>';
+    h += '<div class="saved" id="saved"></div>';
+    checks(d, t.n).forEach(function (c) { h += '<div class="' + (c.lvl === 'open' ? 'muted' : c.lvl) + '">' + (c.lvl === 'open' ? '• ' : '⚠ ') + esc(c.msg) + '</div>'; });
+    h += '<div class="fld" data-css-mt="8px">Verfahren<select data-ch="s-m">' + Object.keys(METH).map(function (k) { return '<option value="' + k + '"' + (k === t.m ? ' selected' : '') + '>' + METH[k].i + ' ' + METH[k].l + '</option>'; }).join('') + '</select></div>';
+    if (t.m === 'vs') h += '<div class="fld">Art der Woche<select data-ch="weektype">' + Object.keys(WEEKTYPE).map(function (k) { return '<option value="' + k + '"' + (k === S.weekType ? ' selected' : '') + '>' + WEEKTYPE[k] + '</option>'; }).join('') + '</select></div>';
+    if (t.m === 'sdraw' || t.m === 'wheel') h += '<button class="btn wide" data-act="tolot" data-d="' + d + '">🎲 Zum Losen</button>';
+    if (t.m === 'alpha') h += '<div class="muted">Vorschlag aus der Alphabetliste. Überschreiben geht trotzdem.</div>';
+    h += '<div class="fld" data-css-mt="8px">Schaffner<select data-ch="s-who">' + memberOpts(t.who, '— noch offen —') + '</select></div>';
+    h += '<div class="fld">VIP<select data-ch="s-vip">' + memberOpts(t.vip, '— noch keiner —') + '</select></div>';
+    h += '<div class="fld">Status<div class="seg">' + ['plan', 'ok', 'no', 'done'].map(function (k) { return '<button class="c-' + k + (t.st === k ? ' on' : '') + '" data-act="s-st" data-k="' + k + '">' + STL[k] + '</button>'; }).join('') + '</div></div>';
+    if (t.st === 'no') h += '<div class="fld">Ersatz (Nachbestimmung ' + fmShort(r.nach[0]) + '–' + fmShort(r.nach[1]) + ')<select data-ch="s-sub">' + memberOpts(t.sub, '— Vorschlag: ' + nextAlpha(d) + ' —') + '</select></div>';
+    if (t.st === 'ok') h += '<div class="fld inline">Eingesetzt um' + tIn('s-at', t.at != null ? t.at : r.meld[0]) + '</div><div class="okt">Abfahrt ' + fmShort((t.at != null ? t.at : r.meld[0]) + R.lead) + '</div>';
+    h += '<div class="row" data-css-mt="14px">' + (t.n > 1 ? '<button class="btn danger" data-act="del">🗑 Zug löschen</button>' : '') + '<button class="btn goldb grow" data-act="close">Fertig</button></div>';
+    return h + '</div></div>';
+  }
+  function flashSaved() {
+    var el = document.getElementById('saved'); if (!el) return;
+    el.textContent = '✓ gespeichert';
+    clearTimeout(savedTimer); savedTimer = setTimeout(function () { el.textContent = ''; }, 1600);
+  }
+
+  // ══ Zeichnen ══
+  var screen = document.getElementById('screen');
+  function render() {
+    var bodyEl = screen.querySelector('.m-body'), sy = bodyEl ? bodyEl.scrollTop : 0;
+    var sb = screen.querySelector('.sheet-body'), ssy = sb ? sb.scrollTop : 0;
+    var h = V[S.v].r();
+    if (S.sheet) h += sheetHtml();
+    h += '<div class="toast' + (S.toast ? ' on' : '') + '"><span>' + esc(S.toast || '') + '</span><button data-act="undo"' + (undoFn ? '' : ' hidden') + '>Rückgängig</button></div>';
+    screen.innerHTML = h;
+    // berechnete Werte per CSSOM (wie lwApplyDataCss in der App, kein style-Attribut)
+    screen.querySelectorAll('[data-css-top],[data-css-h],[data-css-left],[data-css-w],[data-css-mt],[data-css-ml],[data-css-cols],[data-css-pos]').forEach(function (el) {
+      var ds = el.dataset;
+      if (ds.cssTop) el.style.top = ds.cssTop + 'px';
+      if (ds.cssH) el.style.height = ds.cssH + 'px';
+      if (ds.cssLeft) el.style.left = ds.cssLeft;
+      if (ds.cssW) { el.style.width = ds.cssW; if (el.tagName === 'B') el.style.display = 'inline-block'; }
+      if (ds.cssMt) el.style.marginTop = ds.cssMt;
+      if (ds.cssMl) el.style.marginLeft = ds.cssMl;
+      if (ds.cssCols) el.style.gridTemplateColumns = ds.cssCols;
+      if (ds.cssPos) el.style.position = ds.cssPos;
+    });
+    var nb = screen.querySelector('.m-body'); if (nb) nb.scrollTop = sy;
+    var ns = screen.querySelector('.sheet-body'); if (ns) ns.scrollTop = ssy;
+  }
+
+  function renderSwitcher() {
+    document.getElementById('variants').innerHTML = Object.keys(V).map(function (k) {
+      return '<button class="vbtn' + (k === S.v ? ' on' : '') + '" type="button" data-v="' + k + '"><b>' + k + '</b>' + V[k].t + '</button>';
+    }).join('');
+    document.getElementById('vdesc').innerHTML = V[S.v].d;
+  }
+
+  // ══ Ereignisse ══
+  screen.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
+    var a = b.dataset.act, d = +b.dataset.d, n = +b.dataset.n, t = (b.dataset.d != null && b.dataset.n != null) ? find(d, n) : null;
+    if (a === 'open') S.sheet = { d: d, n: n };
+    else if (a === 'close') S.sheet = null;
+    else if (a === 'add') addTrain(d);
+    else if (a === 'addn') {
+      if (find(d, n)) return;
+      if (P[d].length >= 3) return;
+      var nt = T(n, d); P[d].push(nt); P[d].sort(function (x, y) { return x.n - y.n; }); S.sheet = { d: d, n: n };
+      toast('Zug ' + n + ' am ' + DAYL[d] + ' hinzugefügt', function () { P[d] = P[d].filter(function (x) { return x !== nt; }); S.sheet = null; });
+    }
+    else if (a === 'del') delTrain(S.sheet.d, S.sheet.n);
+    else if (a === 'undo') { if (undoFn) undoFn(); undoFn = null; S.toast = null; }
+    else if (a === 'day') S.day = d;
+    else if (a === 'ctab') S.cTab = n;
+    else if (a === 's-st') {
+      var st = find(S.sheet.d, S.sheet.n), old = st.st; st.st = b.dataset.k;
+      if (st.st === 'ok' && st.at == null) st.at = rules(st).meld[0];
+      if (st.st !== 'no') st.sub = '';
+      toast('Status: ' + STL[st.st], function () { st.st = old; }); render(); flashSaved(); return;
+    }
+    else if (a === 'eok') { t.st = 'ok'; t.at = S.clock; toast(eff(t) + ' eingesetzt um ' + fmShort(S.clock), function () { t.st = 'plan'; t.at = null; }); }
+    else if (a === 'eno') { t.st = 'no'; toast(t.who + ' nicht gemeldet', function () { t.st = 'plan'; }); }
+    else if (a === 'esub') { t.sub = nextAlpha(d); toast(t.sub + ' springt ein', function () { t.sub = ''; }); }
+    else if (a === 'ereset') { t.st = 'plan'; t.at = null; t.sub = ''; }
+    else if (a === 'fnext') { if (S.fStep < 3) S.fStep++; else { S.fStep = 0; toast('Woche KW 50 ist geplant'); } }
+    else if (a === 'fprev') { if (S.fStep > 0) S.fStep--; }
+    else if (a === 'realpha') { assignAlpha(); toast('Alphabetliste neu vorgeschlagen'); }
+    else if (a === 'copy') { copy(mailText()); toast('Mail-Text kopiert'); }
+    else if (a === 'copydm') { copy('Hallo ' + eff(t) + ', du bist am ' + DAYL[d] + ' ' + DATES[d] + ' Schaffner für Zug ' + n + '. Bitte melde dich zwischen ' + fmShort(rules(t).meld[0]) + ' und ' + fmShort(rules(t).meld[1]) + ' Uhr bei einem R4 und such dir einen VIP aus.'); toast('DM an ' + eff(t) + ' kopiert'); }
+    else if (a === 'tick') { S.iDone[b.dataset.id] = !S.iDone[b.dataset.id]; }
+    else if (a === 'hday') { S.hDay = d; S.hRes = ''; S.hNum = ''; }
+    else if (a === 'tolot') { S.v = 'H'; S.hDay = d; S.sheet = null; renderSwitcher(); }
+    else if (a === 'draw') {
+      var used = {}; P.forEach(function (ts) { ts.forEach(function (o) { if (o !== t && eff(o)) used[eff(o)] = 1; }); });
+      var lots = [];
+      if (t.m === 'sdraw') Object.keys(STARS).forEach(function (m) { if (!used[m]) for (var i = 0; i < STARS[m]; i++) lots.push(m); });
+      else POWER.forEach(function (m, i) { if (!used[m]) lots.push(m); });
+      S.hRes = lots[Math.floor(Math.random() * lots.length)] || '';
+      if (t.m === 'wheel') S.hNum = String(POWER.indexOf(S.hRes) + 1);
+      render();
+      var w = document.getElementById('wheel'); if (w) { w.classList.remove('spin'); void w.offsetWidth; w.classList.add('spin'); }
+      return;
+    }
+    else if (a === 'take') {
+      var who = S.hRes || POWER[+S.hNum - 1], old2 = t.who;
+      t.who = who; S.hRes = ''; S.hNum = '';
+      toast(who + ' ist ' + DAYS[d] + ' Zug ' + n, function () { t.who = old2; });
+    }
+    render();
+  });
+
+  function onChange(e) {
+    var el = e.target, k = el.dataset.ch; if (!k) return;
+    var t = S.sheet ? find(S.sheet.d, S.sheet.n) : null, v = el.value;
+    if (k === 'clock') { S.clock = +v; render(); return; }
+    if (k === 'hnum') { if (e.type !== 'change') return; S.hNum = v; S.hRes = ''; render(); return; }
+    if (k === 'weektype') S.weekType = v;
+    else if (k === 's-m') { t.m = v; }
+    else if (k === 's-who') { var o = t.who; t.who = v; toast('Schaffner: ' + (v || 'offen'), function () { t.who = o; }); }
+    else if (k === 's-vip') { var ov = t.vip; t.vip = v; toast('VIP: ' + (v || 'keiner'), function () { t.vip = ov; }); }
+    else if (k === 's-sub') t.sub = v;
+    else if (k === 's-at') { if (!v) return; t.at = pm(v); }
+    else if (k === 'lead') R.lead = Math.max(0, +v || 0);
+    else if (k === 'gap') R.gap = Math.max(0, +v || 0);
+    else if (k === 'seq') R.seq = v === '1';
+    else if (k === 'reset') { if (!v) return; R.reset = 1440 + pm(v); }
+    else if (/^[mn][01]-\d$/.test(k)) {
+      if (!v) return;
+      var i = +k.slice(3), rr = R.trains[i], arr = k[0] === 'm' ? rr.meld : rr.nach, val = pm(v);
+      // Zeiten nach Mitternacht gelten als naechster Tag, wenn sie vor dem Meldebeginn liegen
+      if (i > 0 && val < 600) val += 1440;
+      arr[+k[1]] = val;
+    }
+    else if (/^w-\d-\d$/.test(k)) {
+      var ti = +k[2], dd = +k[4]; R.trains[ti].week[dd] = v;
+      var tt = find(dd, ti + 1); if (tt) tt.m = v;
+    }
+    if (e.type === 'change' || el.tagName === 'SELECT') { render(); flashSaved(); }
+  }
+  screen.addEventListener('change', onChange);
+  screen.addEventListener('input', function (e) { if (e.target.dataset.ch === 'clock') onChange(e); });
+
+  function copy(text) { try { navigator.clipboard.writeText(text); } catch (e) {} }
+
+  document.getElementById('variants').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-v]'); if (!b) return;
+    S.v = b.dataset.v; S.sheet = null;
+    renderSwitcher(); render();
+    var bd = screen.querySelector('.m-body'); if (bd) bd.scrollTop = 0;
+  });
+  renderSwitcher(); render();
+</script>
+<script src="doc-share.js"></script>
+</body>
+</html>

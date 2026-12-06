@@ -86,6 +86,9 @@ $auNav = function (string $active) use ($member): string {
         <button class="editor-close" data-action="zugCloseEventForm">✕</button>
       </div>
       <div class="zug-date-line" id="zug-ev-date-display"></div>
+      <!-- bis zu drei Züge am Tag (docs/konzept-zug-mehrere.html): Reiter je Zug und dessen Zeitfenster -->
+      <div class="zug-train-tabs" id="zug-ev-trains"></div>
+      <div class="zug-train-times" id="zug-ev-times"></div>
 
       <!-- existing entry controls -->
       <div class="zug-start-hidden" id="zug-ev-existing">

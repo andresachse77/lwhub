@@ -13,6 +13,7 @@
   let zugActiveRuleset= 'standard';
   let zugOpenEntry      = null;   // the schedule entry being edited
   let zugOpenDate       = null;   // the date string being acted on
+  let zugOpenTrainNo    = 1;      // welcher Zug des Tages (1–3) im Dialog offen ist
   let zugDragMember     = null;   // member name being dragged from queue
   let zugDragSourceDate = null;   // date string of calendar cell being dragged
 
@@ -28,6 +29,48 @@
   function zugStatusClass(entry) {
     if (!entry) return '';
     return ' zug-status-' + (STATUS_COLOR[entry.status] ? entry.status : 'planned');
+  }
+
+  // ── mehrere Züge am Tag (seit 07.12.2026, docs/konzept-zug-mehrere.html) ──
+  // Zug 1 = Alphabetliste, Zug 2 = zweiter Gratis-Zug (Verfahren je Wochentag), Zug 3 = gekauft.
+  // Zeitfenster nach dem Vorschlag von MDF; nach der Einsetzung braucht ein Zug 4 h bis zur Abfahrt,
+  // der nächste Zug kann erst nach der Abfahrt des vorigen eingesetzt werden. Tageswechsel im Spiel 03:00.
+  const ZUG_TRAINS = {
+    1: { label: 'Zug 1', times: 'Melden 11:30–13:30 · sonst R4 bis 14:00 · Abfahrt bis 17:30 (18:00)' },
+    2: { label: 'Zug 2', times: 'Melden 18:00–20:00 · sonst R4 bis 20:15 · Abfahrt bis 0:15', rules: ['MVP VS-Duell (Sparwoche: MVP Spenden, 7,2 Mio: Gewinner)', 'MVP Allianzsterne', 'Los aus den Allianzsternen', 'Los aus den Allianzsternen', 'Losrad → Platz in der Stärke-Rangliste', 'Belohnung (R4/R5)', 'Spiel & Quiz, 20:00'] },
+    3: { label: 'Zug 3', times: 'Gekauft: der Käufer bestimmt Schaffner und VIP (doppelt erlaubt) · frühestens 4 h nach Zug 2 einsetzen, Abfahrt vor 3:00' },
+  };
+  function zugTrainNo(e) { return Number(e && e.train_no) || 1; }
+  // Text unter dem Datum im Dialog: Zeitfenster und (Zug 2) Verfahren des Wochentags
+  function zugTrainInfo(dateStr, n) {
+    const t = ZUG_TRAINS[n] || ZUG_TRAINS[1];
+    const dow = (new Date(dateStr + 'T00:00:00').getDay() + 6) % 7;
+    return (t.rules ? t.rules[dow] + ' · ' : '') + t.times;
+  }
+  // Einträge eines Tags im aktiven Regelwerk, nach Zugnummer sortiert
+  function zugDayEntries(list, ruleset) {
+    const byDate = {};
+    for (const e of list) {
+      if (e.ruleset_key !== ruleset && ruleset !== 'all') continue;
+      (byDate[e.event_date] = byDate[e.event_date] || []).push(e);
+    }
+    for (const k in byDate) byDate[k].sort((a, b) => zugTrainNo(a) - zugTrainNo(b));
+    return byDate;
+  }
+  // Inhalt einer Kalenderzelle. Nur Zug 1: genau wie bisher. Mehrere Züge: je Zug eine Zeile mit Nummer.
+  function zugCellTrainsHtml(dateStr, entries, clickable) {
+    if (!entries || !entries.length) return '';
+    const single = entries.length === 1 && zugTrainNo(entries[0]) === 1;
+    return entries.map(e => {
+      const n = zugTrainNo(e);
+      const nameHtml = '<div class="zug-cal-name" title="' + escHtml(e.schaffner_name) + '">'
+        + (single ? zugSvg(12) + ' ' : '<span class="zug-cal-trainno">' + n + '</span>')
+        + escHtml(e.schaffner_name) + '</div>'
+        + (e.vip_name ? '<div class="zug-cal-vip" title="' + escHtml(e.vip_name) + '">\u2b50 ' + escHtml(e.vip_name) + '</div>' : '');
+      if (single) return nameHtml;
+      const act = clickable ? ' data-action="zugDayClick" data-args="' + lwArgs(dateStr, n) + '" data-stop="click"' : '';
+      return '<div class="zug-cal-train' + (n > 1 ? zugStatusClass(e) : '') + '" data-train="' + n + '"' + act + '>' + nameHtml + '</div>';
+    }).join('');
   }
 
   // ── helpers ────────────────────────────────────────────────────────────────
@@ -141,7 +184,7 @@
     for (const d of results) {
       if (!d.ok) continue;
       for (const e of (d.entries || [])) {
-        const k = e.event_date + '|' + e.ruleset_key;
+        const k = e.event_date + '|' + e.ruleset_key + '|' + zugTrainNo(e);
         if (!seen.has(k)) { seen.add(k); zugSchedule.push(e); }
       }
     }
@@ -258,11 +301,8 @@
     const titleYear = new Date(pivotDate + 'T00:00').getFullYear();
     titleEl.innerHTML = zugSvg(16) + ' KW\u00a0' + firstKw + '\u2013KW\u00a0' + lastKw + ' (' + titleYear + ')';
 
-    // Index entries by date (active ruleset)
-    const byDate = {};
-    for (const e of zugSchedule) {
-      if (e.ruleset_key === zugActiveRuleset || zugActiveRuleset === 'all') byDate[e.event_date] = e;
-    }
+    // Index entries by date (active ruleset): Liste der Züge des Tags
+    const byDate = zugDayEntries(zugSchedule, zugActiveRuleset);
     const byDateAll = {};
     for (const e of zugSchedule) { (byDateAll[e.event_date] = byDateAll[e.event_date] || []).push(e); }
 
@@ -281,13 +321,17 @@
       const kwYear = new Date(week[3] + 'T00:00').getFullYear();
       const mailLines = ['KW' + kw + ' (' + kwYear + ') \u2013 W\u00f6chentliche Schaffner-Bestimmung', ''];
       for (const ds of week) {
-        const e = byDate[ds];
+        const list = byDate[ds] || [];
         const d = new Date(ds + 'T00:00');
         const dayName = d.toLocaleDateString('de-DE', {weekday:'long'});
         const dayNum  = d.toLocaleDateString('de-DE', {day:'numeric', month:'numeric'});
-        mailLines.push(e
-          ? dayName + ' (' + dayNum + '): ' + e.schaffner_name + (e.vip_name ? '  |  VIP: ' + e.vip_name : '')
-          : dayName + ' (' + dayNum + '): \u2014');
+        const one = e => e.schaffner_name + (e.vip_name ? '  |  VIP: ' + e.vip_name : '');
+        if (!list.length) mailLines.push(dayName + ' (' + dayNum + '): \u2014');
+        else if (list.length === 1 && zugTrainNo(list[0]) === 1) mailLines.push(dayName + ' (' + dayNum + '): ' + one(list[0]));
+        else {
+          mailLines.push(dayName + ' (' + dayNum + '):');
+          for (const e of list) mailLines.push('  ' + zugTrainNo(e) + '. Schaffner: ' + one(e));
+        }
       }
       const mailAttr = mailLines.join('\n').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
       html += '<th class="zug-cal-kw-head">'
@@ -305,16 +349,17 @@
         const dateStr = week[dow];
         const dayNum = parseInt(dateStr.slice(8));
         const isToday = dateStr === today;
-        const entry = byDate[dateStr];
+        const dayList = byDate[dateStr] || [];
+        const entry = dayList.find(e => zugTrainNo(e) === 1) || dayList[0];
         const allEntries = byDateAll[dateStr] || [];
-        const isPlanned = entry && entry.status === 'planned';
+        // Ziehen zum Tauschen/Verschieben gilt für Zug 1
+        const isPlanned = !!dayList.find(e => zugTrainNo(e) === 1 && e.status === 'planned');
         let inner = '<div class="zug-cal-daynum zug-cal-daynum-row' + (isToday ? ' is-today' : '') + '">'
           + '<span>' + dayNum + '</span>'
           + (isPlanned ? '<span class="zug-cal-grip">\u28bf</span>' : '')
           + '</div>';
-        if (entry) {
-          inner += '<div class="zug-cal-name" title="' + escHtml(entry.schaffner_name) + '">' + zugSvg(12) + ' ' + escHtml(entry.schaffner_name) + '</div>';
-          if (entry.vip_name) inner += '<div class="zug-cal-vip" title="' + escHtml(entry.vip_name) + '">\u2b50 ' + escHtml(entry.vip_name) + '</div>';
+        if (dayList.length) {
+          inner += zugCellTrainsHtml(dateStr, dayList, true);
         } else if (allEntries.length) {
           inner += '<div class="zug-cal-others">' + allEntries.length + ' and. RW</div>';
         }
@@ -382,7 +427,7 @@
     const todayStr = _nd.getFullYear() + '-' + _pad(_nd.getMonth()+1) + '-' + _pad(_nd.getDate());
     const plannedNames = new Set(
       zugSchedule
-        .filter(e => e.status === 'planned' && e.event_date >= todayStr)
+        .filter(e => e.status === 'planned' && e.event_date >= todayStr && zugTrainNo(e) !== 3)
         .map(e => e.schaffner_name)
     );
 
@@ -516,7 +561,7 @@
       try {
         const d = await zugApiFetch('/zug/schedule/swap', {
           method: 'POST', headers: {'content-type': 'application/json'},
-          body: JSON.stringify({ discord_id: getDiscordId(), date1: srcDate, date2: dateStr, ruleset_key: zugActiveRuleset })
+          body: JSON.stringify({ discord_id: getDiscordId(), date1: srcDate, date2: dateStr, ruleset_key: zugActiveRuleset, train_no: 1 })
         });
         if (d.ok) {
           await Promise.all([zugLoadQueue(), zugLoadScheduleForWindow(zugWindowStart, zugCalWeekCount())]);
@@ -535,12 +580,12 @@
     zugDragMember = null;
     if (!memberName) return;
 
-    zugOpenDate  = dateStr;
-    zugOpenEntry = zugSchedule.find(e => e.event_date === dateStr && e.ruleset_key === zugActiveRuleset) || null;
+    zugOpenDate    = dateStr;
+    zugOpenTrainNo = Number(event.target?.closest?.('[data-train]')?.dataset.train) || 1;
+    zugOpenEntry   = zugFindEntry(dateStr, zugOpenTrainNo);
 
     const overlay = document.getElementById('zug-event-overlay');
-    document.getElementById('zug-ev-date-display').textContent =
-      `${new Date(dateStr+'T00:00').toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long',year:'numeric'})} · KW ${isoWeek(dateStr)}`;
+    zugRenderDialogHead(dateStr);
 
     // Reset sub-sections
     document.getElementById('zug-ev-existing').style.display    = 'none';
@@ -549,13 +594,13 @@
 
     if (zugOpenEntry) {
       // Date already has entry – show it, but swap Schaffner directly via form
-      document.getElementById('zug-ev-title').textContent = 'Termin bearbeiten';
+      document.getElementById('zug-ev-title').textContent = ZUG_TRAINS[zugOpenTrainNo].label + ' bearbeiten';
       await zugOpenCreateForm(true);
       // Override with the dragged member
       document.getElementById('zug-ev-schaffner').value = memberName;
     } else {
       // New entry – open form pre-filled with dragged member
-      document.getElementById('zug-ev-title').textContent = 'Termin planen';
+      document.getElementById('zug-ev-title').textContent = ZUG_TRAINS[zugOpenTrainNo].label + ' planen';
       const mOpts = '<option value="">— keiner —</option>' +
         members.map(m => `<option value="${escHtml(m)}">${escHtml(m)}</option>`).join('');
       document.getElementById('zug-ev-schaffner').innerHTML = mOpts;
@@ -588,15 +633,37 @@
   };
 
   // ── day click & event form ─────────────────────────────────────────────────
-  window.zugDayClick = async function(dateStr) {
+  function zugFindEntry(dateStr, n) {
+    return zugSchedule.find(e => e.event_date === dateStr && e.ruleset_key === zugActiveRuleset && zugTrainNo(e) === n) || null;
+  }
+
+  // Kopf des Dialogs: Datum, Reiter „Zug 1 · Zug 2 · ＋ Zug 3“ und Zeitfenster des offenen Zugs
+  function zugRenderDialogHead(dateStr) {
+    document.getElementById('zug-ev-date-display').textContent =
+      `${new Date(dateStr+'T00:00').toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long',year:'numeric'})} · KW ${isoWeek(dateStr)}`;
+    const have = [1, 2, 3].filter(n => zugFindEntry(dateStr, n));
+    const next = [1, 2, 3].find(n => !have.includes(n));
+    const tabs = have.slice();
+    if (next && !tabs.includes(zugOpenTrainNo)) tabs.push(zugOpenTrainNo);
+    else if (next && !isHonorReadOnlyUser()) tabs.push(next);
+    tabs.sort();
+    document.getElementById('zug-ev-trains').innerHTML = tabs.map(n => {
+      const known = have.includes(n);
+      return '<button class="zug-train-tab' + (n === zugOpenTrainNo ? ' is-on' : '') + (known ? '' : ' is-new') + '" data-action="zugDayClick" data-args="' + lwArgs(dateStr, n) + '">'
+        + (known ? '' : '＋ ') + ZUG_TRAINS[n].label + (n === 3 ? ' 💶' : '') + '</button>';
+    }).join('');
+    document.getElementById('zug-ev-times').textContent = zugTrainInfo(dateStr, zugOpenTrainNo);
+  }
+
+  window.zugDayClick = async function(dateStr, trainNo) {
     if (zugDropHandled) return; // suppress click-after-drop
     zugActiveRuleset = 'standard';
     zugOpenDate  = dateStr;
-    zugOpenEntry = zugSchedule.find(e => e.event_date === dateStr && e.ruleset_key === zugActiveRuleset) || null;
+    zugOpenTrainNo = Number(trainNo) || 1;
+    zugOpenEntry = zugFindEntry(dateStr, zugOpenTrainNo);
 
     const overlay = document.getElementById('zug-event-overlay');
-    document.getElementById('zug-ev-date-display').textContent =
-      `${new Date(dateStr+'T00:00').toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long',year:'numeric'})} · KW ${isoWeek(dateStr)}`;
+    zugRenderDialogHead(dateStr);
 
     // reset sub-sections
     document.getElementById('zug-ev-existing').style.display    = 'none';
@@ -611,13 +678,13 @@
       statusEl.innerHTML = `<span class="zug-status-pill${STATUS_COLOR[e.status] ? ' zug-status-' + e.status : ''}">${STATUS_LABEL[e.status]||e.status}</span>`;
       document.getElementById('zug-ev-info-notes').textContent = e.notes || '';
       document.getElementById('zug-ev-existing').style.display = 'block';
-      document.getElementById('zug-ev-title').textContent = 'Termin bearbeiten';
+      document.getElementById('zug-ev-title').textContent = ZUG_TRAINS[zugOpenTrainNo].label;
     } else {
       if (isHonorReadOnlyUser()) {
         toast(tr('Nur Lesezugriff (Ehrenrolle): Änderungen sind nicht erlaubt.'));
         return;
       }
-      document.getElementById('zug-ev-title').textContent = 'Termin planen';
+      document.getElementById('zug-ev-title').textContent = ZUG_TRAINS[zugOpenTrainNo].label + ' planen';
       await zugOpenCreateForm(false);
     }
     overlay.style.display = 'flex';
@@ -625,7 +692,7 @@
 
   window.zugCloseEventForm = function() {
     document.getElementById('zug-event-overlay').style.display = 'none';
-    zugOpenEntry = null; zugOpenDate = null;
+    zugOpenEntry = null; zugOpenDate = null; zugOpenTrainNo = 1;
   };
 
   window.zugMarkCompleted = async function() {
@@ -645,8 +712,18 @@
     if (isHonorReadOnlyUser()) { toast(tr('Nur Lesezugriff (Ehrenrolle): Änderungen sind nicht erlaubt.')); return; }
     // Build substitute select
     const sel = document.getElementById('zug-ev-sub-select');
+    // Ersatz zählt als Schaffner der Woche: wer schon dran war oder noch eingeplant ist, fällt weg (außer beim gekauften Zug 3)
+    const busy = new Set();
+    if (zugOpenEntry && zugTrainNo(zugOpenEntry) !== 3) {
+      const wk = getMondayOfWeek(zugOpenEntry.event_date);
+      for (const e of zugSchedule) {
+        if (zugTrainNo(e) === 3 || e.status === 'cancelled' || getMondayOfWeek(e.event_date) !== wk) continue;
+        busy.add(e.schaffner_name); if (e.vip_name) busy.add(e.vip_name);
+      }
+    }
+    busy.add(zugOpenEntry?.schaffner_name);
     sel.innerHTML = '<option value="">— kein Einspringer —</option>' +
-      members.filter(m => m !== zugOpenEntry?.schaffner_name)
+      members.filter(m => !busy.has(m))
              .map(m => `<option value="${escHtml(m)}">${escHtml(m)}</option>`).join('');
     document.getElementById('zug-ev-noshow-notes').value = '';
     document.getElementById('zug-ev-noshow').style.display = 'block';
@@ -687,7 +764,7 @@
 
   window.zugDeleteEntry = async function() {
     if (isHonorReadOnlyUser()) { toast(tr('Nur Lesezugriff (Ehrenrolle): Änderungen sind nicht erlaubt.')); return; }
-    if (!zugOpenEntry || !confirm('Termin wirklich löschen?')) return;
+    if (!zugOpenEntry || !confirm(ZUG_TRAINS[zugTrainNo(zugOpenEntry)].label + ' an diesem Tag wirklich löschen?')) return;
     try {
       const d = await zugApiFetch(`/zug/schedule/${encodeURIComponent(zugOpenEntry.id)}`, {
         method:'DELETE', headers:{'content-type':'application/json'},
@@ -738,9 +815,10 @@
       } else {
         const d = await zugApiFetch('/zug/schedule', {
           method:'POST', headers:{'content-type':'application/json'},
-          body: JSON.stringify({ discord_id:getDiscordId(), event_date:zugOpenDate, ruleset_key:zugActiveRuleset, schaffner_name:schaffner, vip_name:vip||null, notes:notes||null, auto_advance:true, created_by:authMember?.member_name||'' })
+          body: JSON.stringify({ discord_id:getDiscordId(), event_date:zugOpenDate, ruleset_key:zugActiveRuleset, train_no:zugOpenTrainNo, schaffner_name:schaffner, vip_name:vip||null, notes:notes||null, auto_advance:zugOpenTrainNo === 1, created_by:authMember?.member_name||'' })
         });
-        if (d.ok) { await zugReloadAndClose(); toast('Termin angelegt'); }
+        const label = ZUG_TRAINS[zugOpenTrainNo].label;
+        if (d.ok) { await zugReloadAndClose(); toast(label + ' angelegt'); }
         else toast(d.error||'Fehler','err');
       }
     } catch(e) { toast(tr('Fehler: ') + e.message, 'err'); }
@@ -795,7 +873,7 @@
     for (const d of results) {
       if (!d.ok) continue;
       for (const e of (d.entries || [])) {
-        const k = e.event_date + '|' + e.ruleset_key;
+        const k = e.event_date + '|' + e.ruleset_key + '|' + zugTrainNo(e);
         if (!seen.has(k)) { seen.add(k); zugRoSchedule.push(e); }
       }
     }
@@ -870,10 +948,7 @@
     const titleYear = new Date(pivotDate + 'T00:00').getFullYear();
     titleEl.innerHTML = zugSvg(16) + ' KW\u00a0' + firstKw + '\u2013KW\u00a0' + lastKw + ' (' + titleYear + ')';
 
-    const byDate = {};
-    for (const e of zugRoSchedule) {
-      if (e.ruleset_key === zugRoActiveRuleset || zugRoActiveRuleset === 'all') byDate[e.event_date] = e;
-    }
+    const byDate = zugDayEntries(zugRoSchedule, zugRoActiveRuleset);
 
     // Transposed layout: rows = weekdays (Mo–So), columns = calendar weeks (KW N)
     const DAY_NAMES = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
@@ -896,13 +971,11 @@
         const dateStr = week[dow];
         const dayNum = parseInt(dateStr.slice(8));
         const isToday = dateStr === today;
-        const entry = byDate[dateStr];
+        const dayList = byDate[dateStr] || [];
+        const entry = dayList.find(e => zugTrainNo(e) === 1) || dayList[0];
         const isFocus = dateStr === zugRoFocusDate;
         let inner = '<div class="zug-cal-daynum' + (isToday ? ' is-today' : '') + '">' + dayNum + '</div>';
-        if (entry) {
-          inner += '<div class="zug-cal-name" title="' + escHtml(entry.schaffner_name) + '">' + zugSvg(12) + ' ' + escHtml(entry.schaffner_name) + '</div>';
-          if (entry.vip_name) inner += '<div class="zug-cal-vip" title="' + escHtml(entry.vip_name) + '">\u2b50 ' + escHtml(entry.vip_name) + '</div>';
-        }
+        inner += zugCellTrainsHtml(dateStr, dayList, false);
         // Hintergrund je Status (.zug-status-*), goldener Rand für heute (.is-today)
         html += '<td class="zug-day-cell zug-ro-day' + zugStatusClass(entry) + (isToday ? ' is-today' : '') + (isFocus ? ' is-focus' : '') + '" data-date="' + dateStr + '" data-action="zugRoPickDay" data-args="' + lwArgs(dateStr) + '">' + inner + '</td>';
       }

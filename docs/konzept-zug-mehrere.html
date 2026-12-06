@@ -230,6 +230,8 @@
   <div class="badge-row">
     <span class="badge blue">Konzept · Stand 06.12.2026</span>
     <span class="badge amber">Spiel ändert sich ab Mo 07.12.</span>
+    <span class="badge green">Stufe 1 umgesetzt (06.12.2026)</span>
+    <span class="badge green">Antworten von MDF eingetragen</span>
     <span class="badge">Mockup speichert nichts</span>
     <a class="badge green" href="#try">▶ Zum Ausprobieren</a>
   </div>
@@ -265,7 +267,7 @@
     <div class="card"><h4>⭐ VIP</h4><p>Jeder Schaffner wählt einen VIP. Der darf in derselben Woche weder Schaffner noch VIP gewesen sein. Der LWHub kann das beim Eintragen prüfen.</p></div>
     <div class="card"><h4>📣 Bekanntgabe</h4><p>Sonntags per Allianz-Mail für die kommende Woche, die Schaffner bekommen zusätzlich eine DM. Der LWHub kann den Text fertig zum Kopieren liefern.</p></div>
   </div>
-  <div class="note warn"><b>Rechnung mit den Zeiten aus der Mail:</b> Zug 1 fährt spätestens um 17:30 (bei Nachbestimmung 18:00). Zug 2 fährt zwischen 22:00 und 00:15. Ein <b>dritter</b> (gekaufter) Zug könnte frühestens 4 h später fahren, also gegen 04:15. Das liegt nach dem Tageswechsel im Spiel. Variante G rechnet das live nach und zeigt es an.</div>
+  <div class="note warn"><b>Rechnung mit den Zeiten aus der Mail:</b> Zug 1 fährt spätestens um 17:30 (bei Nachbestimmung 18:00). Zug 2 fährt zwischen 22:00 und 00:15. Der nächste Zug darf erst eingesetzt werden, wenn der vorige abgefahren ist, und der Tageswechsel ist um <b>03:00</b> (Sommerzeit 04:00). Ein gekaufter <b>Zug 3</b> passt also nur, wenn Zug 2 pünktlich um 18:00 eingesetzt wird: dann Einsetzung ab 22:00 und Abfahrt vor 03:00. Variante G rechnet das live nach.</div>
 </section>
 
 <section>
@@ -325,14 +327,24 @@
     <li>Heute-Ansicht mit Status „gemeldet um …“ und Nachbestimmung (E).</li>
     <li>Losen (H) und Bekanntgabe-Text (J).</li>
   </ol>
-  <h3>Offene Fragen an MDF</h3>
+  <h3>Antworten von MDF (06.12.2026)</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Frage</th><th>Antwort</th><th>Im LWHub</th></tr>
+    <tr><td>Wann ist der Tageswechsel im Spiel?</td><td>03:00 Uhr, bei Sommerzeit 04:00 Uhr.</td><td>Variante G rechnet mit 03:00.</td></tr>
+    <tr><td>Laufen Zug 1 und Zug 2 gleichzeitig?</td><td>Nein. Zug 2 geht erst, wenn Zug 1 eingesetzt ist und 4 h gewartet wurde.</td><td>„Nächster Zug erst nach Abfahrt“ ist fest an.</td></tr>
+    <tr><td>Wer bestimmt Zug 3?</td><td>Der Käufer selbst. Ausnahme: hier sind Schaffner und VIP auch doppelt in der Woche erlaubt.</td><td class="good">umgesetzt: Zug 3 wird bei „schon dran“ nicht geprüft und zählt nicht mit.</td></tr>
+    <tr><td>Los aus den Allianzsternen: pro Person oder pro Stern?</td><td>Jeder nur einmal, weil man nur einmal pro Woche Schaffner oder VIP sein darf.</td><td>Ein Los pro Person (Variante H).</td></tr>
+    <tr><td>Losrad trifft jemanden, der schon dran war?</td><td>Neu drehen.</td><td>Hinweis „neu drehen“ (Variante H).</td></tr>
+    <tr><td>Zählt ein Ersatz als „schon Schaffner“?</td><td>Ja. Wer diese Woche schon dran war oder noch eingeplant ist, darf nicht Ersatz werden.</td><td class="good">umgesetzt: Auswahl „Einspringer“ zeigt nur Freie, der Server prüft es auch.</td></tr>
+  </table></div>
+  <h3>Umgesetzt (Stufe 1, 06.12.2026)</h3>
+  <p>Auf Wunsch bleibt der Planer, wie er ist: derselbe Kalender, derselbe Dialog. Neu ist:</p>
   <ul>
-    <li>Wann ist im Spiel der Tageswechsel (02:00 deutscher Zeit?), und gehört ein Zug nach Mitternacht noch zum Vortag?</li>
-    <li>Darf Zug 2 erst eingesetzt werden, wenn Zug 1 abgefahren ist, oder laufen beide Vorbereitungen gleichzeitig?</li>
-    <li>Wer bestimmt den Schaffner für den gekauften Zug 3: der Käufer selbst oder eine Regel?</li>
-    <li>Auslosung aus den Allianzsternen: ein Los pro Person oder ein Los pro Stern?</li>
-    <li>Losrad: Was passiert, wenn auf dem gezogenen Platz jemand steht, der diese Woche schon dran war? Neu drehen oder der Nächste in der Rangliste?</li>
-    <li>Zählt ein Ersatz-Schaffner (bei Nichtmeldung) als „war diese Woche schon Schaffner“?</li>
+    <li>Im Dialog oben Reiter <b>Zug 1 · Zug 2 · ＋ Zug 3</b>. „＋“ plant einen weiteren Zug für den Tag, „🗑 Löschen“ entfernt ihn wieder. Darunter stehen Zeitfenster und (bei Zug 2) das Verfahren des Wochentags.</li>
+    <li>Im Kalender steht bei mehreren Zügen je Zug eine Zeile mit Nummer. Antippen öffnet genau diesen Zug. Gibt es nur Zug 1, sieht alles aus wie bisher.</li>
+    <li>Nur Zug 1 läuft über die Alphabetliste (Queue). Wer Zug 2 hat, wird dort in der Woche übersprungen.</li>
+    <li>Der Server prüft Schaffner <b>und</b> VIP: niemand zweimal pro Woche in Zug 1 und 2, Schaffner ≠ VIP. Zug 3 ist ausgenommen.</li>
+    <li>Mail-Text der Woche listet alle Züge eines Tags.</li>
   </ul>
 </section>
 
@@ -375,11 +387,11 @@
 
   // Regeln: Minuten seit 0:00 (ueber 1440 = naechster Tag)
   var R = {
-    lead: 240, gap: 240, reset: 1560, seq: true,
+    lead: 240, gap: 240, reset: 1620, seq: true,
     trains: [
       { meld: [690, 810], nach: [810, 840], week: ['alpha', 'alpha', 'alpha', 'alpha', 'alpha', 'alpha', 'alpha'] },
       { meld: [1080, 1200], nach: [1200, 1215], week: ['vs', 'smvp', 'sdraw', 'sdraw', 'wheel', 'reward', 'game'] },
-      { meld: [1455, 1500], nach: [1500, 1515], week: ['buy', 'buy', 'buy', 'buy', 'buy', 'buy', 'buy'] }
+      { meld: [1320, 1350], nach: [1350, 1380], week: ['buy', 'buy', 'buy', 'buy', 'buy', 'buy', 'buy'] }
     ]
   };
 
@@ -439,6 +451,7 @@
     P.forEach(function (ts, dd) {
       ts.forEach(function (o) {
         if (dd === d && o.n === n) return;
+        if (n === 3 || o.n === 3) return; // gekaufter Zug 3: doppelt erlaubt
         var ow = eff(o);
         var before = dd < d || (dd === d && o.n < n);
         if (who && ow === who) out.push({ lvl: 'warn', msg: who + ' ist auch ' + where(dd, o.n) + ' Schaffner' });
@@ -724,7 +737,7 @@
       if (t.m === 'sdraw') {
         var pool = Object.keys(STARS);
         h += '<div class="pool">' + pool.map(function (m) { return '<span class="' + (used[m] ? 'x' : '') + '">' + esc(m) + ' ⭐' + STARS[m] + '</span>'; }).join('') + '</div>';
-        h += '<div class="muted" data-css-mt="6px">Je Stern ein Los · ' + pool.filter(function (m) { return !used[m]; }).reduce(function (a, m) { return a + STARS[m]; }, 0) + ' Lose im Topf</div>';
+        h += '<div class="muted" data-css-mt="6px">Jeder ein Los · ' + pool.filter(function (m) { return !used[m]; }).length + ' Lose im Topf</div>';
       } else {
         h += '<div class="fld" data-css-mt="8px">Zahl vom Discord-Losrad (1–' + POWER.length + ')<input type="number" min="1" max="' + POWER.length + '" value="' + esc(S.hNum) + '" data-ch="hnum"></div>';
         if (S.hNum) {
@@ -892,7 +905,7 @@
     else if (a === 'draw') {
       var used = {}; P.forEach(function (ts) { ts.forEach(function (o) { if (o !== t && eff(o)) used[eff(o)] = 1; }); });
       var lots = [];
-      if (t.m === 'sdraw') Object.keys(STARS).forEach(function (m) { if (!used[m]) for (var i = 0; i < STARS[m]; i++) lots.push(m); });
+      if (t.m === 'sdraw') Object.keys(STARS).forEach(function (m) { if (!used[m]) lots.push(m); });
       else POWER.forEach(function (m, i) { if (!used[m]) lots.push(m); });
       S.hRes = lots[Math.floor(Math.random() * lots.length)] || '';
       if (t.m === 'wheel') S.hNum = String(POWER.indexOf(S.hRes) + 1);

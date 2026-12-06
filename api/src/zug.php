@@ -32,6 +32,7 @@ function ensureZugTables(PDO $pdo, string $alliance): void {
             alliance                VARCHAR(50)  NOT NULL,
             event_date              DATE         NOT NULL,
             ruleset_key             VARCHAR(50)  NOT NULL DEFAULT 'standard',
+            train_no                TINYINT      NOT NULL DEFAULT 1,
             schaffner_name          VARCHAR(150) NOT NULL,
             vip_name                VARCHAR(150) NULL,
             status                  VARCHAR(20)  NOT NULL DEFAULT 'planned',
@@ -41,15 +42,39 @@ function ensureZugTables(PDO $pdo, string $alliance): void {
             created_at              DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
             created_by              VARCHAR(150) NOT NULL DEFAULT '',
             PRIMARY KEY (id),
-            UNIQUE KEY uq_zug_date_ruleset (alliance, event_date, ruleset_key),
+            UNIQUE KEY uq_zug_date_train (alliance, event_date, ruleset_key, train_no),
             KEY ix_zug_date (alliance, event_date)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     ");
+    ensureZugTrainNoColumn($pdo);
     // Seed default ruleset for this alliance
     $pdo->prepare("
         INSERT IGNORE INTO zug_rulesets (alliance, ruleset_key, ruleset_name, description, is_active, sort_order)
         VALUES (?, 'standard', 'Standard (Listenprinzip)', 'Alle Spieler der Reihe nach; wer dran war kommt ans Ende.', 1, 0)
     ")->execute([$alliance]);
+}
+
+/**
+ * Seit 07.12.2026 bis zu drei Zuege am Tag (docs/konzept-zug-mehrere.html): Spalte train_no (1-3),
+ * eindeutig ist (alliance, event_date, ruleset_key, train_no). Alte Eintraege werden zu Zug 1.
+ */
+function ensureZugTrainNoColumn(PDO $pdo): void {
+    static $checked = false;
+    if ($checked) return;
+    $checked = true;
+    if (!$pdo->query("SHOW COLUMNS FROM zug_schedule LIKE 'train_no'")->fetch()) {
+        $pdo->exec("ALTER TABLE zug_schedule ADD COLUMN train_no TINYINT NOT NULL DEFAULT 1 AFTER ruleset_key");
+    }
+    if ($pdo->query("SHOW INDEX FROM zug_schedule WHERE Key_name = 'uq_zug_date_ruleset'")->fetch()) {
+        $pdo->exec("ALTER TABLE zug_schedule DROP INDEX uq_zug_date_ruleset, ADD UNIQUE KEY uq_zug_date_train (alliance, event_date, ruleset_key, train_no)");
+    }
+}
+
+/** Zugnummer aus dem Body (1 = Alphabetliste, 2 = zweiter Gratis-Zug, 3 = gekaufter Zug). */
+function zugTrainNo(array $body): int {
+    $n = (int)($body['train_no'] ?? 1);
+    if ($n < 1 || $n > 3) jsonOut(400, ['error' => 'Zug-Nummer muss 1, 2 oder 3 sein']);
+    return $n;
 }
 
 function requireZugR4(PDO $pdo, string $alliance, array $body): array {
@@ -123,13 +148,29 @@ function resetZugQueueToFront(PDO $pdo, string $alliance, string $rulesetKey, st
     } catch (\Throwable $e) { $pdo->rollBack(); throw $e; }
 }
 
+/**
+ * War oder ist $memberName in der Woche schon Schaffner oder VIP (Zug 1 und 2)?
+ * Der gekaufte Zug 3 zaehlt nicht: dort darf der Kaeufer auch doppelt einplanen (Regel MDF, 06.12.2026).
+ */
 function hasWeeklyZugRole(PDO $pdo, string $alliance, string $memberName, string $eventDate, ?string $excludeId = null): bool {
-    $sql = "SELECT COUNT(*) FROM zug_schedule WHERE alliance=? AND YEARWEEK(event_date,3)=YEARWEEK(?,3) AND schaffner_name=? AND status!='cancelled'";
-    $params = [$alliance, $eventDate, $memberName];
+    $sql = "SELECT COUNT(*) FROM zug_schedule WHERE alliance=? AND YEARWEEK(event_date,3)=YEARWEEK(?,3) AND (schaffner_name=? OR vip_name=?) AND train_no<>3 AND status!='cancelled'";
+    $params = [$alliance, $eventDate, $memberName, $memberName];
     if ($excludeId !== null) { $sql .= " AND id!=?"; $params[] = $excludeId; }
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
     return (int)$stmt->fetchColumn() > 0;
+}
+
+/** Prueft Schaffner und VIP gegen die Woche (ausser bei Zug 3). Nur geaenderte Namen werden geprueft. */
+function assertZugWeeklyFree(PDO $pdo, string $alliance, int $trainNo, string $eventDate, ?string $excludeId, ?string $schaffner, ?string $vip): void {
+    if ($schaffner !== null && $schaffner !== '' && $schaffner === $vip) jsonOut(400, ['error' => 'Schaffner und VIP dürfen nicht dieselbe Person sein.']);
+    if ($trainNo === 3) return;
+    foreach ([$schaffner, $vip] as $name) {
+        if ($name === null || $name === '') continue;
+        if (hasWeeklyZugRole($pdo, $alliance, $name, $eventDate, $excludeId)) {
+            jsonOut(409, ['error' => "{$name} ist diese Woche bereits als Schaffner oder VIP eingeplant."]);
+        }
+    }
 }
 
 function handleGetZugRulesets(PDO $pdo, string $alliance): never {
@@ -291,11 +332,11 @@ function handleGetZugSchedule(PDO $pdo, string $alliance): never {
     $dow2 = (int)$lastOfMonth->format('N');
     $rangeEnd = (clone $lastOfMonth)->modify('+' . (7 - $dow2) . ' days');
     $stmt = $pdo->prepare("
-        SELECT id,event_date,ruleset_key,schaffner_name,vip_name,status,
+        SELECT id,event_date,ruleset_key,train_no,schaffner_name,vip_name,status,
                is_substitute,original_schaffner_name,notes,created_by
         FROM zug_schedule
         WHERE alliance=? AND event_date BETWEEN ? AND ?
-        ORDER BY event_date ASC
+        ORDER BY event_date ASC, train_no ASC
     ");
     $stmt->execute([$alliance, $rangeStart->format('Y-m-d'), $rangeEnd->format('Y-m-d')]);
     jsonOut(200, ['ok' => true, 'month' => $month, 'entries' => $stmt->fetchAll()]);
@@ -318,6 +359,7 @@ function handleGetZugSuggest(PDO $pdo, string $alliance): never {
 function handleCreateZugSchedule(PDO $pdo, string $alliance, array $body): never {
     $eventDate  = trim((string)($body['event_date']     ?? ''));
     $rulesetKey = trim((string)($body['ruleset_key']    ?? 'standard'));
+    $trainNo    = zugTrainNo($body);
     $schaffner  = trim((string)($body['schaffner_name'] ?? ''));
     $vip        = trim((string)($body['vip_name']       ?? '')) ?: null;
     $notes      = trim((string)($body['notes']          ?? '')) ?: null;
@@ -326,15 +368,19 @@ function handleCreateZugSchedule(PDO $pdo, string $alliance, array $body): never
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $eventDate)) jsonOut(400, ['error' => 'Ungültiges Datum (YYYY-MM-DD erwartet)']);
     if ($schaffner === '') jsonOut(400, ['error' => 'Schaffner-Name erforderlich']);
     assertZugNamesNotHonor($pdo, $alliance, $schaffner, $vip);
-    if (hasWeeklyZugRole($pdo, $alliance, $schaffner, $eventDate)) {
-        jsonOut(409, ['error' => "{$schaffner} ist diese Woche bereits als Schaffner oder VIP eingeplant."]);
-    }
+    assertZugWeeklyFree($pdo, $alliance, $trainNo, $eventDate, null, $schaffner, $vip);
     $id = uuid4();
-    $pdo->prepare("
-        INSERT INTO zug_schedule (id,alliance,event_date,ruleset_key,schaffner_name,vip_name,status,notes,created_by)
-        VALUES(?,?,?,?,?,?,'planned',?,?)
-    ")->execute([$id,$alliance,$eventDate,$rulesetKey,$schaffner,$vip,$notes,$createdBy]);
-    if ($autoAdv) advanceZugQueue($pdo, $alliance, $rulesetKey, $schaffner, $eventDate);
+    try {
+        $pdo->prepare("
+            INSERT INTO zug_schedule (id,alliance,event_date,ruleset_key,train_no,schaffner_name,vip_name,status,notes,created_by)
+            VALUES(?,?,?,?,?,?,?,'planned',?,?)
+        ")->execute([$id,$alliance,$eventDate,$rulesetKey,$trainNo,$schaffner,$vip,$notes,$createdBy]);
+    } catch (\PDOException $e) {
+        if ($e->getCode() === '23000') jsonOut(409, ['error' => "Zug {$trainNo} ist an diesem Tag schon geplant."]);
+        throw $e;
+    }
+    // Nur Zug 1 laeuft ueber die Alphabetliste; Zug 2 hat je Wochentag ein eigenes Verfahren, Zug 3 bestimmt der Kaeufer
+    if ($autoAdv && $trainNo === 1) advanceZugQueue($pdo, $alliance, $rulesetKey, $schaffner, $eventDate);
     jsonOut(201, ['ok' => true, 'id' => $id]);
 }
 
@@ -349,9 +395,9 @@ function handleUpdateZugSchedule(PDO $pdo, string $alliance, string $id, array $
     $notes     = array_key_exists('notes', $body) ? (trim((string)$body['notes']) ?: null) : $entry['notes'];
     if (!in_array($status, ['planned','completed','noshow','cancelled'], true)) jsonOut(400, ['error' => 'Ungültiger Status']);
     assertZugNamesNotHonor($pdo, $alliance, $schaffner !== $entry['schaffner_name'] ? $schaffner : null, $vip !== $entry['vip_name'] ? $vip : null);
-    if ($schaffner !== $entry['schaffner_name'] && hasWeeklyZugRole($pdo, $alliance, $schaffner, $entry['event_date'], $id)) {
-        jsonOut(409, ['error' => "{$schaffner} ist diese Woche bereits als Schaffner oder VIP eingeplant."]);
-    }
+    if ($schaffner !== '' && $schaffner === $vip) jsonOut(400, ['error' => 'Schaffner und VIP dürfen nicht dieselbe Person sein.']);
+    assertZugWeeklyFree($pdo, $alliance, (int)$entry['train_no'], (string)$entry['event_date'], $id,
+        $schaffner !== $entry['schaffner_name'] ? $schaffner : null, $vip !== $entry['vip_name'] ? $vip : null);
     $pdo->prepare("UPDATE zug_schedule SET schaffner_name=?,vip_name=?,status=?,notes=? WHERE id=? AND alliance=?")
         ->execute([$schaffner,$vip,$status,$notes,$id,$alliance]);
     jsonOut(200, ['ok' => true]);
@@ -365,21 +411,23 @@ function handleNoShowZugSchedule(PDO $pdo, string $alliance, string $id, array $
     $sub   = trim((string)($body['substitute_name'] ?? '')) ?: null;
     $notes = trim((string)($body['notes']           ?? '')) ?: null;
     assertZugNamesNotHonor($pdo, $alliance, $sub);
-    if ($sub !== null && hasWeeklyZugRole($pdo, $alliance, $sub, $entry['event_date'], $id)) {
-        jsonOut(409, ['error' => "{$sub} ist diese Woche bereits als Schaffner oder VIP eingeplant."]);
-    }
+    // Ersatz zaehlt als Schaffner der Woche: wer schon dran war oder noch eingeplant ist, darf nicht einspringen
+    assertZugWeeklyFree($pdo, $alliance, (int)$entry['train_no'], (string)$entry['event_date'], $id, $sub, null);
+    $isQueueTrain = (int)$entry['train_no'] === 1;
     if ($sub !== null) {
         $pdo->prepare("
             UPDATE zug_schedule SET status='completed',is_substitute=1,
                 original_schaffner_name=schaffner_name,schaffner_name=?,notes=COALESCE(?,notes)
             WHERE id=? AND alliance=?
         ")->execute([$sub,$notes,$id,$alliance]);
-        resetZugQueueToFront($pdo, $alliance, $entry['ruleset_key'], $entry['schaffner_name']);
-        advanceZugQueue($pdo, $alliance, $entry['ruleset_key'], $sub, $entry['event_date']);
+        if ($isQueueTrain) {
+            resetZugQueueToFront($pdo, $alliance, $entry['ruleset_key'], $entry['schaffner_name']);
+            advanceZugQueue($pdo, $alliance, $entry['ruleset_key'], $sub, $entry['event_date']);
+        }
     } else {
         $pdo->prepare("UPDATE zug_schedule SET status='noshow',notes=COALESCE(?,notes) WHERE id=? AND alliance=?")
             ->execute([$notes,$id,$alliance]);
-        resetZugQueueToFront($pdo, $alliance, $entry['ruleset_key'], $entry['schaffner_name']);
+        if ($isQueueTrain) resetZugQueueToFront($pdo, $alliance, $entry['ruleset_key'], $entry['schaffner_name']);
     }
     jsonOut(200, ['ok' => true]);
 }
@@ -388,14 +436,15 @@ function handleSwapZugSchedule(PDO $pdo, string $alliance, array $body): never {
     $date1   = trim((string)($body['date1']       ?? ''));
     $date2   = trim((string)($body['date2']       ?? ''));
     $ruleset = trim((string)($body['ruleset_key'] ?? 'standard'));
+    $trainNo = zugTrainNo($body);
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date1) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date2)) {
         jsonOut(400, ['error' => 'Ungültige Datumsangaben']);
     }
     if ($date1 === $date2) jsonOut(400, ['error' => 'Quell- und Zieldatum sind identisch']);
-    $stmt = $pdo->prepare('SELECT * FROM zug_schedule WHERE alliance=? AND event_date=? AND ruleset_key=?');
-    $stmt->execute([$alliance, $date1, $ruleset]);
+    $stmt = $pdo->prepare('SELECT * FROM zug_schedule WHERE alliance=? AND event_date=? AND ruleset_key=? AND train_no=?');
+    $stmt->execute([$alliance, $date1, $ruleset, $trainNo]);
     $e1 = $stmt->fetch();
-    $stmt->execute([$alliance, $date2, $ruleset]);
+    $stmt->execute([$alliance, $date2, $ruleset, $trainNo]);
     $e2 = $stmt->fetch();
     if (!$e1 && !$e2) jsonOut(404, ['error' => 'Keine Einträge gefunden']);
     if ($e1 && $e1['status'] !== 'planned') jsonOut(409, ['error' => "Eintrag am {$date1} ist nicht mehr planbar (Status: {$e1['status']})"]);
@@ -431,7 +480,7 @@ function handleDeleteZugSchedule(PDO $pdo, string $alliance, string $id): never 
     $entry = $stmt->fetch();
     if (!$entry) jsonOut(404, ['error' => 'Eintrag nicht gefunden']);
     $pdo->prepare("DELETE FROM zug_schedule WHERE id=? AND alliance=?")->execute([$id, $alliance]);
-    if ($entry['status'] === 'planned' && !(int)$entry['is_substitute']) {
+    if ($entry['status'] === 'planned' && !(int)$entry['is_substitute'] && (int)$entry['train_no'] === 1) {
         resetZugQueueToFront($pdo, $alliance, $entry['ruleset_key'], $entry['schaffner_name']);
     }
     jsonOut(200, ['ok' => true]);
@@ -447,7 +496,7 @@ function handleGetZugMyTurns(PDO $pdo, string $alliance): never {
     $mName = (string)$member['current_name'];
 
     $stmtPast = $pdo->prepare("
-        SELECT id,event_date,ruleset_key,schaffner_name,vip_name,status,is_substitute,original_schaffner_name
+        SELECT id,event_date,ruleset_key,train_no,schaffner_name,vip_name,status,is_substitute,original_schaffner_name
         FROM zug_schedule
         WHERE alliance=? AND (schaffner_name=? OR vip_name=?) AND status IN ('completed','noshow')
         ORDER BY event_date DESC LIMIT 10
@@ -456,7 +505,7 @@ function handleGetZugMyTurns(PDO $pdo, string $alliance): never {
     $past = $stmtPast->fetchAll();
 
     $stmtUp = $pdo->prepare("
-        SELECT id,event_date,ruleset_key,schaffner_name,vip_name,status
+        SELECT id,event_date,ruleset_key,train_no,schaffner_name,vip_name,status
         FROM zug_schedule
         WHERE alliance=? AND (schaffner_name=? OR vip_name=?) AND status='planned' AND event_date>=CURDATE()
         ORDER BY event_date ASC LIMIT 5

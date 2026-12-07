@@ -127,6 +127,20 @@ function handleVerifyDiscord(PDO $pdo, string $alliance): never {
     ]);
 }
 
+// Flags, die nur R4/R5 sehen (Eintragen-Liste, Verwaltung, Dashboard). Mein Bereich eines Mitglieds bekommt sie
+// nur, wenn ein R4/R5 (oder der Betreiber) fragt. Schluessel wie in CATS (assets/js/core/points.js).
+const R4_ONLY_FLAGS = ['eventStoer'];
+
+/** Darf der Aufrufer von /member-history die R4-Flags sehen? Token, sonst die behauptete ID; sperrt nie. */
+function memberHistoryViewerIsR4(PDO $pdo, string $alliance): bool {
+    $token = requestBearerToken();
+    $callerId = ($token !== '' ? verifyDiscordToken($pdo, $token) : null) ?? claimedCallerId();
+    if ($callerId === '') return false;
+    $viewer = getDiscordMember($pdo, $alliance, $callerId);
+    if (!$viewer && isSiteAdmin($pdo, $callerId)) return true;
+    return memberCanViewAsR4($viewer);
+}
+
 function handleMemberHistory(PDO $pdo, string $alliance): never {
     $discordIdRaw = $_GET['discord_id'] ?? '';
     $nameRaw      = $_GET['name'] ?? '';
@@ -187,6 +201,7 @@ function handleMemberHistory(PDO $pdo, string $alliance): never {
         }
     }
 
+    $hideFlags = memberHistoryViewerIsR4($pdo, $alliance) ? [] : array_flip(R4_ONLY_FLAGS);
     $weeks = [];
     foreach ($entryRows as $row) {
         $flagRows = [];
@@ -198,7 +213,7 @@ function handleMemberHistory(PDO $pdo, string $alliance): never {
             if (!isOptionalTableError($e)) throw $e;
         }
         $flags = [];
-        foreach ($flagRows as $f) $flags[$f['flag_key']] = true;
+        foreach ($flagRows as $f) if (!isset($hideFlags[$f['flag_key']])) $flags[$f['flag_key']] = true;
         $weeks[] = [
             'year_week'  => $row['year_week'],
             'base_rank'  => safeRank((int)$row['base_rank_code']),

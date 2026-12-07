@@ -11,6 +11,7 @@ const W = {
   wuesteAnmeldung: 10, wuesteTeilnahme: 25, wuesteFehlen: 15,
   inaktiv: 30, schild: 10, mails: 15, falschparken: 10,
   nap: 30, verhIntern: 15, verhExtern: 30,
+  eventStoer: 0, // „Anderes während Event“: vorerst nur zum Tracken (Season-Belohnung), keine Punkte
   umfragen: 10, support: 10, feedback: 5
 };
 
@@ -28,7 +29,8 @@ function calcPoints(flags) {
   const wu = (has('wuesteAnmeldung') * W.wuesteAnmeldung) + (has('wuesteTeilnahme') * W.wuesteTeilnahme) - (has('wuesteFehlen') * W.wuesteFehlen);
   const st = (has('inaktiv') * W.inaktiv) + (has('schild') * W.schild) + (has('mails') * W.mails)
     + (has('falschparken') * W.falschparken) + (has('nap') * W.nap)
-    + (has('verhIntern') * W.verhIntern) + (has('verhExtern') * W.verhExtern);
+    + (has('verhIntern') * W.verhIntern) + (has('verhExtern') * W.verhExtern)
+    + (has('eventStoer') * W.eventStoer);
   const bo = (has('umfragen') * W.umfragen) + (has('support') * W.support) + (has('feedback') * W.feedback);
   return vsGew + spGew + wache + se + wu - st + bo;
 }
@@ -67,7 +69,7 @@ const CATS = [
   { l:'🏜 Wüste', t:'b', bg:'rgba(74,158,255,0.06)', bc:'rgba(74,158,255,0.15)', lc:'#6aabff',
     f:[{k:'wuesteAnmeldung',l:'Anmeldung',t:'b'},{k:'wuesteTeilnahme',l:'Teilnahme',t:'b'},{k:'wuesteFehlen',l:'Fehlen',t:'r'}] },
   { l:'❌ Strafpunkte', t:'r', bg:'rgba(224,85,69,0.06)', bc:'rgba(224,85,69,0.2)', lc:'#f09080',
-    f:[{k:'inaktiv',l:'Inaktiv',t:'r'},{k:'schild',l:'Schild',t:'r'},{k:'falschparken',l:'Falschparken',t:'r'},{k:'nap',l:'NAP',t:'r'},{k:'mails',l:'Ankündigung',t:'r'},{k:'verhIntern',l:'Verh. Intern',t:'r'},{k:'verhExtern',l:'Verh. Extern',t:'r'}] },
+    f:[{k:'inaktiv',l:'Inaktiv',t:'r'},{k:'schild',l:'Schild',t:'r'},{k:'falschparken',l:'Falschparken',t:'r'},{k:'nap',l:'NAP',t:'r'},{k:'mails',l:'Ankündigung',t:'r'},{k:'verhIntern',l:'Verh. Intern',t:'r'},{k:'verhExtern',l:'Verh. Extern',t:'r'},{k:'eventStoer',l:'Anderes während Event',t:'r'}] },
   { l:'⭐ Bonus', t:'a', bg:'rgba(240,165,0,0.06)', bc:'rgba(240,165,0,0.2)', lc:'var(--gold)',
     f:[{k:'umfragen',l:'Umfragen',t:'a'},{k:'support',l:'Support',t:'a'},{k:'feedback',l:'Feedback',t:'a'}] },
   { l:'⏸ AFK', t:'n', bg:'rgba(155,109,255,0.06)', bc:'rgba(155,109,255,0.2)', lc:'var(--purple)',

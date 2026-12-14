@@ -773,7 +773,13 @@
     "ev_th_verdict": "评定",
     "ev_sort": "排序",
     "ev_load_error": "无法加载统计：{e}",
-    "ev_gate_what": "活动统计"
+    "ev_gate_what": "活动统计",
+    "Der Start dauert ungewöhnlich lange": "启动时间异常长",
+    "Vielleicht ist die Verbindung schlecht oder etwas blockiert die Seite (VPN, Werbeblocker). Der Fehler wurde gemeldet.": "可能网络较差，或有东西拦截了页面（VPN、广告拦截器）。问题已上报。",
+    "Neu laden": "重新加载",
+    "Neu anmelden": "重新登录",
+    "Weiter warten": "继续等待",
+    "Schritt": "步骤"
   },
   "prefixes": {
     "Fehler beim Laden der Wocheneinträge: ": "加载周条目时出错：",

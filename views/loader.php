@@ -11,3 +11,16 @@
     </div>
   </div>
 </div>
+<?php // Start-Waechter (start.js, lwStartWatch): erscheint, wenn ein Startschritt zu lange haengt ?>
+<div class="start-stuck" id="start-stuck" role="alertdialog" aria-labelledby="start-stuck-title" hidden>
+  <div class="start-stuck-card">
+    <div class="start-stuck-title" id="start-stuck-title">Der Start dauert ungewöhnlich lange</div>
+    <div class="start-stuck-text">Vielleicht ist die Verbindung schlecht oder etwas blockiert die Seite (VPN, Werbeblocker). Der Fehler wurde gemeldet.</div>
+    <div class="start-stuck-step" id="start-stuck-step"></div>
+    <div class="start-stuck-btns">
+      <button class="btn btn-gold" type="button" data-action="lwReload">Neu laden</button>
+      <button class="btn btn-ghost" type="button" data-action="discordLogout">Neu anmelden</button>
+      <button class="btn btn-ghost" type="button" data-action="lwStartKeepWaiting">Weiter warten</button>
+    </div>
+  </div>
+</div>

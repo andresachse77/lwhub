@@ -2273,3 +2273,27 @@ body.nav-compact .cs-mobile-only { display: flex !important; }
 .s7-ed-day.is-today { box-shadow: none; }
 .s7-ed-day.is-active { border-color: var(--blue); box-shadow: 0 0 0 2px rgba(74,158,255,0.45); background: rgba(74,158,255,0.08); }
 @media (max-width: 900px) { .s7-ed-grid { grid-template-columns: 1fr; } }
+
+/* Start-Waechter (views/loader.php, start.js lwStartWatch): ueber Login und Ladeanimation */
+.start-stuck { position: fixed; inset: 0; z-index: 10000; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(8, 12, 22, 0.88); }
+.start-stuck[hidden] { display: none; }
+.start-stuck-card { width: min(440px, 100%); background: var(--card); border: 1px solid var(--line2); border-radius: 12px; padding: 20px; text-align: center; }
+.start-stuck-title { font-family: 'Rajdhani', sans-serif; font-size: 22px; font-weight: 700; color: var(--gold2); margin-bottom: 8px; }
+.start-stuck-text { color: var(--text); font-size: 15px; line-height: 1.45; }
+.start-stuck-step { color: var(--soft); font-size: 12px; margin-top: 8px; }
+.start-stuck-btns { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 16px; }
+.start-stuck-btns .btn { min-height: 48px; font-size: 16px; }
+
+/* Admin → Fehler (pages/admin.js renderClientErrors) */
+.admin-errors-filter { margin-bottom: 10px; }
+.admin-errors-search { width: min(420px, 100%); min-height: 44px; font-size: 16px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line2); background: var(--card2); color: var(--text); }
+.admin-errors-list { display: grid; gap: 6px; }
+.admin-error { border: 1px solid var(--line); border-radius: 8px; background: var(--card2); padding: 8px 10px; }
+.admin-error-start { border-color: rgba(240,165,0,0.5); }
+.admin-error summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; font-size: 13px; }
+.admin-error-when { color: var(--soft); font-variant-numeric: tabular-nums; }
+.admin-error-who { font-weight: 600; }
+.admin-error-kind { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: rgba(255,255,255,0.08); color: var(--soft); }
+.admin-error-msg { flex-basis: 100%; overflow-wrap: anywhere; }
+.admin-error-meta, .admin-error-ua { font-size: 11px; color: var(--soft); margin-top: 6px; overflow-wrap: anywhere; }
+.admin-error-detail { font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0 0; padding: 6px 8px; background: rgba(0,0,0,0.25); border-radius: 6px; max-height: 240px; overflow: auto; }

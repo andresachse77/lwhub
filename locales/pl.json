@@ -773,7 +773,13 @@
     "ev_th_verdict": "Ocena",
     "ev_sort": "Sortuj",
     "ev_load_error": "Nie udało się wczytać podsumowania: {e}",
-    "ev_gate_what": "Podsumowanie wydarzenia"
+    "ev_gate_what": "Podsumowanie wydarzenia",
+    "Der Start dauert ungewöhnlich lange": "Uruchamianie trwa nietypowo długo",
+    "Vielleicht ist die Verbindung schlecht oder etwas blockiert die Seite (VPN, Werbeblocker). Der Fehler wurde gemeldet.": "Być może połączenie jest słabe lub coś blokuje stronę (VPN, bloker reklam). Błąd został zgłoszony.",
+    "Neu laden": "Odśwież",
+    "Neu anmelden": "Zaloguj ponownie",
+    "Weiter warten": "Czekaj dalej",
+    "Schritt": "Krok"
   },
   "prefixes": {
     "Fehler beim Laden der Wocheneinträge: ": "Błąd podczas ładowania wpisów tygodniowych: ",

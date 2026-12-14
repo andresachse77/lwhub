@@ -36,8 +36,78 @@ function startPresencePing(memberName, discordId, discordUsername) {
   setInterval(ping, 5 * 60 * 1000);
 }
 
+// ── START-WAECHTER ──
+// Haengt ein Schritt beim Start laenger als LW_START_STUCK_MS (z. B. eine Anfrage, die nie antwortet), erscheint
+// #start-stuck (views/loader.php) mit „Neu laden“ statt eines dunklen Bildschirms, und der Schritt geht ins
+// Fehlerprotokoll (core/errlog.js, Admin → Fehler). Gemessen wird je Schritt (lwStartStep), damit eine
+// Rueckfrage (confirm) oder ein Tab im Hintergrund nicht als Haengen zaehlt.
+const LW_START_STUCK_MS = 20000;
+let lwStartStepName = '';
+let lwStartStepAt = 0;
+let lwStartBegunAt = 0;
+let lwStartTimer = null;
+let lwStartStuckShown = false;
+
+function lwStartStep(name) {
+  lwStartStepName = name;
+  lwStartStepAt = Date.now();
+}
+
+function lwStartWatch() {
+  lwStartBegunAt = Date.now();
+  lwStartStep('init');
+  const onVisible = () => { if (document.visibilityState === 'visible') lwStartStepAt = Date.now(); };
+  document.addEventListener('visibilitychange', onVisible);
+  lwStartTimer = setInterval(() => {
+    if (document.visibilityState !== 'visible' || lwStartStuckShown) return;
+    if (Date.now() - lwStartStepAt > LW_START_STUCK_MS) lwStartStuck();
+  }, 2000);
+}
+
+function lwStartStuck() {
+  lwStartStuckShown = true;
+  const secs = (t) => Math.round((Date.now() - t) / 1000);
+  window.lwLogError?.('start-timeout', `Start haengt bei "${lwStartStepName}"`,
+    `Schritt seit ${secs(lwStartStepAt)} s, Start seit ${secs(lwStartBegunAt)} s, online=${navigator.onLine}`);
+  const step = document.getElementById('start-stuck-step');
+  if (step) step.textContent = `${tr('Schritt')}: ${lwStartStepName}`;
+  const box = document.getElementById('start-stuck');
+  if (box) box.hidden = false;
+}
+
+function lwStartKeepWaiting() {
+  const box = document.getElementById('start-stuck');
+  if (box) box.hidden = true;
+  lwStartStuckShown = false;
+  lwStartStepAt = Date.now();
+}
+window.lwStartKeepWaiting = lwStartKeepWaiting;
+
+function lwStartDone() {
+  clearInterval(lwStartTimer);
+  lwStartTimer = null;
+  const box = document.getElementById('start-stuck');
+  if (box && !box.hidden) {
+    box.hidden = true;
+    window.lwLogError?.('start-slow', `Start doch fertig nach ${Math.round((Date.now() - lwStartBegunAt) / 1000)} s`, `zuletzt: ${lwStartStepName}`);
+  }
+}
+
 // ── INIT ──
 async function initApp(){
+  lwStartWatch();
+  try {
+    await initAppSteps();
+  } catch (e) {
+    window.lwLogError?.('start-error', e?.message || String(e), `Schritt: ${lwStartStepName}\n${e?.stack || ''}`);
+    await hideBattleLoader();
+    toast(tr('Fehler beim Laden: ') + (e?.message || ''));
+  } finally {
+    lwStartDone();
+  }
+}
+
+async function initAppSteps(){
   const loginBox = document.getElementById('login-box');
   if (loginBox && !defaultLoginBoxMarkup) {
     defaultLoginBoxMarkup = loginBox.innerHTML;
@@ -62,6 +132,7 @@ async function initApp(){
       if (memberMeta[memberName]) memberMeta[memberName].preferredLanguage = lang;
     });
   }
+  lwStartStep('sprache');
   if (typeof window.initI18n === 'function') {
     await window.initI18n(authMember?.preferred_language || '');
   }
@@ -87,6 +158,7 @@ async function initApp(){
     }
 
     // Discord Auth nur online prüfen
+    lwStartStep('discord-anmeldung');
     const authResult = await checkDiscordAuth();
     if (!authResult) {
       document.getElementById('login-screen').style.display = 'flex';
@@ -96,23 +168,28 @@ async function initApp(){
     // Logout steht im Charakter-Menue oben (char-switcher.js), kein eigener Knopf mehr
 
     // Init char switcher
+    lwStartStep('charakter');
     if (typeof window.initCharSwitcher === 'function') {
       await window.initCharSwitcher(currentDiscordUser, authMember);
       authMember = readAuthState() || authMember;
       // Link einer anderen Allianz? Dann fragen; beim Wechsel laedt die Seite neu
+      lwStartStep('link-allianz');
       if (await lwCheckLinkAlliance()) return;
+      lwStartStep('sprache-mitglied');
       if (typeof window.setAppLanguage === 'function' && authMember?.preferred_language) {
         await window.setAppLanguage(authMember.preferred_language, { persistLocal: true, persistServer: false });
       }
     }
 
     // Render role-protected navigation only after active char + language are finalized.
+    lwStartStep('r4-reiter');
     resetRoleScopedUi();
     if (authMember?.can_manage) {
       await injectR4Tabs(authMember.discord_id);
       await injectAdminTabs(authMember.discord_id); // R5 oder Betreiber, das entscheidet der Server
     }
 
+    lwStartStep('s7-plan');
     await s7LoadStatus(); // S7 Plan: Reiter und Karte in Mein Bereich nur mit Plan der Allianz (pages/s7.js)
     // Nav actions for char-switcher dropdown (tabs hidden on mobile → show as menu items)
     buildNavActionsFromTabs();
@@ -120,6 +197,7 @@ async function initApp(){
     showBattleLoader();
     document.getElementById('login-screen').style.display = 'none';
     startPresencePing(authMember.member_name, authMember.discord_id, authMember.discord_username);
+    lwStartStep('verlauf-flags');
     await Promise.all([me_loadHistory(authMember.discord_id, authMember.member_name), loadFlagConfig()]);
     // Warm up core datasets right after login so Events/Zug are ready without manual sync.
     ensureCoreDataLoaded({ forceEntries: true }).catch(() => {});
@@ -127,7 +205,9 @@ async function initApp(){
     updateEventTabVisibility();
     // Erst die Seite aus dem Link (oder die zuletzt besuchte) fertig laden, dann die Animation ausblenden.
     // Sonst blitzt kurz "Mein Bereich" auf, bevor z. B. /stats/inactive erscheint.
+    lwStartStep('erste-seite');
     await lwShowInitialPage({ skipBattleLoader: true }).catch(() => {});
+    lwStartStep('ladeanimation');
     const _initElapsed = Date.now() - battleLoaderShownAt;
     if (_initElapsed < 1800) await new Promise(r => setTimeout(r, 1800 - _initElapsed));
     await hideBattleLoader();
@@ -179,11 +259,14 @@ async function initApp(){
     buildNavActionsFromTabs();
     startPresencePing(localAuth.member_name || LOCAL_DEV_MEMBER_NAME, localAuth.discord_id || '', localAuth.discord_username || '');
     await me_loadHistory(localAuth.discord_id || '', localAuth.member_name || LOCAL_DEV_MEMBER_NAME);
+    lwStartStep('erste-seite');
     await lwShowInitialPage({ skipBattleLoader: true }).catch(() => {});
+    lwStartStep('ladeanimation');
     const _initElapsed = Date.now() - battleLoaderShownAt;
     if (_initElapsed < 1800) await new Promise(r => setTimeout(r, 1800 - _initElapsed));
     await hideBattleLoader();
   } catch(e) {
+    window.lwLogError?.('start-error', e?.message || String(e), `Schritt: ${lwStartStepName}\n${e?.stack || ''}`);
     await hideBattleLoader();
     toast('Fehler beim Laden: ' + e.message);
   }

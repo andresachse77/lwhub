@@ -782,7 +782,13 @@
     "ev_th_verdict": "Einstufung",
     "ev_sort": "Sortieren",
     "ev_load_error": "Auswertung konnte nicht geladen werden: {e}",
-    "ev_gate_what": "Die Event-Auswertung"
+    "ev_gate_what": "Die Event-Auswertung",
+    "Der Start dauert ungewöhnlich lange": "Der Start dauert ungewöhnlich lange",
+    "Vielleicht ist die Verbindung schlecht oder etwas blockiert die Seite (VPN, Werbeblocker). Der Fehler wurde gemeldet.": "Vielleicht ist die Verbindung schlecht oder etwas blockiert die Seite (VPN, Werbeblocker). Der Fehler wurde gemeldet.",
+    "Neu laden": "Neu laden",
+    "Neu anmelden": "Neu anmelden",
+    "Weiter warten": "Weiter warten",
+    "Schritt": "Schritt"
   },
   "prefixes": {
     "Fehler beim Laden der Wocheneinträge: ": "Fehler beim Laden der Wocheneinträge: ",

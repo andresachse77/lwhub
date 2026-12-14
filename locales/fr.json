@@ -773,7 +773,13 @@
     "ev_th_verdict": "Évaluation",
     "ev_sort": "Trier",
     "ev_load_error": "Impossible de charger le bilan : {e}",
-    "ev_gate_what": "Le bilan de l’événement"
+    "ev_gate_what": "Le bilan de l’événement",
+    "Der Start dauert ungewöhnlich lange": "Le démarrage prend inhabituellement longtemps",
+    "Vielleicht ist die Verbindung schlecht oder etwas blockiert die Seite (VPN, Werbeblocker). Der Fehler wurde gemeldet.": "La connexion est peut-être mauvaise ou quelque chose bloque la page (VPN, bloqueur de pub). Le problème a été signalé.",
+    "Neu laden": "Recharger",
+    "Neu anmelden": "Se reconnecter",
+    "Weiter warten": "Continuer d'attendre",
+    "Schritt": "Étape"
   },
   "prefixes": {
     "Fehler beim Laden der Wocheneinträge: ": "Erreur lors du chargement des entrées hebdomadaires : ",

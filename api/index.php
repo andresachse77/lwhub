@@ -66,6 +66,7 @@ require_once __DIR__ . '/src/teams.php';
 require_once __DIR__ . '/src/zug.php';
 require_once __DIR__ . '/src/scan-uploads.php';
 require_once __DIR__ . '/src/season-plans.php';
+require_once __DIR__ . '/src/client-errors.php';
 
 // ─── Route parsing ────────────────────────────────────────────────────────────
 $requestUri = $_SERVER['REQUEST_URI'] ?? '/';
@@ -123,6 +124,16 @@ try {
     // GET /health
     if ($method === 'GET' && $path === '/health') {
         handleHealth($pdo, $ALLIANCE);
+    }
+
+    // Fehlerprotokoll aus dem Browser (src/client-errors.php)
+    if ($method === 'POST' && $path === '/client-error') {
+        handlePostClientError($pdo, $body);
+    }
+    if ($method === 'GET' && $path === '/client-errors') {
+        $dId = '';
+        try { $dId = normalizeDiscordId($_GET['discord_id'] ?? ''); } catch (\InvalidArgumentException) {}
+        handleListClientErrors($pdo, $dId);
     }
 
     // GET /verify-discord

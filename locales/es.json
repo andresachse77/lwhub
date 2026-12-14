@@ -773,7 +773,13 @@
     "ev_th_verdict": "Valoración",
     "ev_sort": "Ordenar",
     "ev_load_error": "No se pudo cargar el resumen: {e}",
-    "ev_gate_what": "El resumen del evento"
+    "ev_gate_what": "El resumen del evento",
+    "Der Start dauert ungewöhnlich lange": "El inicio está tardando más de lo normal",
+    "Vielleicht ist die Verbindung schlecht oder etwas blockiert die Seite (VPN, Werbeblocker). Der Fehler wurde gemeldet.": "Puede que la conexión sea mala o que algo bloquee la página (VPN, bloqueador de anuncios). El error se ha notificado.",
+    "Neu laden": "Recargar",
+    "Neu anmelden": "Volver a iniciar sesión",
+    "Weiter warten": "Seguir esperando",
+    "Schritt": "Paso"
   },
   "prefixes": {
     "Fehler beim Laden der Wocheneinträge: ": "Error al cargar entradas semanales: ",

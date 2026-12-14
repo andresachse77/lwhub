@@ -32,6 +32,7 @@ function adminShowTab(name, btn) {
   if (name === 'transfer') loadTransferAlliances();
   if (name === 'merge') loadMergeAlliances();
   if (name === 'tokens') adminInitApiTokensTab();
+  if (name === 'errors') loadClientErrors();
   lwSubChanged('a');
 }
 
@@ -481,3 +482,55 @@ async function revokeApiToken(tokenId, clientName) {
     await loadApiTokens();
   } catch (e) { toast(tr('Fehler: ') + e.message, 'err'); }
 }
+
+// ── Fehler aus dem Browser (core/errlog.js → POST /client-error, hier GET /client-errors) ──
+let clientErrorRows = [];
+
+async function loadClientErrors() {
+  const list = document.getElementById('client-errors-list');
+  if (!list) return;
+  list.innerHTML = '<div class="empty"><span class="spin">↻</span> ' + escHtml(tr('Lade …')) + '</div>';
+  try {
+    const data = await adminApi(`/client-errors?discord_id=${encodeURIComponent(authMember?.discord_id || '')}`);
+    clientErrorRows = data.errors || [];
+    renderClientErrors();
+  } catch (e) {
+    list.innerHTML = `<div class="empty">${escHtml(tr('Fehler beim Laden: ') + (e?.message || ''))}</div>`;
+  }
+}
+
+// Grobe Geraeteangabe aus dem User-Agent, damit man nicht den ganzen Text lesen muss
+function clientErrorDevice(ua) {
+  const s = String(ua || '');
+  const os = /iPhone|iPad|iPod/.test(s) ? 'iOS' : /Android/.test(s) ? 'Android' : /Windows/.test(s) ? 'Windows' : /Mac OS X/.test(s) ? 'Mac' : /Linux/.test(s) ? 'Linux' : '?';
+  const br = /Discord/.test(s) ? 'Discord' : /EdgA?\//.test(s) ? 'Edge' : /CriOS|Chrome\//.test(s) ? 'Chrome' : /FxiOS|Firefox\//.test(s) ? 'Firefox' : /Safari\//.test(s) ? 'Safari' : '?';
+  const v = (/OS (\d+[_.]\d+)/.exec(s)?.[1] || /Android (\d+)/.exec(s)?.[1] || '').replace('_', '.');
+  return `${os}${v ? ' ' + v : ''} · ${br}`;
+}
+
+function renderClientErrors() {
+  const list = document.getElementById('client-errors-list');
+  if (!list) return;
+  const q = (document.getElementById('client-errors-search')?.value || '').trim().toLowerCase();
+  const rows = q
+    ? clientErrorRows.filter((r) => [r.member_name, r.message, r.detail, r.page, r.user_agent, r.kind, r.alliance].join(' ').toLowerCase().includes(q))
+    : clientErrorRows;
+  if (!rows.length) {
+    list.innerHTML = `<div class="empty">${escHtml(tr(clientErrorRows.length ? 'Nichts gefunden.' : 'Keine Fehler gemeldet.'))}</div>`;
+    return;
+  }
+  list.innerHTML = rows.map((r) => `
+    <details class="admin-error admin-error-${r.kind === 'start-timeout' || r.kind === 'start-error' ? 'start' : 'js'}">
+      <summary>
+        <span class="admin-error-when">${escHtml(String(r.created_at || '').slice(5, 16))}</span>
+        <span class="admin-error-who">${escHtml(r.member_name || '–')}${r.alliance ? ' · ' + escHtml(r.alliance) : ''}</span>
+        <span class="admin-error-kind">${escHtml(r.kind)}</span>
+        <span class="admin-error-msg">${escHtml(r.message)}</span>
+      </summary>
+      <div class="admin-error-meta">${escHtml(clientErrorDevice(r.user_agent))} · ${escHtml(r.page || '')} · ${escHtml(tr('Version'))} ${escHtml(String(r.app_version || '?').slice(0, 7))}</div>
+      ${r.detail ? `<pre class="admin-error-detail">${escHtml(r.detail)}</pre>` : ''}
+      <div class="admin-error-ua">${escHtml(r.user_agent || '')}</div>
+    </details>`).join('');
+}
+window.loadClientErrors = loadClientErrors;
+window.renderClientErrors = renderClientErrors;

@@ -136,6 +136,7 @@ Kleinigkeiten: die CSP soll später `script-src 'self'` ohne `unsafe-inline` wer
 Scripts, **keine** Module, alles bleibt global. Die Reihenfolge der `<script>`-Tags in `index.php` ist die
 Ladereihenfolge:
 
+0. `assets/js/core/errlog.js` (Fehlerprotokoll → `POST /client-error`, Admin → Fehler; muss das erste Script bleiben)
 1. `i18n.js`, `deploy-refresh.js` (liest `?showversion`, bevor der Router die Adresse neu schreibt)
 2. Kern `assets/js/core/`: `actions.js` (Verteiler, `LW_ACTIONS`), `api.js` (`fetchJson`, `api`, `apiPost`),
    `auth.js` (Discord-Login), `points.js` (Formeln, Kategorien, `escHtml`, KW-Helfer), `state.js` (globale

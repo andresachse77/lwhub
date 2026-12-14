@@ -782,7 +782,13 @@
     "ev_th_verdict": "Rating",
     "ev_sort": "Sort",
     "ev_load_error": "Could not load the report: {e}",
-    "ev_gate_what": "The event report"
+    "ev_gate_what": "The event report",
+    "Der Start dauert ungewöhnlich lange": "Startup is taking unusually long",
+    "Vielleicht ist die Verbindung schlecht oder etwas blockiert die Seite (VPN, Werbeblocker). Der Fehler wurde gemeldet.": "The connection may be poor or something is blocking the page (VPN, ad blocker). The problem has been reported.",
+    "Neu laden": "Reload",
+    "Neu anmelden": "Sign in again",
+    "Weiter warten": "Keep waiting",
+    "Schritt": "Step"
   },
   "prefixes": {
     "Fehler beim Laden der Wocheneinträge: ": "Error loading weekly entries: ",

@@ -151,7 +151,7 @@ const LW_ROUTES = {
 const LW_SUBVIEWS = {
   r: { points: 'punkte', inactive: 'se', trend: 'trend', events: 'events' },
   w: { guard1: 'w1', guard2: 'w2', guard3: 'w3', desert: 'wu', special: 'se', vs: 'vs', donations: 'sp' },
-  a: { alliances: 'alliances', archive: 'archive', transfer: 'transfer', merge: 'merge', admins: 'admins', tokens: 'tokens' }
+  a: { alliances: 'alliances', archive: 'archive', transfer: 'transfer', merge: 'merge', admins: 'admins', tokens: 'tokens', errors: 'errors' }
 };
 // Seiten, die nur R4/R5 sehen (fuer den Hinweis, wenn ein Link ins Leere geht)
 const LW_R4_PAGES = new Set(['z', 'w', 'bp', 'r', 'd', 'e', 'v', 'sc', 'a']);

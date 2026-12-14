@@ -773,7 +773,13 @@
     "ev_th_verdict": "Valutazione",
     "ev_sort": "Ordina",
     "ev_load_error": "Impossibile caricare il resoconto: {e}",
-    "ev_gate_what": "Il resoconto evento"
+    "ev_gate_what": "Il resoconto evento",
+    "Der Start dauert ungewöhnlich lange": "L'avvio sta richiedendo più tempo del solito",
+    "Vielleicht ist die Verbindung schlecht oder etwas blockiert die Seite (VPN, Werbeblocker). Der Fehler wurde gemeldet.": "Forse la connessione è scarsa o qualcosa blocca la pagina (VPN, ad blocker). Il problema è stato segnalato.",
+    "Neu laden": "Ricarica",
+    "Neu anmelden": "Accedi di nuovo",
+    "Weiter warten": "Continua ad aspettare",
+    "Schritt": "Passo"
   },
   "prefixes": {
     "Fehler beim Laden der Wocheneinträge: ": "Errore durante il caricamento delle voci settimanali: ",

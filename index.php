@@ -53,6 +53,8 @@ header("Content-Security-Policy: default-src 'self'; script-src 'self'; script-s
 
 <?php include __DIR__ . '/views/modals.php'; ?>
 
+<!-- zuerst: Fehlerprotokoll, damit auch Ladefehler der anderen Scripts ankommen -->
+<script src="assets/js/core/errlog.js?v=dev"></script>
 <script src="i18n.js"></script>
 <!-- vor dem App-Code: liest ?showversion, bevor der Router die Adresse neu schreibt -->
 <script src="deploy-refresh.js"></script>

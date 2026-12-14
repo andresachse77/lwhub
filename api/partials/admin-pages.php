@@ -9,6 +9,7 @@
       <button class="admin-nav-tab" data-action="adminShowTab" data-args='["merge",{"$":"el"}]'>Zusammenführen</button>
       <button class="admin-nav-tab" data-action="adminShowTab" data-args='["admins",{"$":"el"}]'>Admins</button>
       <button class="admin-nav-tab" data-action="adminShowTab" data-args='["tokens",{"$":"el"}]'>API-Tokens</button>
+      <button class="admin-nav-tab" data-action="adminShowTab" data-args='["errors",{"$":"el"}]'>Fehler</button>
     </div>
 
     <!-- Allianzen -->
@@ -118,6 +119,21 @@
           <tbody id="admins-tbody"><tr><td colspan="7" class="empty">Lade …</td></tr></tbody>
         </table>
       </div>
+    </div>
+
+    <!-- Fehler aus dem Browser (core/errlog.js, api/src/client-errors.php) -->
+    <div class="admin-page" id="admin-section-errors">
+      <div class="section-head">
+        <div>
+          <div class="section-title">Fehler aus dem Browser</div>
+          <div class="section-sub">JS-Fehler und hängende Starts der Mitglieder, die letzten 30 Tage. R5 sieht die eigene Allianz, der Betreiber alle. Name und Discord-ID meldet der Browser selbst (ungeprüft).</div>
+        </div>
+        <button class="btn btn-ghost" data-action="loadClientErrors">↻ Neu laden</button>
+      </div>
+      <div class="admin-errors-filter">
+        <input id="client-errors-search" class="admin-errors-search" type="search" placeholder="Name, Meldung, Gerät …" data-on-input="renderClientErrors">
+      </div>
+      <div class="admin-errors-list" id="client-errors-list"><div class="empty">Lade …</div></div>
     </div>
 
     <!-- API-Tokens (Konzept v2, A4) -->

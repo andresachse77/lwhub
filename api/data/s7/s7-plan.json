@@ -2,6 +2,12 @@
   "nxu1": {
     "title": "nxu1 – Season 7 Route",
     "image": "nxu1-route-alle-kacheln.png",
+    "base_image": "nxu1-karte.jpg",
+    "marker": {
+      "sh_w": 0.0928,
+      "sh_h": 0.0476,
+      "city": 0.0561
+    },
     "days": [
       {
         "date": "2026-12-14",
@@ -10,12 +16,16 @@
           {
             "nr": 1,
             "level": 1,
-            "needs_zpa_clear": false
+            "needs_zpa_clear": false,
+            "x": 0.9335,
+            "y": 0.2729
           },
           {
             "nr": 2,
             "level": 1,
-            "needs_zpa_clear": false
+            "needs_zpa_clear": false,
+            "x": 0.9335,
+            "y": 0.4438
           }
         ],
         "cities": [],
@@ -33,12 +43,16 @@
           {
             "nr": 3,
             "level": 1,
-            "needs_zpa_clear": false
+            "needs_zpa_clear": false,
+            "x": 0.9335,
+            "y": 0.6146
           },
           {
             "nr": 4,
             "level": 1,
-            "needs_zpa_clear": false
+            "needs_zpa_clear": false,
+            "x": 0.9335,
+            "y": 0.7855
           }
         ],
         "cities": [],
@@ -56,28 +70,38 @@
           {
             "nr": 5,
             "level": 2,
-            "needs_zpa_clear": true
+            "needs_zpa_clear": true,
+            "x": 0.8369,
+            "y": 0.7855
           },
           {
             "nr": 6,
             "level": 2,
-            "needs_zpa_clear": true
+            "needs_zpa_clear": true,
+            "x": 0.7261,
+            "y": 0.7855
           }
         ],
         "cities": [
           {
             "nr": 1,
-            "level": 1
+            "level": 1,
+            "x": 0.8923,
+            "y": 0.1826
           },
           {
             "nr": 2,
-            "level": 1
+            "level": 1,
+            "x": 0.8923,
+            "y": 0.3535
           }
         ],
         "release": [
           {
             "nr": 2,
-            "to": "Wolf"
+            "to": "Wolf",
+            "x": 0.9335,
+            "y": 0.4438
           }
         ],
         "cities_return": [],
@@ -93,19 +117,25 @@
           {
             "nr": 7,
             "level": 2,
-            "needs_zpa_clear": true
+            "needs_zpa_clear": true,
+            "x": 0.6152,
+            "y": 0.7855
           },
           {
             "nr": 8,
             "level": 2,
-            "needs_zpa_clear": true
+            "needs_zpa_clear": true,
+            "x": 0.5044,
+            "y": 0.7855
           }
         ],
         "cities": [],
         "release": [
           {
             "nr": 4,
-            "to": "frei"
+            "to": "frei",
+            "x": 0.9335,
+            "y": 0.7855
           }
         ],
         "cities_return": [],
@@ -121,23 +151,31 @@
           {
             "nr": 9,
             "level": 2,
-            "needs_zpa_clear": true
+            "needs_zpa_clear": true,
+            "x": 0.8369,
+            "y": 0.6146
           },
           {
             "nr": 10,
             "level": 2,
-            "needs_zpa_clear": true
+            "needs_zpa_clear": true,
+            "x": 0.8369,
+            "y": 0.4438
           }
         ],
         "cities": [],
         "release": [
           {
             "nr": 3,
-            "to": "frei"
+            "to": "frei",
+            "x": 0.9335,
+            "y": 0.6146
           },
           {
             "nr": 6,
-            "to": "frei"
+            "to": "frei",
+            "x": 0.7261,
+            "y": 0.7855
           }
         ],
         "cities_return": [],
@@ -153,28 +191,38 @@
           {
             "nr": 11,
             "level": 2,
-            "needs_zpa_clear": true
+            "needs_zpa_clear": true,
+            "x": 0.8369,
+            "y": 0.2729
           },
           {
             "nr": 12,
             "level": 3,
-            "needs_zpa_clear": true
+            "needs_zpa_clear": true,
+            "x": 0.5044,
+            "y": 0.6146
           }
         ],
         "cities": [
           {
             "nr": 3,
-            "level": 2
+            "level": 2,
+            "x": 0.5598,
+            "y": 0.6952
           },
           {
             "nr": 4,
-            "level": 2
+            "level": 2,
+            "x": 0.449,
+            "y": 0.6952
           }
         ],
         "release": [
           {
             "nr": 10,
-            "to": "Wolf"
+            "to": "Wolf",
+            "x": 0.8369,
+            "y": 0.4438
           }
         ],
         "cities_return": [],
@@ -190,23 +238,31 @@
           {
             "nr": 13,
             "level": 3,
-            "needs_zpa_clear": true
+            "needs_zpa_clear": true,
+            "x": 0.6152,
+            "y": 0.6146
           },
           {
             "nr": 14,
             "level": 3,
-            "needs_zpa_clear": true
+            "needs_zpa_clear": true,
+            "x": 0.7261,
+            "y": 0.6146
           }
         ],
         "cities": [],
         "release": [
           {
             "nr": 1,
-            "to": "frei"
+            "to": "frei",
+            "x": 0.9335,
+            "y": 0.2729
           },
           {
             "nr": 11,
-            "to": "Wolf"
+            "to": "Wolf",
+            "x": 0.8369,
+            "y": 0.2729
           }
         ],
         "cities_return": [],
@@ -222,23 +278,31 @@
           {
             "nr": 15,
             "level": 3,
-            "needs_zpa_clear": true
+            "needs_zpa_clear": true,
+            "x": 0.7261,
+            "y": 0.4438
           },
           {
             "nr": 16,
             "level": 3,
-            "needs_zpa_clear": true
+            "needs_zpa_clear": true,
+            "x": 0.7261,
+            "y": 0.2729
           }
         ],
         "cities": [],
         "release": [
           {
             "nr": 9,
-            "to": "frei"
+            "to": "frei",
+            "x": 0.8369,
+            "y": 0.6146
           },
           {
             "nr": 5,
-            "to": "frei"
+            "to": "frei",
+            "x": 0.8369,
+            "y": 0.7855
           }
         ],
         "cities_return": [],
@@ -254,19 +318,25 @@
           {
             "nr": 17,
             "level": 3,
-            "needs_zpa_clear": true
+            "needs_zpa_clear": true,
+            "x": 0.3935,
+            "y": 0.6146
           },
           {
             "nr": 18,
             "level": 4,
-            "needs_zpa_clear": true
+            "needs_zpa_clear": true,
+            "x": 0.6152,
+            "y": 0.4438
           }
         ],
         "cities": [],
         "release": [
           {
             "nr": 14,
-            "to": "frei"
+            "to": "frei",
+            "x": 0.7261,
+            "y": 0.6146
           }
         ],
         "cities_return": [],
@@ -282,22 +352,30 @@
           {
             "nr": 19,
             "level": 4,
-            "needs_zpa_clear": true
+            "needs_zpa_clear": true,
+            "x": 0.6152,
+            "y": 0.2729
           },
           {
             "nr": 20,
             "level": 4,
-            "needs_zpa_clear": true
+            "needs_zpa_clear": true,
+            "x": 0.5044,
+            "y": 0.4438
           }
         ],
         "cities": [
           {
             "nr": 5,
-            "level": 3
+            "level": 3,
+            "x": 0.449,
+            "y": 0.5243
           },
           {
             "nr": 6,
-            "level": 3
+            "level": 3,
+            "x": 0.3381,
+            "y": 0.5243
           }
         ],
         "release": [],
@@ -314,23 +392,31 @@
           {
             "nr": 21,
             "level": 5,
-            "needs_zpa_clear": true
+            "needs_zpa_clear": true,
+            "x": 0.5044,
+            "y": 0.2729
           },
           {
             "nr": 22,
             "level": 3,
-            "needs_zpa_clear": true
+            "needs_zpa_clear": true,
+            "x": 0.2827,
+            "y": 0.6146
           }
         ],
         "cities": [],
         "release": [
           {
             "nr": 15,
-            "to": "frei"
+            "to": "frei",
+            "x": 0.7261,
+            "y": 0.4438
           },
           {
             "nr": 16,
-            "to": "frei"
+            "to": "frei",
+            "x": 0.7261,
+            "y": 0.2729
           }
         ],
         "cities_return": [],
@@ -346,23 +432,31 @@
           {
             "nr": 23,
             "level": 4,
-            "needs_zpa_clear": true
+            "needs_zpa_clear": true,
+            "x": 0.2827,
+            "y": 0.4438
           },
           {
             "nr": 24,
             "level": 4,
-            "needs_zpa_clear": true
+            "needs_zpa_clear": true,
+            "x": 0.1719,
+            "y": 0.4438
           }
         ],
         "cities": [],
         "release": [
           {
             "nr": 13,
-            "to": "frei"
+            "to": "frei",
+            "x": 0.6152,
+            "y": 0.6146
           },
           {
             "nr": 18,
-            "to": "frei"
+            "to": "frei",
+            "x": 0.6152,
+            "y": 0.4438
           }
         ],
         "cities_return": [],
@@ -378,17 +472,23 @@
         "cities": [
           {
             "nr": 7,
-            "level": 3
+            "level": 3,
+            "x": 0.2273,
+            "y": 0.5243
           },
           {
             "nr": 8,
-            "level": 4
+            "level": 4,
+            "x": 0.449,
+            "y": 0.3535
           }
         ],
         "release": [
           {
             "nr": 17,
-            "to": "zpa"
+            "to": "zpa",
+            "x": 0.3935,
+            "y": 0.6146
           }
         ],
         "cities_return": [],
@@ -405,7 +505,9 @@
         "release": [
           {
             "nr": 8,
-            "to": "Nxu2"
+            "to": "Nxu2",
+            "x": 0.5044,
+            "y": 0.7855
           }
         ],
         "cities_return": [],
@@ -421,21 +523,29 @@
         "cities": [
           {
             "nr": 9,
-            "level": 4
+            "level": 4,
+            "x": 0.3381,
+            "y": 0.3535
           },
           {
             "nr": 10,
-            "level": 4
+            "level": 4,
+            "x": 0.2273,
+            "y": 0.3535
           }
         ],
         "release": [
           {
             "nr": 7,
-            "to": "Nxu2"
+            "to": "Nxu2",
+            "x": 0.6152,
+            "y": 0.7855
           },
           {
             "nr": 22,
-            "to": "zpa"
+            "to": "zpa",
+            "x": 0.2827,
+            "y": 0.6146
           }
         ],
         "cities_return": [
@@ -454,17 +564,23 @@
         "cities": [
           {
             "nr": 11,
-            "level": 4
+            "level": 4,
+            "x": 0.1164,
+            "y": 0.3535
           },
           {
             "nr": 12,
-            "level": 4
+            "level": 4,
+            "x": 0.5598,
+            "y": 0.1826
           }
         ],
         "release": [
           {
             "nr": 23,
-            "to": "zpa"
+            "to": "zpa",
+            "x": 0.2827,
+            "y": 0.4438
           }
         ],
         "cities_return": [
@@ -481,6 +597,12 @@
   "nxu2": {
     "title": "nxu2 – Season 7 Route",
     "image": "nxu2-route.png",
+    "base_image": "nxu2-karte.jpg",
+    "marker": {
+      "sh_w": 0.0835,
+      "sh_h": 0.0429,
+      "city": 0.0505
+    },
     "days": [
       {
         "date": "2026-12-14",
@@ -489,12 +611,16 @@
           {
             "nr": 1,
             "level": 1,
-            "needs_zpa_clear": false
+            "needs_zpa_clear": false,
+            "x": 0.6536,
+            "y": 0.8828
           },
           {
             "nr": 2,
             "level": 1,
-            "needs_zpa_clear": false
+            "needs_zpa_clear": false,
+            "x": 0.7534,
+            "y": 0.8828
           }
         ],
         "cities": [],
@@ -512,12 +638,16 @@
           {
             "nr": 3,
             "level": 1,
-            "needs_zpa_clear": false
+            "needs_zpa_clear": false,
+            "x": 0.8532,
+            "y": 0.8828
           },
           {
             "nr": 4,
             "level": 1,
-            "needs_zpa_clear": false
+            "needs_zpa_clear": false,
+            "x": 0.9401,
+            "y": 0.8828
           }
         ],
         "cities": [],
@@ -535,22 +665,30 @@
           {
             "nr": 5,
             "level": 1,
-            "needs_zpa_clear": false
+            "needs_zpa_clear": false,
+            "x": 0.5538,
+            "y": 0.8828
           },
           {
             "nr": 6,
             "level": 1,
-            "needs_zpa_clear": false
+            "needs_zpa_clear": false,
+            "x": 0.454,
+            "y": 0.8828
           }
         ],
         "cities": [
           {
             "nr": 1,
-            "level": 1
+            "level": 1,
+            "x": 0.6037,
+            "y": 0.7609
           },
           {
             "nr": 2,
-            "level": 1
+            "level": 1,
+            "x": 0.7035,
+            "y": 0.7609
           }
         ],
         "release": [],
@@ -567,23 +705,31 @@
           {
             "nr": 7,
             "level": 1,
-            "needs_zpa_clear": false
+            "needs_zpa_clear": false,
+            "x": 0.3542,
+            "y": 0.8828
           },
           {
             "nr": 8,
             "level": 2,
-            "needs_zpa_clear": true
+            "needs_zpa_clear": true,
+            "x": 0.3542,
+            "y": 0.6171
           }
         ],
         "cities": [],
         "release": [
           {
             "nr": 4,
-            "to": "frei"
+            "to": "frei",
+            "x": 0.9401,
+            "y": 0.8828
           },
           {
             "nr": 3,
-            "to": "frei"
+            "to": "frei",
+            "x": 0.8532,
+            "y": 0.8828
           }
         ],
         "cities_return": [],
@@ -599,23 +745,31 @@
           {
             "nr": 9,
             "level": 1,
-            "needs_zpa_clear": false
+            "needs_zpa_clear": false,
+            "x": 0.2544,
+            "y": 0.8828
           },
           {
             "nr": 10,
             "level": 1,
-            "needs_zpa_clear": false
+            "needs_zpa_clear": false,
+            "x": 0.1547,
+            "y": 0.8828
           }
         ],
         "cities": [],
         "release": [
           {
             "nr": 2,
-            "to": "frei"
+            "to": "frei",
+            "x": 0.7534,
+            "y": 0.8828
           },
           {
             "nr": 1,
-            "to": "frei"
+            "to": "frei",
+            "x": 0.6536,
+            "y": 0.8828
           }
         ],
         "cities_return": [],
@@ -631,22 +785,30 @@
           {
             "nr": 11,
             "level": 2,
-            "needs_zpa_clear": true
+            "needs_zpa_clear": true,
+            "x": 0.1547,
+            "y": 0.6171
           },
           {
             "nr": 12,
             "level": 2,
-            "needs_zpa_clear": true
+            "needs_zpa_clear": true,
+            "x": 0.2544,
+            "y": 0.6171
           }
         ],
         "cities": [
           {
             "nr": 3,
-            "level": 2
+            "level": 2,
+            "x": 0.4041,
+            "y": 0.4559
           },
           {
             "nr": 4,
-            "level": 2
+            "level": 2,
+            "x": 0.3043,
+            "y": 0.4559
           }
         ],
         "release": [],
@@ -663,11 +825,15 @@
         "cities": [
           {
             "nr": 5,
-            "level": 2
+            "level": 2,
+            "x": 0.2045,
+            "y": 0.4559
           },
           {
             "nr": 6,
-            "level": 2
+            "level": 2,
+            "x": 0.1048,
+            "y": 0.4559
           }
         ],
         "release": [],
@@ -685,19 +851,27 @@
         "release": [
           {
             "nr": 11,
-            "to": "zpa"
+            "to": "zpa",
+            "x": 0.1547,
+            "y": 0.6171
           },
           {
             "nr": 12,
-            "to": "zpa"
+            "to": "zpa",
+            "x": 0.2544,
+            "y": 0.6171
           },
           {
             "nr": 9,
-            "to": "zpa"
+            "to": "zpa",
+            "x": 0.2544,
+            "y": 0.8828
           },
           {
             "nr": 10,
-            "to": "zpa"
+            "to": "zpa",
+            "x": 0.1547,
+            "y": 0.8828
           }
         ],
         "cities_return": [],
@@ -713,11 +887,15 @@
         "cities": [
           {
             "nr": 7,
-            "level": 1
+            "level": 1,
+            "x": 0.5039,
+            "y": 0.7609
           },
           {
             "nr": 8,
-            "level": 1
+            "level": 1,
+            "x": 0.4041,
+            "y": 0.7609
           }
         ],
         "release": [],
@@ -734,7 +912,9 @@
           {
             "nr": 13,
             "level": 2,
-            "needs_zpa_clear": true
+            "needs_zpa_clear": true,
+            "x": 0.5538,
+            "y": 0.6171
           }
         ],
         "cities": [],
@@ -752,25 +932,35 @@
         "cities": [
           {
             "nr": 9,
-            "level": 2
+            "level": 2,
+            "x": 0.5039,
+            "y": 0.4559
           },
           {
             "nr": 10,
-            "level": 2
+            "level": 2,
+            "x": 0.6037,
+            "y": 0.4559
           }
         ],
         "release": [
           {
             "nr": 6,
-            "to": "zpa"
+            "to": "zpa",
+            "x": 0.454,
+            "y": 0.8828
           },
           {
             "nr": 7,
-            "to": "zpa"
+            "to": "zpa",
+            "x": 0.3542,
+            "y": 0.8828
           },
           {
             "nr": 8,
-            "to": "zpa"
+            "to": "zpa",
+            "x": 0.3542,
+            "y": 0.6171
           }
         ],
         "cities_return": [

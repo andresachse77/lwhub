@@ -1,0 +1,4 @@
+{
+  "_info": "Season 7: benoetigte Fluchresistenz (Resi) je Stronghold-Stufe, aus den Waechter-Screenshots vom 14.12.2026 (Lv.80-110 = L1-L4 abgeleitet). L5/L6 unbekannt: eintragen, sobald bekannt.",
+  "stronghold_resi": { "1": 5000, "2": 8750, "3": 10000, "4": 12000 }
+}

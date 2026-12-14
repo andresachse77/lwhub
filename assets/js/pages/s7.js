@@ -43,8 +43,12 @@ function s7Chips(day) {
     chips.push(`<span class="s7-chip s7-chip-city">🏙 ${escHtml(tr('Stadt'))} ${escHtml(c.nr)} · Lv.${escHtml(c.level)}</span>`);
   }
   for (const s of day.strongholds || []) {
-    const zpa = s.needs_zpa_clear ? ` <span class="s7-zpa">${escHtml(tr('zpa räumt vorher'))}</span>` : '';
-    chips.push(`<span class="s7-chip s7-chip-sh">🏯 Stronghold ${escHtml(s.nr)} · L${escHtml(s.level)}${zpa}</span>`);
+    // L2+ (im JSON needs_zpa_clear): zpa raeumt nur, was sie selbst belegt – Hilfe holen wir uns selbst
+    const help = s.needs_zpa_clear ? ` <span class="s7-help">${escHtml(tr('Hilfe holen'))}</span>` : '';
+    const st = s7LevelState(s.level, day.date);
+    const cls = st ? ' s7-res-' + st.state : '';
+    const tag = st ? ` <span class="s7-res-tag">${escHtml(st.text)}</span>` : '';
+    chips.push(`<span class="s7-chip s7-chip-sh${cls}">🏯 Stronghold ${escHtml(s.nr)} · L${escHtml(s.level)}${help}${tag}</span>`);
   }
   for (const r of day.release || []) {
     const to = String(r.to || '').toLowerCase() === 'frei' ? tr('freigeben') : `${tr('an')} ${escHtml(r.to)}`;
@@ -56,8 +60,89 @@ function s7Chips(day) {
   return chips.join('');
 }
 
+// ── Resi (Fluchresistenz): machbar, wenn der beste eingetragene Spieler der Allianz die Stufe erreicht ──
+function s7Num(n) {
+  return Number(n || 0).toLocaleString('de-DE');
+}
+
+// Stand einer Stronghold-Stufe am Tag date: { state: 'ok' | 'soon' | 'no', text } oder null (keine Daten/Stufe unbekannt)
+function s7LevelState(level, date) {
+  const resi = s7Data?.resi;
+  const lv = resi?.levels?.find((l) => l.level === Number(level));
+  if (!resi?.best || !lv) return null;
+  if (lv.reached) return { state: 'ok', text: tr('machbar') };
+  if (lv.eta && date && lv.eta <= date) return { state: 'soon', text: tr('voraussichtlich machbar') };
+  const missing = lv.resi - resi.best.resi;
+  return { state: 'no', text: lv.eta ? trf('ab ~{d}', { d: s7FormatDate(lv.eta).slice(0, 6) }) : trf('fehlt {n} Resi', { n: s7Num(missing) }) };
+}
+
+function s7ResiPanelHtml() {
+  const resi = s7Data?.resi;
+  if (!resi) return '';
+  const best = resi.best
+    ? `${escHtml(tr('Bester Stand'))}: <b>${escHtml(s7Num(resi.best.resi))}</b>${resi.best.name ? ' (' + escHtml(resi.best.name) + ')' : ''} · ${escHtml(s7FormatDate(resi.best.date))}`
+    : escHtml(tr('Noch keine Resi eingetragen.'));
+  const levels = (resi.levels || []).map((l) => {
+    const st = l.reached ? 'ok' : 'no';
+    const when = l.reached ? tr('machbar') : l.eta ? trf('ab ~{d}', { d: s7FormatDate(l.eta) }) : tr('noch offen');
+    return `<span class="s7-chip s7-res-${st}">L${escHtml(l.level)} · ${escHtml(s7Num(l.resi))} · ${escHtml(when)}</span>`;
+  }).join('');
+  let r4 = '';
+  if (s7Data.full) {
+    const names = (typeof members !== 'undefined' ? members : []).map((n) => `<option value="${escHtml(n)}"></option>`).join('');
+    const rows = (resi.players || []).map((p) => `<tr>
+        <td>${escHtml(p.name)}</td><td class="s7-num">${escHtml(s7Num(p.resi))}</td><td>${escHtml(s7FormatDate(p.date))}</td>
+        <td class="s7-num">${p.per_day != null ? (p.per_day >= 0 ? '+' : '') + escHtml(s7Num(Math.round(p.per_day))) : '–'}</td>
+        <td><button class="flt" type="button" data-action="s7PickResiPlayer" data-args="${lwArgs(p.name, p.resi)}">${escHtml(tr('Eintragen'))}</button></td>
+      </tr>`).join('');
+    r4 = `<div class="s7-resi-form">
+        <input id="s7-resi-player" class="s7-input" list="s7-resi-names" placeholder="${escHtml(tr('Spieler'))}" autocomplete="off">
+        <datalist id="s7-resi-names">${names}</datalist>
+        <input id="s7-resi-value" class="s7-input s7-input-num" type="number" min="0" step="1" inputmode="numeric" placeholder="Resi">
+        <input id="s7-resi-date" class="s7-input" type="date" value="${escHtml(s7Data.today)}">
+        <button class="flt on" type="button" data-action="s7SaveResi">${escHtml(tr('Speichern'))}</button>
+      </div>
+      <div class="s7-resi-hint">${escHtml(tr('Ein Wert je Spieler und Tag; leeres Feld löscht den Eintrag dieses Tages. Hochrechnung aus den letzten 14 Tagen.'))}</div>
+      ${rows ? `<table class="s7-resi-table"><thead><tr><th>${escHtml(tr('Spieler'))}</th><th>Resi</th><th>${escHtml(tr('Stand'))}</th><th>${escHtml(tr('pro Tag'))}</th><th></th></tr></thead><tbody>${rows}</tbody></table>` : ''}`;
+  }
+  return `<section class="panel s7-resi">
+      <div class="panel-head"><div class="s7-plan-title">🛡 ${escHtml(tr('Resi-Stand'))}</div></div>
+      <div class="s7-resi-best">${best}</div>
+      <div class="s7-chips">${levels}</div>
+      ${r4}
+    </section>`;
+}
+
+function s7PickResiPlayer(name, resi) {
+  const p = document.getElementById('s7-resi-player');
+  const v = document.getElementById('s7-resi-value');
+  if (p) p.value = name;
+  if (v) { v.value = resi ?? ''; v.focus(); v.select(); }
+}
+window.s7PickResiPlayer = s7PickResiPlayer;
+
+async function s7SaveResi() {
+  const player = document.getElementById('s7-resi-player')?.value.trim();
+  const value = document.getElementById('s7-resi-value')?.value.trim();
+  const date = document.getElementById('s7-resi-date')?.value || s7Data?.today;
+  if (!player) { toast(tr('Bitte einen Spieler wählen.')); return; }
+  try {
+    await fetchJson('/s7-resi', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ player, date, resi: value === '' ? null : Number(value), discord_id: authMember?.discord_id || '' })
+    });
+    toast(value === '' ? tr('Eintrag gelöscht') : tr('✓ gespeichert'), 'ok');
+    await s7LoadStatus();
+  } catch (e) {
+    toast(tr('Speichern fehlgeschlagen') + ': ' + (e?.message || ''));
+  }
+}
+window.s7SaveResi = s7SaveResi;
+
 // Grosse Karte „Heute“ bzw. „Als Nächstes“ (Mitglieder, Kopf der R4-Ansicht, Mein Bereich)
-function s7CurrentHtml(plan) {
+// withMap: darunter der Kartenausschnitt (Originalkarte) mit nur den Kacheln dieses Tages (s7DrawDayMap)
+function s7CurrentHtml(plan, withMap = false) {
   const day = plan.current;
   if (!day) {
     return `<div class="s7-now s7-now-done">${escHtml(tr('Der Plan ist abgeschlossen.'))}</div>`;
@@ -67,6 +152,8 @@ function s7CurrentHtml(plan) {
   return `<div class="s7-now${plan.is_today ? ' is-today' : ''}">
     <div class="s7-now-when">${escHtml(when)} · ${s7WeekdayLabel(day)} <span class="s7-date">${escHtml(s7FormatDate(day.date))}</span></div>
     ${chips ? `<div class="s7-chips">${chips}</div>` : `<div class="s7-summary">${escHtml(day.summary || '')}</div>`}
+    ${withMap && plan.has_base ? `<div class="s7-daymap-wrap"><canvas class="s7-daymap" id="s7-daymap-${escHtml(plan.id)}" data-action="s7ToggleImage" data-args="${lwArgs(LW_EL)}"></canvas>
+      <div class="s7-figcap" id="s7-daymapcap-${escHtml(plan.id)}">${escHtml(tr('Karte wird geladen …'))}</div></div>` : ''}
   </div>`;
 }
 
@@ -94,12 +181,15 @@ function s7RenderPage() {
       ? tr('Leitung: ganzer Plan') + ' · ' + tr('Stand') + ' ' + s7FormatDate(s7Data.today)
       : tr('Was heute ansteht') + ' · ' + s7FormatDate(s7Data.today);
   }
-  box.innerHTML = s7Data.plans.map((plan) => s7Data.full ? s7FullPlanHtml(plan) : `
+  box.innerHTML = s7ResiPanelHtml() + s7Data.plans.map((plan) => s7Data.full ? s7FullPlanHtml(plan) : `
     <section class="panel s7-plan">
       <div class="panel-head"><div class="s7-plan-title">${escHtml(plan.title)}</div></div>
-      ${s7CurrentHtml(plan)}
+      ${s7CurrentHtml(plan, true)}
     </section>`).join('');
-  if (s7Data.full) s7Data.plans.forEach((plan) => { if (plan.has_image) s7LoadImage(plan.id); });
+  s7Data.plans.forEach((plan) => {
+    if (s7Data.full && plan.has_image) s7LoadImage(plan.id);
+    if (plan.has_base && plan.current) s7DrawDayMap(plan);
+  });
 }
 
 function s7FullPlanHtml(plan) {
@@ -112,7 +202,7 @@ function s7FullPlanHtml(plan) {
   return `
     <section class="panel s7-plan s7-plan-full">
       <div class="panel-head"><div class="s7-plan-title">${escHtml(plan.title)}</div></div>
-      ${s7CurrentHtml(plan)}
+      ${s7CurrentHtml(plan, true)}
       <div class="s7-full-grid${plan.has_image ? '' : ' s7-no-image'}">
         ${image}
         <ol class="s7-days">${days}</ol>
@@ -128,24 +218,103 @@ async function s7LoadImage(planId) {
     img.src = url;
     if (cap) cap.textContent = tr('Antippen zum Vergrößern');
   };
-  if (s7ImageUrls[planId]) { show(s7ImageUrls[planId]); return; }
   try {
-    const params = new URLSearchParams({ plan: planId });
-    const alliance = getEffectiveAllianceForApi();
-    if (alliance) params.set('alliance', alliance);
-    if (authMember?.discord_id) params.set('discord_id', authMember.discord_id);
-    const r = await fetch(`${window.getApiBase()}/s7-plan/image?${params}`, { headers: lwhubAuthHeaders() });
-    if (!r.ok) throw new Error(String(r.status));
-    s7ImageUrls[planId] = URL.createObjectURL(await r.blob());
-    show(s7ImageUrls[planId]);
+    show(await s7ImageUrl(planId, ''));
   } catch (_) {
     if (cap) cap.textContent = tr('Bild konnte nicht geladen werden.');
   }
 }
 
+// Bild ueber die API holen (mit Anmeldung und Rangpruefung) und als blob:-Adresse merken.
+// kind '' = ganzer Plan (nur R4/R5), 'base' = Kartenausschnitt ohne Eintraege (alle)
+async function s7ImageUrl(planId, kind) {
+  const key = kind + ':' + planId;
+  if (s7ImageUrls[key]) return s7ImageUrls[key];
+  const params = new URLSearchParams({ plan: planId });
+  if (kind) params.set('kind', kind);
+  const alliance = getEffectiveAllianceForApi();
+  if (alliance) params.set('alliance', alliance);
+  if (authMember?.discord_id) params.set('discord_id', authMember.discord_id);
+  const r = await fetch(`${window.getApiBase()}/s7-plan/image?${params}`, { headers: lwhubAuthHeaders() });
+  if (!r.ok) throw new Error(String(r.status));
+  s7ImageUrls[key] = URL.createObjectURL(await r.blob());
+  return s7ImageUrls[key];
+}
+
+// Kartenausschnitt zeichnen, darauf nur die Kacheln des aktuellen Tages: Strongholds (weiss, gold umrandet),
+// Staedte (gelb) und was abgegeben wird (grau gestrichelt). Positionen x/y kommen als Anteil aus dem JSON.
+async function s7DrawDayMap(plan) {
+  const canvas = document.getElementById('s7-daymap-' + plan.id);
+  const cap = document.getElementById('s7-daymapcap-' + plan.id);
+  if (!canvas) return;
+  let img;
+  try {
+    img = new Image();
+    img.src = await s7ImageUrl(plan.id, 'base');
+    await img.decode();
+  } catch (_) {
+    if (cap) cap.textContent = tr('Karte konnte nicht geladen werden.');
+    return;
+  }
+  const W = img.naturalWidth, H = img.naturalHeight;
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0);
+  const m = plan.marker || { sh_w: 0.09, sh_h: 0.046, city: 0.056 };
+  const day = plan.current;
+  const box = (x, y, w, h, fill, stroke, lw, dash) => {
+    ctx.save();
+    ctx.setLineDash(dash || []);
+    ctx.fillStyle = fill;
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = lw;
+    ctx.beginPath();
+    ctx.roundRect(x - w / 2, y - h / 2, w, h, Math.min(w, h) * 0.15);
+    if (fill) ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  };
+  const text = (t, x, y, size, color) => {
+    ctx.font = `700 ${Math.round(size)}px Inter, Arial, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = size * 0.18;
+    ctx.strokeStyle = '#fff';
+    ctx.strokeText(t, x, y);
+    ctx.fillStyle = color;
+    ctx.fillText(t, x, y);
+  };
+  const lw = W * 0.006;
+  for (const r of day.release || []) {
+    if (r.x == null) continue;
+    const x = r.x * W, y = r.y * H, w = m.sh_w * W, h = m.sh_h * W;
+    box(x, y, w, h, 'rgba(255,255,255,0.75)', '#555', lw, [lw * 2, lw * 1.5]);
+    text(`${r.nr} ↪ ${String(r.to || '').toLowerCase() === 'frei' ? tr('frei') : r.to}`, x, y, h * 0.42, '#444');
+  }
+  for (const c of day.cities || []) {
+    if (c.x == null) continue;
+    const x = c.x * W, y = c.y * H, s = m.city * W;
+    box(x, y, s, s, '#fff3b0', '#e09a00', lw * 1.3);
+    text(String(c.nr), x, y, s * 0.55, '#a05a00');
+  }
+  for (const s of day.strongholds || []) {
+    if (s.x == null) continue;
+    const x = s.x * W, y = s.y * H, w = m.sh_w * W, h = m.sh_h * W;
+    // hell = machbar (bester Resi-Stand reicht), grau = noch nicht; ohne Resi-Daten wie bisher gold
+    const st = s7LevelState(s.level, day.date)?.state;
+    const ok = !st || st === 'ok';
+    box(x, y, w, h, ok ? '#ffffff' : 'rgba(90,90,90,0.85)', st === 'ok' ? '#2ecb7a' : ok ? '#f0a500' : '#222', lw * 1.5);
+    text(String(s.nr), x - w * 0.18, y, h * 0.75, ok ? '#c62828' : '#ddd');
+    text('L' + s.level, x + w * 0.25, y - (st ? h * 0.2 : 0), h * 0.32, ok ? '#333' : '#eee');
+    if (st) text(st === 'ok' ? '✓' : st === 'soon' ? '~' : '✗', x + w * 0.25, y + h * 0.24, h * 0.3, st === 'ok' ? '#1b8a4f' : ok ? '#a66b00' : '#ffb3b3');
+  }
+  if (cap) cap.textContent = tr('Nur die Kacheln dieses Tages sind eingezeichnet · antippen zum Vergrößern');
+}
+
 // Bild antippen: in voller Groesse (seitlich scrollbar) bzw. wieder eingepasst
 function s7ToggleImage(el) {
-  el?.closest('.s7-figure')?.classList.toggle('s7-zoom');
+  el?.closest('.s7-figure, .s7-daymap-wrap')?.classList.toggle('s7-zoom');
 }
 window.s7ToggleImage = s7ToggleImage;
 

@@ -147,6 +147,9 @@ try {
     if ($method === 'GET' && $path === '/s7-plan/image') {
         handleSeasonPlanImage($pdo, $ALLIANCE);
     }
+    if ($method === 'POST' && $path === '/s7-resi') {
+        handleSaveSeasonResi($pdo, $ALLIANCE, $body);
+    }
 
     // POST /discord-profile-cache
     if ($method === 'POST' && $path === '/discord-profile-cache') {

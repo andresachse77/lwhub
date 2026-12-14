@@ -2202,7 +2202,7 @@ body.nav-compact .cs-mobile-only { display: flex !important; }
 .s7-chip-city { border-color: rgba(74,158,255,0.45); color: #a9cdff; }
 .s7-chip-sh { border-color: rgba(46,203,122,0.4); color: #9de6bd; }
 .s7-chip-release { border-color: rgba(224,85,69,0.4); color: #f1a69d; }
-.s7-zpa { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: rgba(155,109,255,0.2); color: #cdb6ff; }
+.s7-help { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: rgba(155,109,255,0.2); color: #cdb6ff; }
 .s7-summary { color: var(--soft); font-size: 13px; }
 .s7-full-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(300px, 1fr); gap: 16px; margin-top: 14px; align-items: start; }
 .s7-full-grid.s7-no-image { grid-template-columns: 1fr; }
@@ -2225,3 +2225,22 @@ body.nav-compact .cs-mobile-only { display: flex !important; }
   .s7-full-grid { grid-template-columns: 1fr; }
   .s7-figure { position: static; }
 }
+.s7-daymap-wrap { margin-top: 12px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #000; }
+.s7-daymap { display: block; width: 100%; height: auto; cursor: zoom-in; }
+.s7-daymap-wrap.s7-zoom { overflow: auto; max-height: 85vh; }
+.s7-daymap-wrap.s7-zoom .s7-daymap { width: auto; max-width: none; cursor: zoom-out; }
+.s7-res-ok { border-color: rgba(46,203,122,0.75); background: rgba(46,203,122,0.12); }
+.s7-res-soon { border-color: rgba(240,165,0,0.6); }
+.s7-res-no { opacity: 0.55; }
+.s7-res-tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: rgba(255,255,255,0.08); color: var(--soft); }
+.s7-res-ok .s7-res-tag { color: #9de6bd; }
+.s7-resi-best { margin-bottom: 8px; font-size: 14px; }
+.s7-resi-form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; align-items: center; }
+.s7-input { min-height: 40px; font-size: 16px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line2); background: var(--card2); color: var(--text); font-family: 'Inter', sans-serif; }
+.s7-input-num { width: 120px; }
+.s7-resi-form .flt { min-height: 40px; font-size: 14px; }
+.s7-resi-hint { font-size: 11px; color: var(--soft); margin-top: 6px; }
+.s7-resi-table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
+.s7-resi-table th, .s7-resi-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+.s7-resi-table th { color: var(--soft); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; }
+.s7-num { text-align: right; font-variant-numeric: tabular-nums; }

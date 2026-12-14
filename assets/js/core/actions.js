@@ -28,7 +28,7 @@ const LW_ACTIONS = new Set([
   'mapAccessRequestToMember', 'meBerufSelect', 'meSelectWeek', 'meStepWeek', 'onPoolHeroDragStart', 'onTeamSlotDragStart',
   'onTeamSlotDrop', 'openAllianceFeatures', 'openCreateAlliance', 'openCreateApiToken', 'openEditAlliance', 'openEditor',
   'openGrantAdmin', 'openMemberMe', 'openMemberMeInApp', 'openTeamEditor', 'rejectAccessRequest', 'removeMember',
-  'restorePlayer', 'revokeAdmin', 's7ToggleImage', 'revokeApiToken', 'saveAllianceSettings', 'saveMeBeruf',
+  'restorePlayer', 'revokeAdmin', 's7PickResiPlayer', 's7SaveResi', 's7ToggleImage', 'revokeApiToken', 'saveAllianceSettings', 'saveMeBeruf',
   'saveTeams', 'selectEventView', 'setVerwaltungBeruf', 'showPage',
   'spendeImportFromScanner', 'spendeSet', 'spezialImportFromScanner', 'spezialSaveEvent', 'spezialSet', 'spezialSetNoEvent',
   'spezialToggleSkip', 'submitAccessRequest', 'submitCreate', 'submitCreateApiToken', 'submitEdit',

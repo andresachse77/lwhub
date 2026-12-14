@@ -1,0 +1,787 @@
+{
+  "nxu1": {
+    "title": "nxu1 – Season 7 Route",
+    "image": "nxu1-route-alle-kacheln.png",
+    "days": [
+      {
+        "date": "2026-12-14",
+        "label": "Mo 14.",
+        "strongholds": [
+          {
+            "nr": 1,
+            "level": 1,
+            "needs_zpa_clear": false
+          },
+          {
+            "nr": 2,
+            "level": 1,
+            "needs_zpa_clear": false
+          }
+        ],
+        "cities": [],
+        "release": [],
+        "cities_return": [],
+        "held": 2,
+        "max": 4,
+        "city_count": 0,
+        "summary": "Strongholds 1 (L1) + 2 (L1)"
+      },
+      {
+        "date": "2026-12-15",
+        "label": "Di 15.",
+        "strongholds": [
+          {
+            "nr": 3,
+            "level": 1,
+            "needs_zpa_clear": false
+          },
+          {
+            "nr": 4,
+            "level": 1,
+            "needs_zpa_clear": false
+          }
+        ],
+        "cities": [],
+        "release": [],
+        "cities_return": [],
+        "held": 4,
+        "max": 4,
+        "city_count": 0,
+        "summary": "Strongholds 3 (L1) + 4 (L1)"
+      },
+      {
+        "date": "2026-12-16",
+        "label": "Mi 16.",
+        "strongholds": [
+          {
+            "nr": 5,
+            "level": 2,
+            "needs_zpa_clear": true
+          },
+          {
+            "nr": 6,
+            "level": 2,
+            "needs_zpa_clear": true
+          }
+        ],
+        "cities": [
+          {
+            "nr": 1,
+            "level": 1
+          },
+          {
+            "nr": 2,
+            "level": 1
+          }
+        ],
+        "release": [
+          {
+            "nr": 2,
+            "to": "Wolf"
+          }
+        ],
+        "cities_return": [],
+        "held": 5,
+        "max": 6,
+        "city_count": 2,
+        "summary": "Städte 1 (Lv.1) + 2 (Lv.1) · Strongholds 5 (L2) + 6 (L2) · abgeben: 2 an Wolf"
+      },
+      {
+        "date": "2026-12-17",
+        "label": "Do 17.",
+        "strongholds": [
+          {
+            "nr": 7,
+            "level": 2,
+            "needs_zpa_clear": true
+          },
+          {
+            "nr": 8,
+            "level": 2,
+            "needs_zpa_clear": true
+          }
+        ],
+        "cities": [],
+        "release": [
+          {
+            "nr": 4,
+            "to": "frei"
+          }
+        ],
+        "cities_return": [],
+        "held": 6,
+        "max": 6,
+        "city_count": 2,
+        "summary": "Strongholds 7 (L2) + 8 (L2) · abgeben: 4 an frei"
+      },
+      {
+        "date": "2026-12-18",
+        "label": "Fr 18.",
+        "strongholds": [
+          {
+            "nr": 9,
+            "level": 2,
+            "needs_zpa_clear": true
+          },
+          {
+            "nr": 10,
+            "level": 2,
+            "needs_zpa_clear": true
+          }
+        ],
+        "cities": [],
+        "release": [
+          {
+            "nr": 3,
+            "to": "frei"
+          },
+          {
+            "nr": 6,
+            "to": "frei"
+          }
+        ],
+        "cities_return": [],
+        "held": 6,
+        "max": 6,
+        "city_count": 2,
+        "summary": "Strongholds 9 (L2) + 10 (L2) · abgeben: 3 an frei, 6 an frei"
+      },
+      {
+        "date": "2026-12-19",
+        "label": "Sa 19.",
+        "strongholds": [
+          {
+            "nr": 11,
+            "level": 2,
+            "needs_zpa_clear": true
+          },
+          {
+            "nr": 12,
+            "level": 3,
+            "needs_zpa_clear": true
+          }
+        ],
+        "cities": [
+          {
+            "nr": 3,
+            "level": 2
+          },
+          {
+            "nr": 4,
+            "level": 2
+          }
+        ],
+        "release": [
+          {
+            "nr": 10,
+            "to": "Wolf"
+          }
+        ],
+        "cities_return": [],
+        "held": 7,
+        "max": 8,
+        "city_count": 4,
+        "summary": "Städte 3 (Lv.2) + 4 (Lv.2) · Strongholds 11 (L2) + 12 (L3) · abgeben: 10 an Wolf"
+      },
+      {
+        "date": "2026-12-20",
+        "label": "So 20.",
+        "strongholds": [
+          {
+            "nr": 13,
+            "level": 3,
+            "needs_zpa_clear": true
+          },
+          {
+            "nr": 14,
+            "level": 3,
+            "needs_zpa_clear": true
+          }
+        ],
+        "cities": [],
+        "release": [
+          {
+            "nr": 1,
+            "to": "frei"
+          },
+          {
+            "nr": 11,
+            "to": "Wolf"
+          }
+        ],
+        "cities_return": [],
+        "held": 7,
+        "max": 8,
+        "city_count": 4,
+        "summary": "Strongholds 13 (L3) + 14 (L3) · abgeben: 1 an frei, 11 an Wolf"
+      },
+      {
+        "date": "2026-12-21",
+        "label": "Mo 21.",
+        "strongholds": [
+          {
+            "nr": 15,
+            "level": 3,
+            "needs_zpa_clear": true
+          },
+          {
+            "nr": 16,
+            "level": 3,
+            "needs_zpa_clear": true
+          }
+        ],
+        "cities": [],
+        "release": [
+          {
+            "nr": 9,
+            "to": "frei"
+          },
+          {
+            "nr": 5,
+            "to": "frei"
+          }
+        ],
+        "cities_return": [],
+        "held": 7,
+        "max": 8,
+        "city_count": 4,
+        "summary": "Strongholds 15 (L3) + 16 (L3) · abgeben: 9 an frei, 5 an frei"
+      },
+      {
+        "date": "2026-12-22",
+        "label": "Di 22.",
+        "strongholds": [
+          {
+            "nr": 17,
+            "level": 3,
+            "needs_zpa_clear": true
+          },
+          {
+            "nr": 18,
+            "level": 4,
+            "needs_zpa_clear": true
+          }
+        ],
+        "cities": [],
+        "release": [
+          {
+            "nr": 14,
+            "to": "frei"
+          }
+        ],
+        "cities_return": [],
+        "held": 8,
+        "max": 8,
+        "city_count": 4,
+        "summary": "Strongholds 17 (L3) + 18 (L4) · abgeben: 14 an frei"
+      },
+      {
+        "date": "2026-12-23",
+        "label": "Mi 23.",
+        "strongholds": [
+          {
+            "nr": 19,
+            "level": 4,
+            "needs_zpa_clear": true
+          },
+          {
+            "nr": 20,
+            "level": 4,
+            "needs_zpa_clear": true
+          }
+        ],
+        "cities": [
+          {
+            "nr": 5,
+            "level": 3
+          },
+          {
+            "nr": 6,
+            "level": 3
+          }
+        ],
+        "release": [],
+        "cities_return": [],
+        "held": 10,
+        "max": 10,
+        "city_count": 6,
+        "summary": "Städte 5 (Lv.3) + 6 (Lv.3) · Strongholds 19 (L4) + 20 (L4)"
+      },
+      {
+        "date": "2026-12-24",
+        "label": "Do 24.",
+        "strongholds": [
+          {
+            "nr": 21,
+            "level": 5,
+            "needs_zpa_clear": true
+          },
+          {
+            "nr": 22,
+            "level": 3,
+            "needs_zpa_clear": true
+          }
+        ],
+        "cities": [],
+        "release": [
+          {
+            "nr": 15,
+            "to": "frei"
+          },
+          {
+            "nr": 16,
+            "to": "frei"
+          }
+        ],
+        "cities_return": [],
+        "held": 10,
+        "max": 10,
+        "city_count": 6,
+        "summary": "Strongholds 21 (L5) + 22 (L3) · abgeben: 15 an frei, 16 an frei"
+      },
+      {
+        "date": "2026-12-25",
+        "label": "Fr 25.",
+        "strongholds": [
+          {
+            "nr": 23,
+            "level": 4,
+            "needs_zpa_clear": true
+          },
+          {
+            "nr": 24,
+            "level": 4,
+            "needs_zpa_clear": true
+          }
+        ],
+        "cities": [],
+        "release": [
+          {
+            "nr": 13,
+            "to": "frei"
+          },
+          {
+            "nr": 18,
+            "to": "frei"
+          }
+        ],
+        "cities_return": [],
+        "held": 10,
+        "max": 10,
+        "city_count": 6,
+        "summary": "Strongholds 23 (L4) + 24 (L4) · abgeben: 13 an frei, 18 an frei"
+      },
+      {
+        "date": "2026-12-26",
+        "label": "Sa 26.",
+        "strongholds": [],
+        "cities": [
+          {
+            "nr": 7,
+            "level": 3
+          },
+          {
+            "nr": 8,
+            "level": 4
+          }
+        ],
+        "release": [
+          {
+            "nr": 17,
+            "to": "zpa"
+          }
+        ],
+        "cities_return": [],
+        "held": 9,
+        "max": 12,
+        "city_count": 8,
+        "summary": "Städte 7 (Lv.3) + 8 (Lv.4) · abgeben: 17 an zpa"
+      },
+      {
+        "date": "2026-12-29",
+        "label": "Di 29.",
+        "strongholds": [],
+        "cities": [],
+        "release": [
+          {
+            "nr": 8,
+            "to": "Nxu2"
+          }
+        ],
+        "cities_return": [],
+        "held": 8,
+        "max": 12,
+        "city_count": 8,
+        "summary": "abgeben: 8 an Nxu2"
+      },
+      {
+        "date": "2026-12-30",
+        "label": "Mi 30.",
+        "strongholds": [],
+        "cities": [
+          {
+            "nr": 9,
+            "level": 4
+          },
+          {
+            "nr": 10,
+            "level": 4
+          }
+        ],
+        "release": [
+          {
+            "nr": 7,
+            "to": "Nxu2"
+          },
+          {
+            "nr": 22,
+            "to": "zpa"
+          }
+        ],
+        "cities_return": [
+          3,
+          4
+        ],
+        "held": 6,
+        "max": 12,
+        "city_count": 8,
+        "summary": "Städte 9 (Lv.4) + 10 (Lv.4) · abgeben: 7 an Nxu2, 22 an zpa · Städte 3 + 4 zurückgeben"
+      },
+      {
+        "date": "2027-01-02",
+        "label": "Sa 2.1.",
+        "strongholds": [],
+        "cities": [
+          {
+            "nr": 11,
+            "level": 4
+          },
+          {
+            "nr": 12,
+            "level": 4
+          }
+        ],
+        "release": [
+          {
+            "nr": 23,
+            "to": "zpa"
+          }
+        ],
+        "cities_return": [
+          1,
+          2
+        ],
+        "held": 5,
+        "max": 12,
+        "city_count": 8,
+        "summary": "Städte 11 (Lv.4) + 12 (Lv.4) · abgeben: 23 an zpa · Städte 1 + 2 zurückgeben"
+      }
+    ]
+  },
+  "nxu2": {
+    "title": "nxu2 – Season 7 Route",
+    "image": "nxu2-route.png",
+    "days": [
+      {
+        "date": "2026-12-14",
+        "label": "Mo 14.",
+        "strongholds": [
+          {
+            "nr": 1,
+            "level": 1,
+            "needs_zpa_clear": false
+          },
+          {
+            "nr": 2,
+            "level": 1,
+            "needs_zpa_clear": false
+          }
+        ],
+        "cities": [],
+        "release": [],
+        "cities_return": [],
+        "held": 2,
+        "max": 4,
+        "city_count": 0,
+        "summary": "Strongholds 1 (L1) + 2 (L1)"
+      },
+      {
+        "date": "2026-12-15",
+        "label": "Di 15.",
+        "strongholds": [
+          {
+            "nr": 3,
+            "level": 1,
+            "needs_zpa_clear": false
+          },
+          {
+            "nr": 4,
+            "level": 1,
+            "needs_zpa_clear": false
+          }
+        ],
+        "cities": [],
+        "release": [],
+        "cities_return": [],
+        "held": 4,
+        "max": 4,
+        "city_count": 0,
+        "summary": "Strongholds 3 (L1) + 4 (L1)"
+      },
+      {
+        "date": "2026-12-16",
+        "label": "Mi 16.",
+        "strongholds": [
+          {
+            "nr": 5,
+            "level": 1,
+            "needs_zpa_clear": false
+          },
+          {
+            "nr": 6,
+            "level": 1,
+            "needs_zpa_clear": false
+          }
+        ],
+        "cities": [
+          {
+            "nr": 1,
+            "level": 1
+          },
+          {
+            "nr": 2,
+            "level": 1
+          }
+        ],
+        "release": [],
+        "cities_return": [],
+        "held": 6,
+        "max": 6,
+        "city_count": 2,
+        "summary": "Städte 1 (Lv.1) + 2 (Lv.1) · Strongholds 5 (L1) + 6 (L1)"
+      },
+      {
+        "date": "2026-12-17",
+        "label": "Do 17.",
+        "strongholds": [
+          {
+            "nr": 7,
+            "level": 1,
+            "needs_zpa_clear": false
+          },
+          {
+            "nr": 8,
+            "level": 2,
+            "needs_zpa_clear": true
+          }
+        ],
+        "cities": [],
+        "release": [
+          {
+            "nr": 4,
+            "to": "frei"
+          },
+          {
+            "nr": 3,
+            "to": "frei"
+          }
+        ],
+        "cities_return": [],
+        "held": 6,
+        "max": 6,
+        "city_count": 2,
+        "summary": "Strongholds 7 (L1) + 8 (L2) · abgeben: 4 an frei, 3 an frei"
+      },
+      {
+        "date": "2026-12-18",
+        "label": "Fr 18.",
+        "strongholds": [
+          {
+            "nr": 9,
+            "level": 1,
+            "needs_zpa_clear": false
+          },
+          {
+            "nr": 10,
+            "level": 1,
+            "needs_zpa_clear": false
+          }
+        ],
+        "cities": [],
+        "release": [
+          {
+            "nr": 2,
+            "to": "frei"
+          },
+          {
+            "nr": 1,
+            "to": "frei"
+          }
+        ],
+        "cities_return": [],
+        "held": 6,
+        "max": 6,
+        "city_count": 2,
+        "summary": "Strongholds 9 (L1) + 10 (L1) · abgeben: 2 an frei, 1 an frei"
+      },
+      {
+        "date": "2026-12-19",
+        "label": "Sa 19.",
+        "strongholds": [
+          {
+            "nr": 11,
+            "level": 2,
+            "needs_zpa_clear": true
+          },
+          {
+            "nr": 12,
+            "level": 2,
+            "needs_zpa_clear": true
+          }
+        ],
+        "cities": [
+          {
+            "nr": 3,
+            "level": 2
+          },
+          {
+            "nr": 4,
+            "level": 2
+          }
+        ],
+        "release": [],
+        "cities_return": [],
+        "held": 8,
+        "max": 8,
+        "city_count": 4,
+        "summary": "Städte 3 (Lv.2) + 4 (Lv.2) · Strongholds 11 (L2) + 12 (L2)"
+      },
+      {
+        "date": "2026-12-23",
+        "label": "Mi 23.",
+        "strongholds": [],
+        "cities": [
+          {
+            "nr": 5,
+            "level": 2
+          },
+          {
+            "nr": 6,
+            "level": 2
+          }
+        ],
+        "release": [],
+        "cities_return": [],
+        "held": 8,
+        "max": 10,
+        "city_count": 6,
+        "summary": "Städte 5 (Lv.2) + 6 (Lv.2)"
+      },
+      {
+        "date": "2026-12-24",
+        "label": "Do 24.",
+        "strongholds": [],
+        "cities": [],
+        "release": [
+          {
+            "nr": 11,
+            "to": "zpa"
+          },
+          {
+            "nr": 12,
+            "to": "zpa"
+          },
+          {
+            "nr": 9,
+            "to": "zpa"
+          },
+          {
+            "nr": 10,
+            "to": "zpa"
+          }
+        ],
+        "cities_return": [],
+        "held": 4,
+        "max": 10,
+        "city_count": 6,
+        "summary": "abgeben: 11 an zpa, 12 an zpa, 9 an zpa, 10 an zpa"
+      },
+      {
+        "date": "2026-12-26",
+        "label": "Sa 26.",
+        "strongholds": [],
+        "cities": [
+          {
+            "nr": 7,
+            "level": 1
+          },
+          {
+            "nr": 8,
+            "level": 1
+          }
+        ],
+        "release": [],
+        "cities_return": [],
+        "held": 4,
+        "max": 12,
+        "city_count": 8,
+        "summary": "Städte 7 (Lv.1) + 8 (Lv.1)"
+      },
+      {
+        "date": "2026-12-29",
+        "label": "Di 29.",
+        "strongholds": [
+          {
+            "nr": 13,
+            "level": 2,
+            "needs_zpa_clear": true
+          }
+        ],
+        "cities": [],
+        "release": [],
+        "cities_return": [],
+        "held": 5,
+        "max": 12,
+        "city_count": 8,
+        "summary": "Strongholds 13 (L2)"
+      },
+      {
+        "date": "2026-12-30",
+        "label": "Mi 30.",
+        "strongholds": [],
+        "cities": [
+          {
+            "nr": 9,
+            "level": 2
+          },
+          {
+            "nr": 10,
+            "level": 2
+          }
+        ],
+        "release": [
+          {
+            "nr": 6,
+            "to": "zpa"
+          },
+          {
+            "nr": 7,
+            "to": "zpa"
+          },
+          {
+            "nr": 8,
+            "to": "zpa"
+          }
+        ],
+        "cities_return": [
+          7,
+          8
+        ],
+        "held": 2,
+        "max": 12,
+        "city_count": 8,
+        "summary": "Städte 9 (Lv.2) + 10 (Lv.2) · abgeben: 6 an zpa, 7 an zpa, 8 an zpa · Städte 7 + 8 zurückgeben"
+      }
+    ]
+  }
+}

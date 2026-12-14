@@ -2184,3 +2184,44 @@ body.nav-compact .cs-mobile-only { display: flex !important; }
   .v-member-panel > .panel-head { flex-wrap: wrap; gap: 8px; }
   .v-member-panel .vm-search { width: 100%; min-height: 48px; }
 }
+
+/* ═══ S7 Plan (/s7/plan, pages/s7.js) und Karte in Mein Bereich ═══ */
+.tab[data-feature-hidden="1"] { display: none; }
+.s7-head { margin-bottom: 14px; }
+.s7-head-row { margin-bottom: 0; flex-wrap: wrap; gap: 8px; }
+.s7-content { display: grid; gap: 16px; }
+.s7-empty { color: var(--soft); }
+.s7-plan-title { font-family: 'Rajdhani', sans-serif; font-size: 20px; font-weight: 700; letter-spacing: 1px; color: var(--gold2); }
+.s7-now { border: 1px solid var(--line2); border-radius: 10px; padding: 12px 14px; background: var(--card2); }
+.s7-now.is-today { border-color: rgba(240,165,0,0.55); background: rgba(240,165,0,0.08); }
+.s7-now-done { color: var(--soft); }
+.s7-now-when { font-family: 'Rajdhani', sans-serif; font-size: 18px; font-weight: 700; margin-bottom: 8px; }
+.s7-date { color: var(--soft); font-family: 'Inter', sans-serif; font-size: 12px; font-weight: 400; }
+.s7-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.s7-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; padding: 5px 10px; border-radius: 7px; border: 1px solid var(--line2); background: var(--card); }
+.s7-chip-city { border-color: rgba(74,158,255,0.45); color: #a9cdff; }
+.s7-chip-sh { border-color: rgba(46,203,122,0.4); color: #9de6bd; }
+.s7-chip-release { border-color: rgba(224,85,69,0.4); color: #f1a69d; }
+.s7-zpa { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: rgba(155,109,255,0.2); color: #cdb6ff; }
+.s7-summary { color: var(--soft); font-size: 13px; }
+.s7-full-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(300px, 1fr); gap: 16px; margin-top: 14px; align-items: start; }
+.s7-full-grid.s7-no-image { grid-template-columns: 1fr; }
+.s7-figure { margin: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #000; position: sticky; top: 70px; }
+.s7-img { display: block; width: 100%; height: auto; cursor: zoom-in; }
+.s7-figure.s7-zoom { overflow: auto; max-height: 85vh; }
+.s7-figure.s7-zoom .s7-img { width: auto; max-width: none; cursor: zoom-out; }
+.s7-figcap { font-size: 11px; color: var(--soft); padding: 6px 10px; background: var(--card); }
+.s7-days { list-style: none; display: grid; gap: 8px; }
+.s7-day { border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; background: var(--card2); }
+.s7-day.is-today { border-color: rgba(240,165,0,0.6); box-shadow: 0 0 0 1px rgba(240,165,0,0.25); }
+.s7-day.is-past { opacity: 0.5; }
+.s7-day-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.s7-day-label { font-family: 'Rajdhani', sans-serif; font-size: 16px; font-weight: 700; }
+.s7-held { margin-left: auto; font-size: 11px; color: var(--soft); border: 1px solid var(--line2); border-radius: 4px; padding: 1px 6px; }
+.s7-me-card[hidden] { display: none; }
+.s7-me-plan + .s7-me-plan { margin-top: 12px; }
+.s7-me-plan .s7-plan-title { font-size: 16px; margin-bottom: 6px; }
+@media (max-width: 900px) {
+  .s7-full-grid { grid-template-columns: 1fr; }
+  .s7-figure { position: static; }
+}

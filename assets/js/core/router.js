@@ -145,7 +145,7 @@ function resetRoleScopedUi() {
 // lesbar bleiben. Neue Seite → hier eintragen und in /.htaccess (RewriteRule) ergaenzen.
 const LW_ROUTES = {
   m: 'me', t: 'teams', p: 'points', zv: 'train', z: 'train/plan', w: 'events', bp: 'jobs',
-  r: 'stats', d: 'stats/dash', e: 'list', v: 'members', sc: 'scan', a: 'admin'
+  r: 'stats', d: 'stats/dash', e: 'list', v: 'members', sc: 'scan', a: 'admin', s7: 's7/plan'
 };
 // Ansichten innerhalb einer Seite: Name in der Adresse → interner Name. Jede Ansicht hat so ihren eigenen Link.
 const LW_SUBVIEWS = {
@@ -479,6 +479,7 @@ async function showPage(id, options = {}) {
     if (id === 'bp' && !isFeatureEnabled('berufe')) return startPageId();
     if (id === 'p' && !isPointsGuideVisible()) return isFeatureEnabled('my_area') ? 'm' : 't';
     if (id === 'sc' && (!document.getElementById('tab-sc') || !isFeatureEnabled('scanner'))) return startPageId();
+    if (id === 's7' && !s7HasPlan()) return startPageId(); // nur Allianzen mit Plan (pages/s7.js)
     if (!document.getElementById('page-' + id)) return startPageId();
     return id;
   })();
@@ -601,7 +602,8 @@ async function showPage(id, options = {}) {
     renderFlagsAdmin();
   }
   if (id === 'a') adminInitPage();
-  if (id !== 'v' && id !== 'm' && id !== 'p' && id !== 't' && id !== 'a' && id !== 'w' && id !== 'z' && id !== 'zv' && id !== 'bp' && id !== 'sc') {
+  if (id === 's7') s7RenderPage();
+  if (id !== 'v' && id !== 'm' && id !== 'p' && id !== 't' && id !== 'a' && id !== 'w' && id !== 'z' && id !== 'zv' && id !== 'bp' && id !== 'sc' && id !== 's7') {
     refreshEntriesIfNeeded({ background: true });
   }
 }

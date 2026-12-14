@@ -70,7 +70,7 @@ DirectoryIndex index.php index.html
   RewriteRule ^views/ - [F,L]
   # Frueher hiess die Seite index.html: alte Links und Lesezeichen auf die Hauptadresse
   RewriteRule ^index\.html$ / [R=301,L]
-  RewriteRule ^(me|teams|points|train|events|jobs|stats|list|members|scan|admin)(/.*)?$ index.php [L]
+  RewriteRule ^(me|teams|points|train|events|jobs|stats|list|members|scan|admin|s7)(/.*)?$ index.php [L]
   # Alte Einzelseiten von frueher
   RewriteRule ^(me|me2|me3|punkte)\.html$ index.php [L]
 </IfModule>

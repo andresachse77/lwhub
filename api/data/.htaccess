@@ -1,0 +1,2 @@
+# Plan-Daten und Bilder: nur ueber die API (src/season-plans.php, mit Rangpruefung), nie direkt
+Require all denied

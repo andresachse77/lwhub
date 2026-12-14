@@ -113,6 +113,7 @@ async function initApp(){
       await injectAdminTabs(authMember.discord_id); // R5 oder Betreiber, das entscheidet der Server
     }
 
+    await s7LoadStatus(); // S7 Plan: Reiter und Karte in Mein Bereich nur mit Plan der Allianz (pages/s7.js)
     // Nav actions for char-switcher dropdown (tabs hidden on mobile → show as menu items)
     buildNavActionsFromTabs();
 
@@ -173,6 +174,7 @@ async function initApp(){
         }
       });
     }
+    await s7LoadStatus(); // S7 Plan: Reiter und Karte in Mein Bereich nur mit Plan der Allianz (pages/s7.js)
     // Nav actions for char-switcher dropdown (tabs hidden on mobile → show as menu items)
     buildNavActionsFromTabs();
     startPresencePing(localAuth.member_name || LOCAL_DEV_MEMBER_NAME, localAuth.discord_id || '', localAuth.discord_username || '');

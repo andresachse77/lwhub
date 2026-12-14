@@ -55,6 +55,17 @@
       </div>
     </aside>
 
+    <section class="me-panel s7-me-card" id="me-s7-card" hidden>
+      <div class="me-panel-head">
+        <div>
+          <div class="me-panel-title"><span aria-hidden="true">🏰</span> <span>S7 Plan</span></div>
+          <div class="me-panel-sub" id="me-s7-sub"></div>
+        </div>
+        <button class="flt" type="button" data-action="showPage" data-args='["s7"]'>Zum Plan →</button>
+      </div>
+      <div id="me-s7-content"></div>
+    </section>
+
     <section class="me-activities-section">
       <div class="me-panel me-activities-panel">
         <div class="me-panel-head">

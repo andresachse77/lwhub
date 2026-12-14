@@ -43,6 +43,7 @@ header("Content-Security-Policy: default-src 'self'; script-src 'self'; script-s
 <?php include __DIR__ . '/views/points.php'; ?>
 <?php include __DIR__ . '/views/loader.php'; ?>
 <?php include __DIR__ . '/views/train.php'; ?>
+<?php include __DIR__ . '/views/s7.php'; ?>
 
 <!-- ═══ R4 TABS (serverseitig injiziert) ═══ -->
 <div id="r4-pages-container"></div>
@@ -67,6 +68,7 @@ header("Content-Security-Policy: default-src 'self'; script-src 'self'; script-s
 <script src="assets/js/core/router.js?v=dev"></script>
 <script src="assets/js/pages/teams.js?v=dev"></script>
 <script src="assets/js/pages/train.js?v=dev"></script>
+<script src="assets/js/pages/s7.js?v=dev"></script>
 <script src="assets/js/start.js?v=dev"></script>
 <script src="char-switcher.js"></script>
 <!-- Seiten nur fuer R4/R5: werden erst geladen, wenn die R4-Reiter kommen (lwLoadR4Scripts in core/router.js).

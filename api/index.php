@@ -65,6 +65,7 @@ require_once __DIR__ . '/src/my-chars.php';
 require_once __DIR__ . '/src/teams.php';
 require_once __DIR__ . '/src/zug.php';
 require_once __DIR__ . '/src/scan-uploads.php';
+require_once __DIR__ . '/src/season-plans.php';
 
 // ─── Route parsing ────────────────────────────────────────────────────────────
 $requestUri = $_SERVER['REQUEST_URI'] ?? '/';
@@ -137,6 +138,14 @@ try {
     // GET /tab-html
     if ($method === 'GET' && $path === '/tab-html') {
         handleTabHtml($pdo, $ALLIANCE);
+    }
+
+    // GET /s7-plan, /s7-plan/image (Season-Plaene, src/season-plans.php)
+    if ($method === 'GET' && $path === '/s7-plan') {
+        handleSeasonPlans($pdo, $ALLIANCE);
+    }
+    if ($method === 'GET' && $path === '/s7-plan/image') {
+        handleSeasonPlanImage($pdo, $ALLIANCE);
     }
 
     // POST /discord-profile-cache

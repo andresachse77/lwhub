@@ -81,6 +81,7 @@ header("Content-Security-Policy: default-src 'self'; script-src 'self'; script-s
 <script src="assets/js/pages/events.js?v=dev"></script>
 <script src="assets/js/pages/admin.js?v=dev"></script>
 <script src="assets/js/pages/jobs.js?v=dev"></script>
+<script src="assets/js/pages/s7-editor.js?v=dev"></script>
 </template>
 </body>
 </html>

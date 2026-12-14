@@ -95,7 +95,14 @@ function s7ResiPanelHtml() {
         <td class="s7-num">${p.per_day != null ? (p.per_day >= 0 ? '+' : '') + escHtml(s7Num(Math.round(p.per_day))) : '–'}</td>
         <td><button class="flt" type="button" data-action="s7PickResiPlayer" data-args="${lwArgs(p.name, p.resi)}">${escHtml(tr('Eintragen'))}</button></td>
       </tr>`).join('');
-    r4 = `<div class="s7-resi-form">
+    const lvInputs = [1, 2, 3, 4, 5, 6].map((lv) => {
+      const cur = (resi.levels || []).find((l) => l.level === lv)?.resi || '';
+      return `<label class="s7-lv">L${lv} <input class="s7-input s7-input-num" type="number" min="0" step="250" inputmode="numeric" data-s7-level="${lv}" value="${escHtml(cur)}" placeholder="?"></label>`;
+    }).join('');
+    const lvForm = typeof window.s7SaveResiLevels === 'function' ? `<details class="s7-lv-details"><summary>${escHtml(tr('Benötigte Resi je Stufe ändern'))}</summary>
+        <div class="s7-resi-form">${lvInputs}<button class="flt on" type="button" data-action="s7SaveResiLevels">${escHtml(tr('Stufen speichern'))}</button></div>
+        <div class="s7-resi-hint">${escHtml(tr('Leer oder 0 = Stufe unbekannt.'))}</div></details>` : '';
+    r4 = `${lvForm}<div class="s7-resi-form">
         <input id="s7-resi-player" class="s7-input" list="s7-resi-names" placeholder="${escHtml(tr('Spieler'))}" autocomplete="off">
         <datalist id="s7-resi-names">${names}</datalist>
         <input id="s7-resi-value" class="s7-input s7-input-num" type="number" min="0" step="1" inputmode="numeric" placeholder="Resi">
@@ -163,6 +170,7 @@ function s7DayRowHtml(day, today) {
   return `<li class="s7-day${cls}">
     <div class="s7-day-head"><span class="s7-day-label">${s7WeekdayLabel(day)}</span> <span class="s7-date">${escHtml(s7FormatDate(day.date))}</span>${held}</div>
     <div class="s7-chips">${s7Chips(day) || `<span class="s7-summary">${escHtml(day.summary || '')}</span>`}</div>
+    ${day.warnings?.length ? `<div class="s7-ed-warn">⚠ ${day.warnings.map(escHtml).join(' · ')}</div>` : ''}
   </li>`;
 }
 
@@ -181,15 +189,66 @@ function s7RenderPage() {
       ? tr('Leitung: ganzer Plan') + ' · ' + tr('Stand') + ' ' + s7FormatDate(s7Data.today)
       : tr('Was heute ansteht') + ' · ' + s7FormatDate(s7Data.today);
   }
-  box.innerHTML = s7ResiPanelHtml() + s7Data.plans.map((plan) => s7Data.full ? s7FullPlanHtml(plan) : `
-    <section class="panel s7-plan">
+  // R4/R5: neuer Plan im Editor (pages/s7-editor.js, nur fuer R4/R5 geladen)
+  const newBtn = s7Data.full && typeof window.s7EditorNewPlan === 'function'
+    ? `<div class="s7-new-row"><button class="flt" type="button" data-action="s7EditorNewPlan">＋ ${escHtml(tr('Neuer Plan'))}</button></div>` : '';
+  box.innerHTML = s7ResiPanelHtml() + newBtn + s7Data.plans.map((plan) => s7Data.full ? s7FullPlanHtml(plan) : `
+    <section class="panel s7-plan" id="s7-plan-${escHtml(plan.id)}">
       <div class="panel-head"><div class="s7-plan-title">${escHtml(plan.title)}</div></div>
       ${s7CurrentHtml(plan, true)}
     </section>`).join('');
   s7Data.plans.forEach((plan) => {
     if (s7Data.full && plan.has_image) s7LoadImage(plan.id);
+    if (s7Data.full && !plan.has_image && plan.has_base && plan.days?.length) s7DrawOverview(plan);
     if (plan.has_base && plan.current) s7DrawDayMap(plan);
   });
+  // offener Editor bleibt offen (z. B. nach Neuladen der Daten)
+  if (typeof s7Ed !== 'undefined' && s7Ed && document.getElementById('s7-plan-' + s7Ed.planId)) s7EdRender();
+}
+
+// Uebersicht fuer R4/R5 aus den Daten: alle Kacheln des Plans mit Nummer und Tag (Farbe je Tag)
+async function s7DrawOverview(plan) {
+  const canvas = document.getElementById('s7-overview-' + plan.id);
+  const cap = document.getElementById('s7-overviewcap-' + plan.id);
+  if (!canvas) return;
+  let img;
+  try {
+    img = new Image();
+    img.src = await s7ImageUrl(plan.id, 'base');
+    await img.decode();
+  } catch (_) {
+    if (cap) cap.textContent = tr('Karte konnte nicht geladen werden.');
+    return;
+  }
+  const W = img.naturalWidth, H = img.naturalHeight;
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0);
+  const m = plan.marker || { sh_w: 0.09, sh_h: 0.046, city: 0.056 };
+  const colors = ['#1565c0', '#c62828', '#2e7d32', '#6a1b9a', '#00838f', '#ef6c00', '#ad1457', '#5d4037'];
+  const lw = W * 0.004;
+  const draw = (x, y, w, h, fill, stroke, big, small, color) => {
+    ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, Math.min(w, h) * 0.15);
+    ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = stroke; ctx.lineWidth = lw * 1.8; ctx.stroke();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `700 ${Math.round(h * 0.55)}px Inter, Arial, sans-serif`; ctx.fillStyle = color;
+    ctx.fillText(big, x - w * 0.18, y);
+    ctx.font = `600 ${Math.round(h * 0.26)}px Inter, Arial, sans-serif`; ctx.fillStyle = '#333';
+    ctx.fillText(small, x + w * 0.22, y);
+  };
+  plan.days.forEach((d, k) => {
+    const col = colors[k % colors.length];
+    for (const s of d.strongholds || []) {
+      if (s.x == null) continue;
+      draw(s.x * W, s.y * H, m.sh_w * W, m.sh_h * W, 'rgba(255,255,255,0.92)', col, String(s.nr), d.label, col);
+    }
+    for (const c of d.cities || []) {
+      if (c.x == null) continue;
+      const sz = m.city * W;
+      draw(c.x * W, c.y * H, sz, sz, 'rgba(255,248,214,0.95)', col, String(c.nr), '', col);
+    }
+  });
+  if (cap) cap.textContent = tr('Ganzer Plan aus den aktuellen Daten · antippen zum Vergrößern');
 }
 
 function s7FullPlanHtml(plan) {
@@ -198,12 +257,20 @@ function s7FullPlanHtml(plan) {
       <figure class="s7-figure">
         <img class="s7-img" id="s7-img-${escHtml(plan.id)}" alt="${escHtml(plan.title)}" data-action="s7ToggleImage" data-args="${lwArgs(LW_EL)}">
         <figcaption class="s7-figcap" id="s7-imgcap-${escHtml(plan.id)}">${escHtml(tr('Bild wird geladen …'))}</figcaption>
+      </figure>` : plan.has_base && plan.days?.length ? `
+      <figure class="s7-figure">
+        <canvas class="s7-img" id="s7-overview-${escHtml(plan.id)}" data-action="s7ToggleImage" data-args="${lwArgs(LW_EL)}"></canvas>
+        <figcaption class="s7-figcap" id="s7-overviewcap-${escHtml(plan.id)}">${escHtml(tr('Karte wird geladen …'))}</figcaption>
       </figure>` : '';
+  const hasFig = plan.has_image || (plan.has_base && plan.days?.length);
+  const edit = plan.model && typeof window.s7EditorOpen === 'function'
+    ? `<button class="flt" type="button" data-action="s7EditorOpen" data-args="${lwArgs(plan.id)}">✏ ${escHtml(tr('Bearbeiten'))}</button>` : '';
+  const meta = plan.versions ? `<span class="panel-sub">${escHtml(trf('in der App geändert · {n} Version(en)', { n: plan.versions }))}</span>` : '';
   return `
-    <section class="panel s7-plan s7-plan-full">
-      <div class="panel-head"><div class="s7-plan-title">${escHtml(plan.title)}</div></div>
+    <section class="panel s7-plan s7-plan-full" id="s7-plan-${escHtml(plan.id)}">
+      <div class="panel-head s7-plan-head"><div class="s7-plan-title">${escHtml(plan.title)}</div>${meta}${edit}</div>
       ${s7CurrentHtml(plan, true)}
-      <div class="s7-full-grid${plan.has_image ? '' : ' s7-no-image'}">
+      <div class="s7-full-grid${hasFig ? '' : ' s7-no-image'}">
         ${image}
         <ol class="s7-days">${days}</ol>
       </div>

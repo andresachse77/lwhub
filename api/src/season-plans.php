@@ -2,50 +2,327 @@
 declare(strict_types=1);
 
 // ─── Season-Plaene (S7 Plan, Seite /s7/plan) ─────────────────────────────────────────────────────
-// Daten liegen als Dateien in api/data/s7/ (per api/data/.htaccess nicht direkt abrufbar):
-//   *.json: { "<allianz>": { "title", "image", "days": [ { "date": "2026-12-14", "label", "summary", … } ] } }
-//           Statt eines Plans darf auch eine Liste von Plaenen stehen. Allianz Gross/Klein egal.
-//   Bilder: Dateiname aus "image" (ganzer Plan, nur R4/R5) und "base_image" (Kartenausschnitt ohne Eintraege,
-//           fuer alle: darauf zeichnet die Seite die heutigen Kacheln ein, Positionen x/y je Kachel im JSON).
-// Neuer oder geaenderter Plan: JSON und Bild in den Ordner legen und deployen, sonst nichts.
+// Startstand aus Dateien in api/data/s7/ (per api/data/.htaccess nicht direkt abrufbar):
+//   *.json: { "<allianz>": { "title", "base_image", "crop", "model": { "days": [ … ] } } } – erzeugt von
+//           s7/tools/export_plan.py. Statt eines Plans darf auch eine Liste stehen. Allianz Gross/Klein egal.
+//   map.json: Raster der Karte (Kachel-Mittelpunkte, Tempel/Handelsposten, Gesamtkarte full-karte.jpg).
+// Aendern: R4/R5 im Editor der App (pages/s7-editor.js). Jede Speicherung ist eine neue Zeile in
+// s7_plan_versions; die neueste gilt, „Rueckgaengig“ loescht sie wieder. Neue Plaene aus der App ("app-…")
+// liegen nur in der Datenbank und nutzen die Gesamtkarte.
+//
+// Modell eines Tages: { date, takes: [[c,r]], cities: [[i,j]], release: [{ t: [c,r], to }], drops: [[i,j]] }
+//   c/r = Stronghold-Raster 0..12, i/j = Stadt-Raster 1..12 (zwischen den Strongholds).
+// Daraus rechnet der Server Nummern, Stufen (Ring: Rand = L1), Positionen, Zusammenfassung und Warnungen.
 //
 // Sichtbarkeit: jede Allianz sieht nur ihre eigenen Plaene. R4/R5 (auch Ehren-R4, Betreiber) bekommen alle
-// Tage und das Bild, alle anderen Mitglieder nur den heutigen Eintrag (an Tagen ohne Eintrag den naechsten).
+// Tage, das Modell und das Raster, alle anderen Mitglieder nur den heutigen Eintrag (sonst den naechsten).
 
 const SEASON_PLAN_DIR = __DIR__ . '/../data/s7';
 const SEASON_PLAN_TZ = 'Europe/Berlin';
+const SEASON_BASE_HOLD = 4;   // Strongholds ohne Staedte
+const SEASON_MAX_CITIES = 8;
+const SEASON_WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 
-/** Alle Plaene der Allianz, je mit 'id', 'title', 'image' (Dateiname oder ''), 'days' (nach Datum sortiert). */
-function seasonPlansForAlliance(string $alliance): array {
+/** Text auf $n Zeichen kuerzen (UTF-8, ohne mbstring). */
+function seasonCut(string $s, int $start, int $n): string {
+    return implode('', array_slice(preg_split('//u', $s, -1, PREG_SPLIT_NO_EMPTY) ?: [], $start, $n));
+}
+
+// ── Karte ──
+function seasonMap(): array {
+    static $map = null;
+    if ($map === null) {
+        $map = json_decode((string)@file_get_contents(SEASON_PLAN_DIR . '/map.json'), true) ?: [];
+    }
+    return $map;
+}
+
+function seasonShLevel(int $c, int $r): int { return min($c, $r, 12 - $c, 12 - $r) + 1; }
+function seasonCityLevel(int $i, int $j): int { return min($i, $j, 13 - $i, 13 - $j); }
+
+function seasonIsSpecialCity(int $i, int $j): bool {
+    foreach ((array)(seasonMap()['special_cities'] ?? []) as $s) {
+        if ((int)$s[0] === $i && (int)$s[1] === $j) return true;
+    }
+    return false;
+}
+
+/** Position (Anteil 0..1) eines Punkts der 1820er-Skala im Ausschnitt $crop (Pixel des Originalbilds). */
+function seasonPos(array $crop, float $px, float $py): array {
+    $k = (float)(seasonMap()['k'] ?? 1);
+    $cw = max(1, $crop[2] - $crop[0]);
+    $ch = max(1, $crop[3] - $crop[1]);
+    return ['x' => round(($px * $k - $crop[0]) / $cw, 4), 'y' => round(($py * $k - $crop[1]) / $ch, 4)];
+}
+function seasonShPos(array $crop, int $c, int $r): array {
+    $m = seasonMap();
+    return seasonPos($crop, (float)$m['sx'][$c], (float)$m['sy'][$r]);
+}
+function seasonCityPos(array $crop, int $i, int $j): array {
+    $m = seasonMap();
+    return seasonPos($crop, (float)$m['cx'][$i - 1], (float)$m['cx'][$j - 1]);
+}
+
+/** Groesse der Markierungen als Anteil der Bildbreite (Stronghold 304x156, Stadt 184 Pixel im Original). */
+function seasonMarker(array $crop): array {
+    $cw = max(1, $crop[2] - $crop[0]);
+    return ['sh_w' => round(304 / $cw, 4), 'sh_h' => round(156 / $cw, 4), 'city' => round(184 / $cw, 4)];
+}
+
+/** Alle Kacheln im Ausschnitt (fuer den Editor): [{t:'s'|'c', a, b, level, x, y}]. */
+function seasonCells(array $crop): array {
+    $out = [];
+    $in = static fn(array $p) => $p['x'] > 0.005 && $p['x'] < 0.995 && $p['y'] > 0.005 && $p['y'] < 0.995;
+    $cap = seasonMap()['capitol'] ?? [6, 6];
+    for ($c = 0; $c <= 12; $c++) {
+        for ($r = 0; $r <= 12; $r++) {
+            if ($c === (int)$cap[0] && $r === (int)$cap[1]) continue;
+            $p = seasonShPos($crop, $c, $r);
+            if ($in($p)) $out[] = ['t' => 's', 'a' => $c, 'b' => $r, 'level' => seasonShLevel($c, $r)] + $p;
+        }
+    }
+    for ($i = 1; $i <= 12; $i++) {
+        for ($j = 1; $j <= 12; $j++) {
+            if (seasonIsSpecialCity($i, $j)) continue;
+            $p = seasonCityPos($crop, $i, $j);
+            if ($in($p)) $out[] = ['t' => 'c', 'a' => $i, 'b' => $j, 'level' => seasonCityLevel($i, $j)] + $p;
+        }
+    }
+    return $out;
+}
+
+// ── Modell → Tage ──
+function seasonDayLabel(string $date, ?string $firstMonth): string {
+    $ts = strtotime($date . ' 12:00:00 UTC');
+    $label = SEASON_WEEKDAYS[(int)gmdate('w', $ts)] . ' ' . (int)gmdate('j', $ts) . '.';
+    return ($firstMonth !== null && gmdate('m', $ts) !== $firstMonth) ? $label . (int)gmdate('n', $ts) . '.' : $label;
+}
+
+/** Modell pruefen und saeubern (Eingaben aus dem Editor). Wirft InvalidArgumentException. */
+function seasonCleanModel(mixed $model): array {
+    if (!is_array($model) || !is_array($model['days'] ?? null)) throw new InvalidArgumentException('Plan ohne Tage');
+    $pt = static function (mixed $v, int $min, int $max): array {
+        if (!is_array($v) || count($v) !== 2) throw new InvalidArgumentException('Ungültige Kachel');
+        $a = (int)$v[0]; $b = (int)$v[1];
+        if ($a < $min || $a > $max || $b < $min || $b > $max) throw new InvalidArgumentException('Kachel außerhalb der Karte');
+        return [$a, $b];
+    };
+    $days = [];
+    foreach ($model['days'] as $d) {
+        $date = (string)($d['date'] ?? '');
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) throw new InvalidArgumentException('Ungültiges Datum');
+        $days[] = [
+            'date'    => $date,
+            'takes'   => array_map(static fn($t) => $pt($t, 0, 12), array_values((array)($d['takes'] ?? []))),
+            'cities'  => array_map(static fn($t) => $pt($t, 1, 12), array_values((array)($d['cities'] ?? []))),
+            'release' => array_map(static fn($r) => ['t' => $pt($r['t'] ?? null, 0, 12),
+                'to' => seasonCut(trim((string)($r['to'] ?? 'frei')), 0, 30) ?: 'frei'], array_values((array)($d['release'] ?? []))),
+            'drops'   => array_map(static fn($t) => $pt($t, 1, 12), array_values((array)($d['drops'] ?? []))),
+        ];
+        if (count($days) > 120) throw new InvalidArgumentException('Zu viele Tage');
+    }
+    usort($days, static fn($a, $b) => strcmp($a['date'], $b['date']));
+    return ['days' => $days];
+}
+
+/**
+ * Tage wie fruehe (export_plan.py) aus dem Modell: Nummern (Reihenfolge der Einnahme), Stufen, Positionen,
+ * Bestand (held/max) und Warnungen nach den Spielregeln (angrenzend, max. Kacheln, max. 8 Staedte).
+ */
+function seasonBuildDays(array $model, array $crop): array {
+    $key = static fn(array $t) => $t[0] . ',' . $t[1];
+    $order = []; $cityNo = [];
+    $held = []; $cities = [];
+    $firstMonth = null;
+    $out = [];
+    foreach ($model['days'] as $d) {
+        $firstMonth ??= substr($d['date'], 5, 2);
+        $warn = [];
+        foreach ($d['release'] as $r) {
+            if (!isset($held[$key($r['t'])])) $warn[] = 'Abgabe einer Kachel, die nicht gehalten wird';
+            unset($held[$key($r['t'])]);
+        }
+        foreach ($d['drops'] as $c) {
+            if (!isset($cities[$key($c)])) $warn[] = 'Rückgabe einer Stadt, die nicht gehalten wird';
+            unset($cities[$key($c)]);
+        }
+        foreach ($d['cities'] as $c) {
+            if (seasonIsSpecialCity($c[0], $c[1])) $warn[] = 'Keine Stadt (Tempel/Handelsposten)';
+            $adj = false;
+            foreach ([[$c[0] - 1, $c[1] - 1], [$c[0], $c[1] - 1], [$c[0] - 1, $c[1]], [$c[0], $c[1]]] as $s) {
+                if (isset($held[$key($s)])) $adj = true;
+            }
+            if (!$adj) $warn[] = 'Stadt ' . ($cityNo[$key($c)] ?? count($cityNo) + 1) . ' grenzt an keinen eigenen Stronghold';
+            $cityNo[$key($c)] ??= count($cityNo) + 1;
+            $cities[$key($c)] = $c;
+        }
+        if (count($cities) > SEASON_MAX_CITIES) $warn[] = 'Mehr als ' . SEASON_MAX_CITIES . ' Städte';
+        $cap = SEASON_BASE_HOLD + count($cities);
+        $start = !$held && !$cities; // Einstieg: L1 am Rand
+        $adjacent = static function (array $t) use (&$held, &$cities, $key, $start): bool {
+            if ($start && seasonShLevel($t[0], $t[1]) === 1) return true;
+            foreach ([[1, 0], [-1, 0], [0, 1], [0, -1]] as $o) {
+                if (isset($held[$key([$t[0] + $o[0], $t[1] + $o[1]])])) return true;
+            }
+            foreach ($cities as $c) {
+                if (in_array($t, [[$c[0] - 1, $c[1] - 1], [$c[0], $c[1] - 1], [$c[0] - 1, $c[1]], [$c[0], $c[1]]], true)) return true;
+            }
+            return false;
+        };
+        foreach ($d['takes'] as $t) {
+            $order[$key($t)] ??= count($order) + 1;
+            if (isset($held[$key($t)])) $warn[] = "Stronghold {$order[$key($t)]} wird schon gehalten";
+        }
+        // Reihenfolge innerhalb des Tages egal: so lange nehmen, wie etwas angrenzt
+        $open = array_values(array_filter($d['takes'], static fn($t) => !isset($held[$key($t)])));
+        for ($progress = true; $open && $progress;) {
+            $progress = false;
+            foreach ($open as $t) {
+                if ($adjacent($t)) { $held[$key($t)] = $t; $progress = true; }
+            }
+            $open = array_values(array_filter($open, static fn($t) => !isset($held[$key($t)])));
+        }
+        foreach ($open as $t) {
+            $warn[] = "Stronghold {$order[$key($t)]} grenzt nicht an eigenes Gebiet";
+            $held[$key($t)] = $t;
+        }
+        if (count($held) > $cap) $warn[] = 'Zu viele Strongholds: ' . count($held) . " von {$cap}";
+
+        $e = [
+            'date' => $d['date'],
+            'label' => seasonDayLabel($d['date'], $firstMonth),
+            'strongholds' => array_map(static fn($t) => ['nr' => $order[$key($t)], 'level' => seasonShLevel($t[0], $t[1]),
+                'needs_zpa_clear' => seasonShLevel($t[0], $t[1]) >= 2, 'tile' => $t] + seasonShPos($crop, $t[0], $t[1]), $d['takes']),
+            'cities' => array_map(static fn($c) => ['nr' => $cityNo[$key($c)], 'level' => seasonCityLevel($c[0], $c[1]), 'tile' => $c]
+                + seasonCityPos($crop, $c[0], $c[1]), $d['cities']),
+            'release' => array_map(static fn($r) => ['nr' => $order[$key($r['t'])] ?? 0, 'to' => $r['to'], 'tile' => $r['t']]
+                + seasonShPos($crop, $r['t'][0], $r['t'][1]), $d['release']),
+            'cities_return' => array_map(static fn($c) => $cityNo[$key($c)] ?? 0, $d['drops']),
+            'held' => count($held), 'max' => $cap, 'city_count' => count($cities),
+            'warnings' => array_values(array_unique($warn)),
+        ];
+        $parts = [];
+        if ($e['cities']) $parts[] = 'Städte ' . implode(' + ', array_map(static fn($c) => "{$c['nr']} (Lv.{$c['level']})", $e['cities']));
+        if ($e['strongholds']) $parts[] = 'Strongholds ' . implode(' + ', array_map(static fn($s) => "{$s['nr']} (L{$s['level']})", $e['strongholds']));
+        if ($e['release']) $parts[] = 'abgeben: ' . implode(', ', array_map(static fn($r) => "{$r['nr']} an {$r['to']}", $e['release']));
+        if ($e['cities_return']) $parts[] = 'Städte ' . implode(' + ', $e['cities_return']) . ' zurückgeben';
+        $e['summary'] = implode(' · ', $parts);
+        $out[] = $e;
+    }
+    return $out;
+}
+
+// ── Plaene laden ──
+function seasonFilePlans(string $alliance): array {
     $plans = [];
     $files = glob(SEASON_PLAN_DIR . '/*.json') ?: [];
     sort($files);
+    $ok = static fn(string $n) => $n !== '' && is_file(SEASON_PLAN_DIR . '/' . $n);
     foreach ($files as $file) {
         $data = json_decode((string)file_get_contents($file), true);
         if (!is_array($data)) continue;
         $base = strtolower((string)preg_replace('/[^a-z0-9]+/i', '-', basename($file, '.json')));
         foreach ($data as $key => $entry) {
             if (strcasecmp((string)$key, $alliance) !== 0 || !is_array($entry)) continue;
-            $list = array_is_list($entry) ? $entry : [$entry];
-            foreach ($list as $i => $plan) {
-                if (!is_array($plan) || !is_array($plan['days'] ?? null)) continue;
-                $days = array_values(array_filter($plan['days'], static fn($d) =>
-                    is_array($d) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($d['date'] ?? ''))));
-                usort($days, static fn($a, $b) => strcmp($a['date'], $b['date']));
+            foreach (array_is_list($entry) ? $entry : [$entry] as $i => $plan) {
+                if (!is_array($plan)) continue;
                 $image = basename((string)($plan['image'] ?? ''));
                 $baseImage = basename((string)($plan['base_image'] ?? ''));
                 $plans[] = [
-                    'id'    => $base . '-' . strtolower((string)$key) . '-' . $i,
+                    'id' => $base . '-' . strtolower((string)$key) . '-' . $i,
                     'title' => (string)($plan['title'] ?? 'Plan'),
-                    'image' => ($image !== '' && is_file(SEASON_PLAN_DIR . '/' . $image)) ? $image : '',
-                    'base_image' => ($baseImage !== '' && is_file(SEASON_PLAN_DIR . '/' . $baseImage)) ? $baseImage : '',
-                    'marker' => is_array($plan['marker'] ?? null) ? $plan['marker'] : null,
-                    'days'  => $days,
+                    'image' => $ok($image) ? $image : '',
+                    'base_image' => $ok($baseImage) ? $baseImage : '',
+                    'crop' => is_array($plan['crop'] ?? null) ? array_map('intval', $plan['crop']) : null,
+                    'model' => is_array($plan['model'] ?? null) ? $plan['model'] : null,
+                    'days' => is_array($plan['days'] ?? null) ? $plan['days'] : [],
+                    'source' => 'file',
                 ];
             }
         }
     }
     return $plans;
+}
+
+function ensureSeasonPlanTable(PDO $pdo): void {
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS s7_plan_versions (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            alliance VARCHAR(50) NOT NULL,
+            plan_id VARCHAR(80) NOT NULL,
+            title VARCHAR(120) NOT NULL,
+            model MEDIUMTEXT NULL,
+            created_by VARCHAR(64) NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_plan (alliance, plan_id, id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    ");
+}
+
+/** Neueste Version je Plan aus der Datenbank: [plan_id => [title, model|null (geloescht), versions, saved_at]]. */
+function seasonDbPlans(PDO $pdo, string $alliance): array {
+    try {
+        ensureSeasonPlanTable($pdo);
+        $stmt = $pdo->prepare('
+            SELECT v.plan_id, v.title, v.model, v.created_at, c.n
+            FROM s7_plan_versions v
+            JOIN (SELECT plan_id, MAX(id) AS id, COUNT(*) AS n FROM s7_plan_versions WHERE alliance = ? GROUP BY plan_id) c
+              ON c.id = v.id
+            ORDER BY v.plan_id
+        ');
+        $stmt->execute([$alliance]);
+    } catch (\PDOException) {
+        return [];
+    }
+    $out = [];
+    foreach ($stmt->fetchAll() as $r) {
+        $out[$r['plan_id']] = ['title' => $r['title'], 'model' => $r['model'] !== null ? json_decode($r['model'], true) : null,
+            'versions' => (int)$r['n'], 'saved_at' => $r['created_at']];
+    }
+    return $out;
+}
+
+/** Alle Plaene der Allianz (Datei + Aenderungen aus der App), je mit fertigen 'days'. */
+function seasonPlansForAlliance(PDO $pdo, string $alliance): array {
+    $map = seasonMap();
+    $db = seasonDbPlans($pdo, $alliance);
+    $plans = seasonFilePlans($alliance);
+    foreach ($db as $id => $row) {
+        if (!str_starts_with($id, 'app-')) continue;
+        $plans[] = ['id' => $id, 'title' => $row['title'], 'image' => '', 'base_image' => (string)($map['full']['base_image'] ?? ''),
+            'crop' => $map['full']['crop'] ?? null, 'model' => null, 'days' => [], 'source' => 'app'];
+    }
+    $out = [];
+    foreach ($plans as $p) {
+        $p['versions'] = 0;
+        $p['saved_at'] = null;
+        if (isset($db[$p['id']])) {
+            $row = $db[$p['id']];
+            if ($row['model'] === null) {
+                if ($p['source'] === 'app') continue; // in der App geloescht
+            } else {
+                $p['model'] = $row['model'];
+                $p['title'] = $row['title'];
+                $p['image'] = ''; // das gezeichnete Bild passt nicht mehr: Uebersicht kommt aus den Daten
+            }
+            $p['versions'] = $row['versions'];
+            $p['saved_at'] = $row['saved_at'];
+        }
+        if ($p['crop'] && $p['model'] && $map) {
+            try {
+                $p['model'] = seasonCleanModel($p['model']);
+                $p['days'] = seasonBuildDays($p['model'], $p['crop']);
+            } catch (InvalidArgumentException) {
+                $p['model'] = null;
+            }
+        }
+        $days = array_values(array_filter($p['days'], static fn($d) =>
+            is_array($d) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($d['date'] ?? ''))));
+        usort($days, static fn($a, $b) => strcmp($a['date'], $b['date']));
+        $p['days'] = $days;
+        $out[] = $p;
+    }
+    return $out;
 }
 
 /** Heute (Europe/Berlin). Lokal laesst sich das Datum zum Testen mit ?today=YYYY-MM-DD setzen. */
@@ -61,6 +338,16 @@ function seasonPlanCurrentIndex(array $days, string $today): ?int {
         if ($d['date'] >= $today) return $i;
     }
     return null;
+}
+
+/** Fuer Mitglieder nur, was der Tag braucht (keine Warnungen, keine Rasterkoordinaten). */
+function seasonPublicDay(?array $day): ?array {
+    if ($day === null) return null;
+    unset($day['warnings']);
+    foreach (['strongholds', 'cities', 'release'] as $k) {
+        foreach ($day[$k] ?? [] as $i => $x) unset($day[$k][$i]['tile']);
+    }
+    return $day;
 }
 
 /**
@@ -79,39 +366,106 @@ function seasonPlanCaller(PDO $pdo, string $alliance): array {
     return ['member' => $member, 'full' => memberCanViewAsR4($member)];
 }
 
-/** GET /s7-plan – Plaene der Allianz; R4/R5 alles, sonst nur der aktuelle Tag. */
+/** Schreibzugriff fuer den Editor und die Resi: R4/R5 ohne Ehrenrolle. Liefert die Discord-ID. */
+function seasonPlanWriter(PDO $pdo, string $alliance, array $body): ?string {
+    $w = requireAllianceWriter($pdo, $alliance, 4, true, (string)($body['discord_id'] ?? ''));
+    if ($w['rank'] === null || $w['rank'] < 4) jsonOut(403, ['ok' => false, 'error' => 'Nur R4/R5 darf das.']);
+    return $w['discord_id'];
+}
+
+/** GET /s7-plan – Plaene der Allianz; R4/R5 alles (mit Modell und Raster fuer den Editor), sonst nur der aktuelle Tag. */
 function handleSeasonPlans(PDO $pdo, string $alliance): never {
     $caller = seasonPlanCaller($pdo, $alliance);
     $today = seasonPlanToday();
     $out = [];
-    foreach (seasonPlansForAlliance($alliance) as $plan) {
+    foreach (seasonPlansForAlliance($pdo, $alliance) as $plan) {
         $idx = seasonPlanCurrentIndex($plan['days'], $today);
         $current = $idx === null ? null : $plan['days'][$idx];
         $item = [
-            'id'      => $plan['id'],
-            'title'   => $plan['title'],
-            'current' => $current,
+            'id'       => $plan['id'],
+            'title'    => $plan['title'],
+            'current'  => $caller['full'] ? $current : seasonPublicDay($current),
             'is_today' => $current !== null && $current['date'] === $today,
             'has_base' => $plan['base_image'] !== '',
-            'marker'  => $plan['marker'],
+            'marker'   => $plan['crop'] ? seasonMarker($plan['crop']) : null,
         ];
         if ($caller['full']) {
             $item['days'] = $plan['days'];
             $item['current_index'] = $idx;
             $item['has_image'] = $plan['image'] !== '';
+            $item['source'] = $plan['source'];
+            $item['versions'] = $plan['versions'];
+            $item['saved_at'] = $plan['saved_at'];
+            $item['model'] = $plan['model'];
+            $item['cells'] = ($plan['crop'] && $plan['model'] !== null) ? seasonCells($plan['crop']) : [];
         }
         $out[] = $item;
     }
     try {
-        $resi = seasonResiSummary(seasonResiRows($pdo, $alliance), $today, $caller['full']);
+        $resi = seasonResiSummary($pdo, $alliance, seasonResiRows($pdo, $alliance), $today, $caller['full']);
     } catch (\PDOException) {
         $resi = null; // Resi-Log ist eine Zugabe: ohne Tabelle trotzdem den Plan zeigen
     }
     jsonOut(200, ['ok' => true, 'today' => $today, 'full' => $caller['full'], 'plans' => $out, 'resi' => $resi]);
 }
 
+/** Plan der Allianz mit dieser ID oder 404. */
+function seasonFindPlan(PDO $pdo, string $alliance, string $id): array {
+    foreach (seasonPlansForAlliance($pdo, $alliance) as $p) {
+        if ($p['id'] === $id) return $p;
+    }
+    jsonOut(404, ['ok' => false, 'error' => 'Plan nicht gefunden']);
+}
+
+/** POST /s7-plan/save {plan, title, model} – neue Version (R4/R5). */
+function handleSeasonPlanSave(PDO $pdo, string $alliance, array $body): never {
+    $by = seasonPlanWriter($pdo, $alliance, $body);
+    $plan = seasonFindPlan($pdo, $alliance, (string)($body['plan'] ?? ''));
+    try {
+        $model = seasonCleanModel($body['model'] ?? null);
+    } catch (InvalidArgumentException $e) {
+        jsonOut(400, ['ok' => false, 'error' => $e->getMessage()]);
+    }
+    $title = seasonCut(trim((string)($body['title'] ?? '')), 0, 120) ?: $plan['title'];
+    $pdo->prepare('INSERT INTO s7_plan_versions (alliance, plan_id, title, model, created_by) VALUES (?, ?, ?, ?, ?)')
+        ->execute([$alliance, $plan['id'], $title, json_encode($model, JSON_UNESCAPED_UNICODE), $by]);
+    jsonOut(200, ['ok' => true]);
+}
+
+/** POST /s7-plan/new {title} – leerer Plan auf der Gesamtkarte (R4/R5). */
+function handleSeasonPlanNew(PDO $pdo, string $alliance, array $body): never {
+    $by = seasonPlanWriter($pdo, $alliance, $body);
+    ensureSeasonPlanTable($pdo);
+    $id = 'app-' . bin2hex(random_bytes(4));
+    $title = seasonCut(trim((string)($body['title'] ?? '')), 0, 120) ?: 'Neuer Plan';
+    $today = seasonPlanToday();
+    $pdo->prepare('INSERT INTO s7_plan_versions (alliance, plan_id, title, model, created_by) VALUES (?, ?, ?, ?, ?)')
+        ->execute([$alliance, $id, $title, json_encode(['days' => [['date' => $today, 'takes' => [], 'cities' => [], 'release' => [], 'drops' => []]]]), $by]);
+    jsonOut(200, ['ok' => true, 'plan' => $id]);
+}
+
 /**
- * GET /s7-plan/image?plan=<id>[&kind=base] – Bild eines Plans. Ganzer Plan nur fuer R4/R5,
+ * POST /s7-plan/undo {plan} – letzte Speicherung zuruecknehmen (vorige Version gilt wieder).
+ * POST /s7-plan/reset {plan} – Datei-Plan: alle Aenderungen weg (Startstand); App-Plan: loeschen.
+ */
+function handleSeasonPlanUndoReset(PDO $pdo, string $alliance, array $body, bool $reset): never {
+    $by = seasonPlanWriter($pdo, $alliance, $body);
+    $plan = seasonFindPlan($pdo, $alliance, (string)($body['plan'] ?? ''));
+    if ($reset && $plan['source'] === 'app') {
+        $pdo->prepare('INSERT INTO s7_plan_versions (alliance, plan_id, title, model, created_by) VALUES (?, ?, ?, NULL, ?)')
+            ->execute([$alliance, $plan['id'], $plan['title'], $by]);
+    } elseif ($reset) {
+        $pdo->prepare('DELETE FROM s7_plan_versions WHERE alliance = ? AND plan_id = ?')->execute([$alliance, $plan['id']]);
+    } else {
+        if ($plan['source'] === 'app' && $plan['versions'] <= 1) jsonOut(400, ['ok' => false, 'error' => 'Nichts zum Zurücknehmen']);
+        $pdo->prepare('DELETE FROM s7_plan_versions WHERE alliance = ? AND plan_id = ? ORDER BY id DESC LIMIT 1')
+            ->execute([$alliance, $plan['id']]);
+    }
+    jsonOut(200, ['ok' => true]);
+}
+
+/**
+ * GET /s7-plan/image?plan=<id>[&kind=base] – Bild eines Plans. Gezeichneter Plan nur fuer R4/R5,
  * kind=base (Kartenausschnitt ohne Eintraege) fuer alle Mitglieder der Allianz.
  */
 function handleSeasonPlanImage(PDO $pdo, string $alliance): never {
@@ -119,7 +473,7 @@ function handleSeasonPlanImage(PDO $pdo, string $alliance): never {
     $base = ($_GET['kind'] ?? '') === 'base';
     if (!$base && !$caller['full']) jsonOut(403, ['ok' => false, 'error' => 'Nur R4/R5']);
     $want = (string)($_GET['plan'] ?? '');
-    foreach (seasonPlansForAlliance($alliance) as $plan) {
+    foreach (seasonPlansForAlliance($pdo, $alliance) as $plan) {
         $name = $base ? $plan['base_image'] : $plan['image'];
         if ($plan['id'] !== $want || $name === '') continue;
         $file = SEASON_PLAN_DIR . '/' . $name;
@@ -145,15 +499,54 @@ function handleSeasonPlanImage(PDO $pdo, string $alliance): never {
 
 const SEASON_RESI_TREND_DAYS = 14;
 
-/** Benoetigte Resi je Stronghold-Stufe: [stufe => resi], aufsteigend. */
-function seasonResiRequirements(): array {
+/**
+ * Benoetigte Resi je Stronghold-Stufe: [stufe => resi], aufsteigend. Startwerte aus api/data/s7/resi.json,
+ * in der App von R4/R5 aenderbar (s7_resi_req, 0 = Stufe unbekannt/aus).
+ */
+function seasonResiRequirements(PDO $pdo, string $alliance): array {
     $data = json_decode((string)@file_get_contents(SEASON_PLAN_DIR . '/resi.json'), true);
     $out = [];
     foreach ((array)($data['stronghold_resi'] ?? []) as $level => $resi) {
         if ((int)$level > 0 && (int)$resi > 0) $out[(int)$level] = (int)$resi;
     }
+    try {
+        ensureSeasonResiReqTable($pdo);
+        $stmt = $pdo->prepare('SELECT level, resi FROM s7_resi_req WHERE alliance = ?');
+        $stmt->execute([$alliance]);
+        foreach ($stmt->fetchAll() as $r) {
+            if ((int)$r['resi'] > 0) $out[(int)$r['level']] = (int)$r['resi'];
+            else unset($out[(int)$r['level']]);
+        }
+    } catch (\PDOException) { /* ohne Tabelle: Startwerte */ }
     ksort($out);
     return $out;
+}
+
+function ensureSeasonResiReqTable(PDO $pdo): void {
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS s7_resi_req (
+            alliance VARCHAR(50) NOT NULL,
+            level TINYINT NOT NULL,
+            resi INT NOT NULL,
+            updated_by VARCHAR(64) NULL,
+            updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY (alliance, level)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    ");
+}
+
+/** POST /s7-resi/levels {levels: {1: 5000, …, 6: 0}} – Resi je Stufe (R4/R5); 0 oder leer = unbekannt. */
+function handleSaveSeasonResiLevels(PDO $pdo, string $alliance, array $body): never {
+    $by = seasonPlanWriter($pdo, $alliance, $body);
+    ensureSeasonResiReqTable($pdo);
+    $stmt = $pdo->prepare('INSERT INTO s7_resi_req (alliance, level, resi, updated_by) VALUES (?, ?, ?, ?)
+                           ON DUPLICATE KEY UPDATE resi = VALUES(resi), updated_by = VALUES(updated_by)');
+    foreach ((array)($body['levels'] ?? []) as $level => $resi) {
+        $level = (int)$level;
+        $resi = max(0, min(1000000, (int)$resi));
+        if ($level >= 1 && $level <= 7) $stmt->execute([$alliance, $level, $resi, $by]);
+    }
+    jsonOut(200, ['ok' => true]);
 }
 
 function ensureSeasonResiTable(PDO $pdo): void {
@@ -188,7 +581,7 @@ function seasonResiRows(PDO $pdo, string $alliance): array {
  * Stand und Hochrechnung. $withPlayers: Namen und Verlauf je Spieler (nur fuer R4/R5).
  * Liefert ['best' => {resi, date[, name]} | null, 'levels' => [{level, resi, reached, eta}], 'players' => […]].
  */
-function seasonResiSummary(array $rows, string $today, bool $withPlayers): array {
+function seasonResiSummary(PDO $pdo, string $alliance, array $rows, string $today, bool $withPlayers): array {
     $byPlayer = [];
     foreach ($rows as $r) {
         $byPlayer[$r['player_id']]['name'] = $r['name'];
@@ -216,7 +609,7 @@ function seasonResiSummary(array $rows, string $today, bool $withPlayers): array
     usort($players, static fn($a, $b) => $b['resi'] <=> $a['resi']);
 
     $levels = [];
-    foreach (seasonResiRequirements() as $level => $need) {
+    foreach (seasonResiRequirements($pdo, $alliance) as $level => $need) {
         $reached = false; $eta = null;
         foreach ($players as $p) {
             if ($p['resi'] >= $need) { $reached = true; break; }
@@ -236,8 +629,7 @@ function seasonResiSummary(array $rows, string $today, bool $withPlayers): array
 
 /** POST /s7-resi {player, resi (leer = Eintrag loeschen), date?} – nur R4/R5. */
 function handleSaveSeasonResi(PDO $pdo, string $alliance, array $body): never {
-    $writer = requireAllianceWriter($pdo, $alliance, 4, true, (string)($body['discord_id'] ?? ''));
-    if ($writer['rank'] === null || $writer['rank'] < 4) jsonOut(403, ['ok' => false, 'error' => 'Nur R4/R5 darf das.']);
+    $writerId = seasonPlanWriter($pdo, $alliance, $body);
     $name = trim((string)($body['player'] ?? ''));
     $date = (string)($body['date'] ?? '');
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
@@ -258,7 +650,7 @@ function handleSaveSeasonResi(PDO $pdo, string $alliance, array $body): never {
         $pdo->prepare('
             INSERT INTO s7_resi_log (alliance, player_id, log_date, resi, updated_by) VALUES (?, ?, ?, ?, ?)
             ON DUPLICATE KEY UPDATE resi = VALUES(resi), updated_by = VALUES(updated_by)
-        ')->execute([$alliance, $player['player_id'], $date, $resi, $writer['discord_id']]);
+        ')->execute([$alliance, $player['player_id'], $date, $resi, $writerId]);
     }
     jsonOut(200, ['ok' => true, 'player' => $player['current_name'], 'date' => $date]);
 }

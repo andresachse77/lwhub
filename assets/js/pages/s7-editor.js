@@ -1,0 +1,475 @@
+// LWHub – S7 Plan: Editor fuer R4/R5 (nur im <template id="lw-r4-scripts">, R1–R3 laden das nie).
+// Alles im Browser: Tage anlegen/loeschen/umdatieren, Kacheln auf der Karte antippen, Kacheln zwischen Tagen
+// ziehen, Abgaben (an wen) und Stadt-Rueckgaben, Titel, neuer Plan, Rueckgaengig, Startstand. Dazu die Resi je Stufe.
+// Speichern: POST /s7-plan/save (jede Speicherung eine Version, api/src/season-plans.php). Die Spielregeln
+// (angrenzend, max. Kacheln = 4 + Staedte, max. 8 Staedte) prueft s7EdBuild hier live und der Server noch einmal.
+//
+// Antippen auf der Karte, bezogen auf den gewaehlten Tag:
+//   Stronghold: neu → an diesem Tag nehmen · heute genommen → wieder weg · gehalten → an diesem Tag abgeben
+//               (nochmal → Abgabe weg) · an einem spaeteren Tag geplant → auf diesen Tag vorziehen
+//   Stadt:      genauso mit Stadt nehmen / zurueckgeben.
+
+let s7Ed = null; // { planId, title, model, active, cells, marker, img, drag }
+
+const S7_ED_DAY_COLORS = ['#1565c0', '#c62828', '#2e7d32', '#6a1b9a', '#00838f', '#ef6c00', '#ad1457', '#5d4037'];
+
+function s7EdKey(t) { return t[0] + ',' + t[1]; }
+function s7EdShLevel(c, r) { return Math.min(c, r, 12 - c, 12 - r) + 1; }
+function s7EdCityLevel(i, j) { return Math.min(i, j, 13 - i, 13 - j); }
+function s7EdCitySh(c) { return [[c[0] - 1, c[1] - 1], [c[0], c[1] - 1], [c[0] - 1, c[1]], [c[0], c[1]]]; }
+
+function s7EdEmptyDay(date) { return { date, takes: [], cities: [], release: [], drops: [] }; }
+
+function s7EdAddDays(iso, n) {
+  const d = new Date(iso + 'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+function s7EdLabel(iso) {
+  const d = new Date(iso + 'T12:00:00Z');
+  return ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][d.getUTCDay()] + ' ' + d.getUTCDate() + '.' + (d.getUTCMonth() + 1) + '.';
+}
+
+// Wie seasonBuildDays (PHP): je Tag Bestand nach dem Tag, Nummern, Warnungen
+function s7EdBuild(model) {
+  const order = new Map(); const cityNo = new Map();
+  const held = new Map(); const cities = new Map();
+  const out = [];
+  for (const d of model.days) {
+    const warn = [];
+    const before = { held: new Map(held), cities: new Map(cities) };
+    for (const r of d.release) {
+      if (!held.has(s7EdKey(r.t))) warn.push(tr('Abgabe einer Kachel, die nicht gehalten wird'));
+      held.delete(s7EdKey(r.t));
+    }
+    for (const c of d.drops) {
+      if (!cities.has(s7EdKey(c))) warn.push(tr('Rückgabe einer Stadt, die nicht gehalten wird'));
+      cities.delete(s7EdKey(c));
+    }
+    for (const c of d.cities) {
+      if (!s7EdCitySh(c).some((s) => held.has(s7EdKey(s)))) warn.push(trf('Stadt {n} grenzt an keinen eigenen Stronghold', { n: cityNo.get(s7EdKey(c)) || cityNo.size + 1 }));
+      if (!cityNo.has(s7EdKey(c))) cityNo.set(s7EdKey(c), cityNo.size + 1);
+      cities.set(s7EdKey(c), c);
+    }
+    if (cities.size > 8) warn.push(tr('Mehr als 8 Städte'));
+    const cap = 4 + cities.size;
+    const start = !held.size && !cities.size; // Einstieg: L1 am Rand
+    const adjacent = (t) => (start && s7EdShLevel(t[0], t[1]) === 1)
+      || [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => held.has(s7EdKey([t[0] + dx, t[1] + dy])))
+      || [...cities.values()].some((c) => s7EdCitySh(c).some((x) => s7EdKey(x) === s7EdKey(t)));
+    for (const t of d.takes) {
+      if (!order.has(s7EdKey(t))) order.set(s7EdKey(t), order.size + 1);
+      if (held.has(s7EdKey(t))) warn.push(trf('Stronghold {n} wird schon gehalten', { n: order.get(s7EdKey(t)) }));
+    }
+    // Reihenfolge innerhalb des Tages egal: so lange nehmen, wie etwas angrenzt
+    let open = d.takes.filter((t) => !held.has(s7EdKey(t)));
+    for (let progress = true; open.length && progress;) {
+      progress = false;
+      for (const t of open) if (adjacent(t)) { held.set(s7EdKey(t), t); progress = true; }
+      open = open.filter((t) => !held.has(s7EdKey(t)));
+    }
+    for (const t of open) {
+      warn.push(trf('Stronghold {n} grenzt nicht an eigenes Gebiet', { n: order.get(s7EdKey(t)) }));
+      held.set(s7EdKey(t), t);
+    }
+    if (held.size > cap) warn.push(trf('Zu viele Strongholds: {a} von {b}', { a: held.size, b: cap }));
+    out.push({ before, held: new Map(held), cities: new Map(cities), cap, warnings: [...new Set(warn)] });
+  }
+  return { days: out, order, cityNo };
+}
+
+// ── Oeffnen / Schliessen ──
+async function s7EditorOpen(planId) {
+  const plan = s7Data?.plans?.find((p) => p.id === planId);
+  if (!plan?.model) { toast(tr('Dieser Plan lässt sich nicht bearbeiten.')); return; }
+  if (s7Ed && s7Ed.dirty && !window.confirm(tr('Ungespeicherte Änderungen verwerfen?'))) return;
+  const today = s7Data.today;
+  const idx = plan.model.days.findIndex((d) => d.date >= today);
+  s7Ed = {
+    planId, title: plan.title, model: JSON.parse(JSON.stringify(plan.model)), active: Math.max(0, idx),
+    cells: plan.cells || [], marker: plan.marker || { sh_w: 0.09, sh_h: 0.046, city: 0.056 }, img: null, drag: null, dirty: false,
+  };
+  if (!s7Ed.model.days.length) s7Ed.model.days.push(s7EdEmptyDay(today));
+  s7EdRender();
+  try {
+    const img = new Image();
+    img.src = await s7ImageUrl(planId, 'base');
+    await img.decode();
+    if (s7Ed?.planId === planId) { s7Ed.img = img; s7EdDrawMap(); }
+  } catch (_) { toast(tr('Karte konnte nicht geladen werden.')); }
+}
+window.s7EditorOpen = s7EditorOpen;
+
+function s7EditorClose(force) {
+  if (!force && s7Ed?.dirty && !window.confirm(tr('Ungespeicherte Änderungen verwerfen?'))) return;
+  s7Ed = null;
+  s7RenderPage();
+}
+window.s7EditorClose = s7EditorClose;
+
+function s7EdChanged() {
+  s7Ed.dirty = true;
+  s7EdRender();
+}
+
+// ── Darstellung ──
+function s7EdRender() {
+  const box = document.getElementById('s7-plan-' + s7Ed.planId);
+  if (!box) return;
+  const plan = s7Data.plans.find((p) => p.id === s7Ed.planId);
+  const built = s7EdBuild(s7Ed.model);
+  const nrOf = (t) => built.order.get(s7EdKey(t)) || '?';
+  const cityOf = (c) => built.cityNo.get(s7EdKey(c)) || '?';
+  const chip = (i, kind, k, text, cls) => `<span class="s7-chip ${cls}" draggable="true"
+      data-on-dragstart="s7EdDragStart" data-args-dragstart="${lwArgs(i, kind, k)}">${text}
+      <button type="button" class="s7-ed-x" title="${escHtml(tr('Entfernen'))}" data-action="s7EdRemove" data-args="${lwArgs(i, kind, k)}" data-stop="click">✕</button></span>`;
+  const days = s7Ed.model.days.map((d, i) => {
+    const b = built.days[i];
+    const chips = [
+      ...d.cities.map((c, k) => chip(i, 'cities', k, `🏙 ${escHtml(tr('Stadt'))} ${cityOf(c)} · Lv.${s7EdCityLevel(c[0], c[1])}`, 's7-chip-city')),
+      ...d.takes.map((t, k) => {
+        const st = s7LevelState(s7EdShLevel(t[0], t[1]), d.date);
+        return chip(i, 'takes', k, `🏯 SH ${nrOf(t)} · L${s7EdShLevel(t[0], t[1])}${st ? ` <span class="s7-res-tag">${escHtml(st.text)}</span>` : ''}`, 's7-chip-sh' + (st ? ' s7-res-' + st.state : ''));
+      }),
+      ...d.release.map((r, k) => `<span class="s7-chip s7-chip-release" draggable="true" data-on-dragstart="s7EdDragStart" data-args-dragstart="${lwArgs(i, 'release', k)}">
+          ↪ SH ${nrOf(r.t)} ${escHtml(tr('an'))}
+          <input class="s7-ed-to" list="s7-ed-to-list" value="${escHtml(r.to)}" data-on-change="s7EdSetReleaseTo" data-args-change="${lwArgs(i, k, LW_VALUE)}" data-stop="click">
+          <button type="button" class="s7-ed-x" data-action="s7EdRemove" data-args="${lwArgs(i, 'release', k)}" data-stop="click">✕</button></span>`),
+      ...d.drops.map((c, k) => chip(i, 'drops', k, `↩ ${escHtml(tr('Stadt'))} ${cityOf(c)} ${escHtml(tr('zurück'))}`, 's7-chip-release')),
+    ].join('');
+    const warn = b.warnings.length ? `<div class="s7-ed-warn">⚠ ${b.warnings.map(escHtml).join(' · ')}</div>` : '';
+    return `<li class="s7-day s7-ed-day${i === s7Ed.active ? ' is-active' : ''}${d.date === s7Data.today ? ' is-today' : ''}"
+        data-action="s7EdSelectDay" data-args="${lwArgs(i)}"
+        data-on-dragover="s7EdDragOver" data-args-dragover="${lwArgs(LW_EVENT)}"
+        data-on-drop="s7EdDrop" data-args-drop="${lwArgs(i, LW_EVENT)}">
+      <div class="s7-day-head">
+        <span class="s7-day-label">${escHtml(s7EdLabel(d.date))}</span>
+        <input class="s7-input s7-ed-date" type="date" value="${escHtml(d.date)}" data-on-change="s7EdSetDate" data-args-change="${lwArgs(i, LW_VALUE)}" data-stop="click">
+        <span class="s7-held${b.held.size > b.cap ? ' s7-held-over' : ''}" title="${escHtml(tr('Strongholds gehalten / maximal'))}">${b.held.size}/${b.cap} · 🏙 ${b.cities.size}</span>
+        <button type="button" class="s7-ed-x" title="${escHtml(tr('Tag löschen'))}" data-action="s7EdDeleteDay" data-args="${lwArgs(i)}" data-stop="click">🗑</button>
+      </div>
+      <div class="s7-chips">${chips || `<span class="s7-summary">${escHtml(tr('Leer – Kachel auf der Karte antippen oder hierher ziehen'))}</span>`}</div>
+      ${warn}
+    </li>`;
+  }).join('');
+  const canUndo = plan && plan.versions > (plan.source === 'app' ? 1 : 0);
+  box.innerHTML = `
+    <div class="s7-ed">
+      <div class="s7-ed-bar">
+        <input id="s7-ed-title" class="s7-input s7-ed-title" value="${escHtml(s7Ed.title)}" data-on-input="s7EdSetTitle" data-args-input="${lwArgs(LW_VALUE)}">
+        <button class="flt on" type="button" data-action="s7EdSave">💾 ${escHtml(tr('Speichern'))}${s7Ed.dirty ? ' *' : ''}</button>
+        <button class="flt" type="button" data-action="s7EditorClose">${escHtml(tr('Schließen'))}</button>
+        ${canUndo ? `<button class="flt" type="button" data-action="s7EdUndo">↶ ${escHtml(tr('Letzte Speicherung zurücknehmen'))}</button>` : ''}
+        ${plan?.source === 'app'
+          ? `<button class="flt" type="button" data-action="s7EdReset">🗑 ${escHtml(tr('Plan löschen'))}</button>`
+          : plan?.versions ? `<button class="flt" type="button" data-action="s7EdReset">⟲ ${escHtml(tr('Startstand wiederherstellen'))}</button>` : ''}
+      </div>
+      <div class="s7-resi-hint">${escHtml(tr('Tag rechts wählen, dann auf der Karte antippen: neue Kachel nehmen, gehaltene abgeben, nochmal tippen nimmt es zurück. Kacheln lassen sich zwischen Tagen ziehen. Grün = gehalten, Gold = an diesem Tag, grau = wird abgegeben, dunkel = mit der besten Resi noch nicht machbar.'))}</div>
+      <datalist id="s7-ed-to-list"><option value="frei"></option><option value="zpa"></option><option value="Wolf"></option><option value="Nxu2"></option></datalist>
+      <div class="s7-full-grid s7-ed-grid">
+        <div class="s7-daymap-wrap s7-ed-mapwrap"><canvas id="s7-ed-map" class="s7-daymap s7-ed-map" data-action="s7EdMapClick" data-args="${lwArgs(LW_EVENT)}"></canvas></div>
+        <div>
+          <ol class="s7-days">${days}</ol>
+          <button class="flt s7-ed-add" type="button" data-action="s7EdAddDay">＋ ${escHtml(tr('Tag hinzufügen'))}</button>
+        </div>
+      </div>
+    </div>`;
+  s7EdDrawMap();
+}
+
+// Karte des gewaehlten Tages: Bestand, heutige Aenderungen, spaetere Plaene (schwach), Resi-Machbarkeit
+function s7EdDrawMap() {
+  const canvas = document.getElementById('s7-ed-map');
+  if (!canvas || !s7Ed?.img) return;
+  const img = s7Ed.img;
+  const W = img.naturalWidth, H = img.naturalHeight;
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0);
+  const m = s7Ed.marker;
+  const built = s7EdBuild(s7Ed.model);
+  const i = s7Ed.active;
+  const day = s7Ed.model.days[i];
+  const b = built.days[i];
+  if (!day || !b) return;
+  const takenToday = new Set(day.takes.map(s7EdKey));
+  const releasedToday = new Set(day.release.map((r) => s7EdKey(r.t)));
+  const citiesToday = new Set(day.cities.map(s7EdKey));
+  const dropsToday = new Set(day.drops.map(s7EdKey));
+  // spaeter geplante Kacheln → erster Tag (Strongholds und Staedte getrennt: gleiche Koordinaten, anderes Raster)
+  const laterSh = new Map(); const laterCity = new Map();
+  s7Ed.model.days.forEach((d, k) => {
+    if (k <= i) return;
+    for (const t of d.takes) if (!laterSh.has(s7EdKey(t))) laterSh.set(s7EdKey(t), k);
+    for (const t of d.cities) if (!laterCity.has(s7EdKey(t))) laterCity.set(s7EdKey(t), k);
+  });
+  const lw = W * 0.004;
+  const rect = (x, y, w, h, fill, stroke, width, dash) => {
+    ctx.save(); ctx.setLineDash(dash || []);
+    ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, Math.min(w, h) * 0.15);
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = width; ctx.stroke(); }
+    ctx.restore();
+  };
+  const text = (t, x, y, size, color) => {
+    ctx.font = `700 ${Math.round(size)}px Inter, Arial, sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = size * 0.2; ctx.strokeStyle = '#fff'; ctx.strokeText(t, x, y);
+    ctx.fillStyle = color; ctx.fillText(t, x, y);
+  };
+  for (const c of s7Ed.cells) {
+    const k = s7EdKey([c.a, c.b]);
+    const x = c.x * W, y = c.y * H;
+    if (c.t === 's') {
+      const w = m.sh_w * W, h = m.sh_h * W;
+      const nr = built.order.get(k);
+      const st = s7LevelState(c.level, day.date);
+      if (takenToday.has(k)) {
+        rect(x, y, w, h, 'rgba(255,255,255,0.92)', '#f0a500', lw * 2.2);
+        text(String(nr), x, y, h * 0.7, '#c62828');
+      } else if (releasedToday.has(k)) {
+        rect(x, y, w, h, 'rgba(200,200,200,0.85)', '#444', lw * 1.5, [lw * 3, lw * 2]);
+        text(`${nr} ↪`, x, y, h * 0.55, '#333');
+      } else if (b.held.has(k)) {
+        rect(x, y, w, h, 'rgba(46,203,122,0.55)', '#1b8a4f', lw * 1.5);
+        text(String(nr), x, y, h * 0.6, '#0d4d2b');
+      } else {
+        if (st?.state === 'no') rect(x, y, w, h, 'rgba(0,0,0,0.35)', null);
+        if (laterSh.has(k)) text(`${nr} · ${s7EdLabel(s7Ed.model.days[laterSh.get(k)].date).split(' ')[1]}`, x, y + h * 0.3, h * 0.32, S7_ED_DAY_COLORS[laterSh.get(k) % S7_ED_DAY_COLORS.length]);
+      }
+    } else {
+      const s = m.city * W;
+      const no = built.cityNo.get(k);
+      if (citiesToday.has(k)) {
+        rect(x, y, s, s, 'rgba(255,243,176,0.95)', '#e09a00', lw * 2.2);
+        text(String(no), x, y, s * 0.5, '#a05a00');
+      } else if (dropsToday.has(k)) {
+        rect(x, y, s, s, 'rgba(200,200,200,0.85)', '#444', lw * 1.5, [lw * 3, lw * 2]);
+        text(`${no} ↩`, x, y, s * 0.35, '#333');
+      } else if (b.cities.has(k)) {
+        rect(x, y, s, s, 'rgba(255,214,64,0.6)', '#a05a00', lw * 1.5);
+        text(String(no), x, y, s * 0.45, '#5a3300');
+      } else if (laterCity.has(k)) {
+        text(`🏙${no || ''}`, x, y + s * 0.3, s * 0.25, S7_ED_DAY_COLORS[laterCity.get(k) % S7_ED_DAY_COLORS.length]);
+      }
+    }
+  }
+}
+
+// ── Bearbeiten ──
+function s7EdSelectDay(i) {
+  if (!s7Ed || s7Ed.active === i) return;
+  s7Ed.active = i;
+  s7EdRender();
+}
+window.s7EdSelectDay = s7EdSelectDay;
+
+function s7EdSetTitle(v) { if (s7Ed) { s7Ed.title = v; s7Ed.dirty = true; } }
+window.s7EdSetTitle = s7EdSetTitle;
+
+function s7EdSort() {
+  const cur = s7Ed.model.days[s7Ed.active];
+  s7Ed.model.days.sort((a, b) => a.date.localeCompare(b.date));
+  s7Ed.active = Math.max(0, s7Ed.model.days.indexOf(cur));
+}
+
+function s7EdSetDate(i, value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value || '')) return;
+  if (s7Ed.model.days.some((d, k) => k !== i && d.date === value)) { toast(tr('Diesen Tag gibt es schon.')); s7EdRender(); return; }
+  s7Ed.model.days[i].date = value;
+  s7Ed.active = i;
+  s7EdSort();
+  s7EdChanged();
+}
+window.s7EdSetDate = s7EdSetDate;
+
+function s7EdAddDay() {
+  const days = s7Ed.model.days;
+  let date = days.length ? s7EdAddDays(days[days.length - 1].date, 1) : s7Data.today;
+  while (days.some((d) => d.date === date)) date = s7EdAddDays(date, 1);
+  days.push(s7EdEmptyDay(date));
+  s7Ed.active = days.length - 1;
+  s7EdChanged();
+}
+window.s7EdAddDay = s7EdAddDay;
+
+function s7EdDeleteDay(i) {
+  const d = s7Ed.model.days[i];
+  const n = d.takes.length + d.cities.length + d.release.length + d.drops.length;
+  if (n && !window.confirm(trf('{d} mit {n} Einträgen löschen?', { d: s7EdLabel(d.date), n }))) return;
+  s7Ed.model.days.splice(i, 1);
+  if (!s7Ed.model.days.length) s7Ed.model.days.push(s7EdEmptyDay(s7Data.today));
+  s7Ed.active = Math.min(s7Ed.active, s7Ed.model.days.length - 1);
+  s7EdChanged();
+}
+window.s7EdDeleteDay = s7EdDeleteDay;
+
+function s7EdRemove(i, kind, k) {
+  s7Ed.model.days[i][kind].splice(k, 1);
+  s7EdChanged();
+}
+window.s7EdRemove = s7EdRemove;
+
+function s7EdSetReleaseTo(i, k, value) {
+  s7Ed.model.days[i].release[k].to = String(value || '').trim() || 'frei';
+  s7EdChanged();
+}
+window.s7EdSetReleaseTo = s7EdSetReleaseTo;
+
+// Ziehen: Eintrag (Kachel, Stadt, Abgabe, Rueckgabe) auf einen anderen Tag
+function s7EdDragStart(i, kind, k) { if (s7Ed) s7Ed.drag = { i, kind, k }; }
+window.s7EdDragStart = s7EdDragStart;
+function s7EdDragOver(e) { if (s7Ed?.drag) e.preventDefault(); }
+window.s7EdDragOver = s7EdDragOver;
+function s7EdDrop(target, e) {
+  const drag = s7Ed?.drag;
+  s7Ed && (s7Ed.drag = null);
+  if (!drag) return;
+  e?.preventDefault();
+  if (drag.i === target) return;
+  const [item] = s7Ed.model.days[drag.i]?.[drag.kind]?.splice(drag.k, 1) || [];
+  if (!item) return;
+  s7Ed.model.days[target][drag.kind].push(item);
+  s7Ed.active = target;
+  s7EdChanged();
+}
+window.s7EdDrop = s7EdDrop;
+
+// Antippen der Karte: naechste Kachel suchen und je nach Stand am gewaehlten Tag umschalten
+function s7EdMapClick(e) {
+  const canvas = document.getElementById('s7-ed-map');
+  if (!canvas || !s7Ed?.img || !e) return;
+  const rect = canvas.getBoundingClientRect();
+  const fx = (e.clientX - rect.left) / rect.width;
+  const fy = (e.clientY - rect.top) / rect.height;
+  const ratio = canvas.height / canvas.width; // y-Anteile in Breiten-Einheiten umrechnen
+  const m = s7Ed.marker;
+  let hit = null; let best = Infinity;
+  for (const c of s7Ed.cells) {
+    const hw = (c.t === 's' ? m.sh_w : m.city) / 2;
+    const hh = (c.t === 's' ? m.sh_h : m.city) / 2;
+    const dx = Math.abs(fx - c.x); const dy = Math.abs(fy - c.y) * ratio;
+    if (dx > hw * 1.25 || dy > hh * 1.25) continue;
+    const dist = dx / hw + dy / hh;
+    if (dist < best) { best = dist; hit = c; }
+  }
+  if (!hit) return;
+  s7EdToggle(hit);
+}
+window.s7EdMapClick = s7EdMapClick;
+
+function s7EdToggle(cell) {
+  const days = s7Ed.model.days;
+  const i = s7Ed.active;
+  const day = days[i];
+  const t = [cell.a, cell.b];
+  const k = s7EdKey(t);
+  const built = s7EdBuild(s7Ed.model);
+  const before = built.days[i].before;
+  const idxIn = (list, fn = s7EdKey) => list.findIndex((x) => fn(x) === k);
+  if (cell.t === 's') {
+    let n;
+    if ((n = idxIn(day.takes)) >= 0) day.takes.splice(n, 1);
+    else if ((n = idxIn(day.release, (r) => s7EdKey(r.t))) >= 0) day.release.splice(n, 1);
+    else if (before.held.has(k)) day.release.push({ t, to: 'frei' });
+    else {
+      // spaeter geplant? dann auf diesen Tag vorziehen
+      for (let d = i + 1; d < days.length; d++) {
+        const p = days[d].takes.findIndex((x) => s7EdKey(x) === k);
+        if (p >= 0) { days[d].takes.splice(p, 1); break; }
+      }
+      day.takes.push(t);
+    }
+  } else {
+    let n;
+    if ((n = idxIn(day.cities)) >= 0) day.cities.splice(n, 1);
+    else if ((n = idxIn(day.drops)) >= 0) day.drops.splice(n, 1);
+    else if (before.cities.has(k)) day.drops.push(t);
+    else {
+      for (let d = i + 1; d < days.length; d++) {
+        const p = days[d].cities.findIndex((x) => s7EdKey(x) === k);
+        if (p >= 0) { days[d].cities.splice(p, 1); break; }
+      }
+      day.cities.push(t);
+    }
+  }
+  s7EdChanged();
+}
+
+// ── Speichern & Co. ──
+async function s7EdPost(path, body) {
+  return fetchJson(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...body, discord_id: authMember?.discord_id || '' }),
+  });
+}
+
+async function s7EdSave() {
+  if (!s7Ed) return;
+  const warn = s7EdBuild(s7Ed.model).days.reduce((n, d) => n + d.warnings.length, 0);
+  if (warn && !window.confirm(trf('Der Plan hat {n} Warnungen. Trotzdem speichern?', { n: warn }))) return;
+  try {
+    await s7EdPost('/s7-plan/save', { plan: s7Ed.planId, title: s7Ed.title, model: s7Ed.model });
+    toast(tr('✓ gespeichert'), 'ok');
+    const id = s7Ed.planId; const active = s7Ed.active;
+    s7Ed.dirty = false;
+    await s7LoadStatus();
+    await s7EditorOpen(id);
+    if (s7Ed) { s7Ed.active = Math.min(active, s7Ed.model.days.length - 1); s7EdRender(); }
+  } catch (e) {
+    toast(tr('Speichern fehlgeschlagen') + ': ' + (e?.message || ''));
+  }
+}
+window.s7EdSave = s7EdSave;
+
+async function s7EdUndo() {
+  if (!s7Ed || !window.confirm(tr('Letzte Speicherung zurücknehmen? Dann gilt wieder der Stand davor.'))) return;
+  try {
+    const id = s7Ed.planId;
+    await s7EdPost('/s7-plan/undo', { plan: id });
+    toast(tr('Zurückgenommen'), 'ok');
+    s7Ed = null;
+    await s7LoadStatus();
+    await s7EditorOpen(id);
+  } catch (e) { toast(tr('Fehlgeschlagen') + ': ' + (e?.message || '')); }
+}
+window.s7EdUndo = s7EdUndo;
+
+async function s7EdReset() {
+  const plan = s7Data.plans.find((p) => p.id === s7Ed?.planId);
+  if (!plan) return;
+  const ask = plan.source === 'app' ? tr('Diesen Plan löschen?') : tr('Alle Änderungen aus der App verwerfen und den Startstand wiederherstellen?');
+  if (!window.confirm(ask)) return;
+  try {
+    await s7EdPost('/s7-plan/reset', { plan: plan.id });
+    s7Ed = null;
+    await s7LoadStatus();
+    toast(tr('Erledigt'), 'ok');
+  } catch (e) { toast(tr('Fehlgeschlagen') + ': ' + (e?.message || '')); }
+}
+window.s7EdReset = s7EdReset;
+
+async function s7EditorNewPlan() {
+  const title = window.prompt(tr('Name des neuen Plans:'), 'Season 7 Route');
+  if (title === null) return;
+  try {
+    const r = await s7EdPost('/s7-plan/new', { title });
+    await s7LoadStatus();
+    await s7EditorOpen(r.plan);
+  } catch (e) { toast(tr('Fehlgeschlagen') + ': ' + (e?.message || '')); }
+}
+window.s7EditorNewPlan = s7EditorNewPlan;
+
+// Resi je Stufe (L1–L6) aendern
+async function s7SaveResiLevels() {
+  const levels = {};
+  document.querySelectorAll('[data-s7-level]').forEach((el) => { levels[el.dataset.s7Level] = Number(el.value || 0); });
+  try {
+    await s7EdPost('/s7-resi/levels', { levels });
+    toast(tr('✓ gespeichert'), 'ok');
+    await s7LoadStatus();
+  } catch (e) { toast(tr('Speichern fehlgeschlagen') + ': ' + (e?.message || '')); }
+}
+window.s7SaveResiLevels = s7SaveResiLevels;

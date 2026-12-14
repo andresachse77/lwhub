@@ -2244,3 +2244,32 @@ body.nav-compact .cs-mobile-only { display: flex !important; }
 .s7-resi-table th, .s7-resi-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; }
 .s7-resi-table th { color: var(--soft); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; }
 .s7-num { text-align: right; font-variant-numeric: tabular-nums; }
+/* S7 Plan – Editor (pages/s7-editor.js, nur R4/R5) */
+.s7-plan-head { gap: 10px; flex-wrap: wrap; }
+.s7-plan-head .s7-plan-title { margin-right: auto; }
+.s7-new-row { display: flex; justify-content: flex-end; }
+.s7-ed-warn { margin-top: 6px; font-size: 12px; color: #ffb36b; }
+.s7-ed-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+.s7-ed-bar .flt { min-height: 40px; font-size: 13px; }
+.s7-ed-title { flex: 1 1 260px; }
+.s7-ed-grid { margin-top: 10px; }
+.s7-ed-mapwrap { position: sticky; top: 70px; margin-top: 0; }
+.s7-ed-map { cursor: crosshair; }
+.s7-ed-day { cursor: pointer; }
+.s7-ed-day.is-active { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(240,165,0,0.35); }
+.s7-ed-date { min-height: 32px; font-size: 14px; padding: 2px 6px; }
+.s7-ed-x { background: none; border: none; color: var(--soft); cursor: pointer; font-size: 13px; padding: 2px 4px; }
+.s7-ed-x:hover { color: var(--red); }
+.s7-ed-to { width: 80px; min-height: 26px; font-size: 13px; padding: 1px 6px; border-radius: 5px; border: 1px solid var(--line2); background: var(--card); color: var(--text); }
+.s7-ed-add { margin-top: 10px; min-height: 40px; width: 100%; }
+.s7-chip[draggable="true"] { cursor: grab; }
+.s7-held-over { color: var(--red); border-color: var(--red); }
+.s7-lv { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--soft); }
+.s7-lv .s7-input-num { width: 100px; }
+.s7-lv-details { margin-top: 12px; }
+.s7-lv-details summary { cursor: pointer; font-size: 13px; color: var(--soft); }
+@media (max-width: 900px) { .s7-ed-mapwrap { position: static; } }
+.s7-ed-grid { grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); }
+.s7-ed-day.is-today { box-shadow: none; }
+.s7-ed-day.is-active { border-color: var(--blue); box-shadow: 0 0 0 2px rgba(74,158,255,0.45); background: rgba(74,158,255,0.08); }
+@media (max-width: 900px) { .s7-ed-grid { grid-template-columns: 1fr; } }

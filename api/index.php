@@ -150,6 +150,18 @@ try {
     if ($method === 'POST' && $path === '/s7-resi') {
         handleSaveSeasonResi($pdo, $ALLIANCE, $body);
     }
+    if ($method === 'POST' && $path === '/s7-resi/levels') {
+        handleSaveSeasonResiLevels($pdo, $ALLIANCE, $body);
+    }
+    if ($method === 'POST' && $path === '/s7-plan/save') {
+        handleSeasonPlanSave($pdo, $ALLIANCE, $body);
+    }
+    if ($method === 'POST' && $path === '/s7-plan/new') {
+        handleSeasonPlanNew($pdo, $ALLIANCE, $body);
+    }
+    if ($method === 'POST' && ($path === '/s7-plan/undo' || $path === '/s7-plan/reset')) {
+        handleSeasonPlanUndoReset($pdo, $ALLIANCE, $body, $path === '/s7-plan/reset');
+    }
 
     // POST /discord-profile-cache
     if ($method === 'POST' && $path === '/discord-profile-cache') {

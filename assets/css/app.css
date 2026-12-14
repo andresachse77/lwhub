@@ -2297,3 +2297,11 @@ body.nav-compact .cs-mobile-only { display: flex !important; }
 .admin-error-msg { flex-basis: 100%; overflow-wrap: anywhere; }
 .admin-error-meta, .admin-error-ua { font-size: 11px; color: var(--soft); margin-top: 6px; overflow-wrap: anywhere; }
 .admin-error-detail { font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0 0; padding: 6px 8px; background: rgba(0,0,0,0.25); border-radius: 6px; max-height: 240px; overflow: auto; }
+/* S7 Plan – erledigt / verschieben */
+.s7-chip-done { border-color: #2ecb7a; background: rgba(46,203,122,0.14); }
+.s7-done-tag { font-size: 11px; font-weight: 700; color: #2ecb7a; }
+.s7-done-btn { background: none; border: 1px solid var(--line2); border-radius: 5px; color: #2ecb7a; cursor: pointer; font-size: 13px; padding: 0 6px; margin-left: 4px; min-height: 24px; }
+.s7-done-btn:hover { background: rgba(46,203,122,0.18); }
+.s7-ed-dayacts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.s7-ed-act { background: none; border: 1px dashed var(--line2); border-radius: 6px; color: var(--soft); cursor: pointer; font-size: 12px; padding: 3px 8px; min-height: 28px; }
+.s7-ed-act:hover { color: var(--text); border-color: var(--gold); }

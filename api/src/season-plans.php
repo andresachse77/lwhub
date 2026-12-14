@@ -21,6 +21,7 @@ const SEASON_PLAN_DIR = __DIR__ . '/../data/s7';
 const SEASON_PLAN_TZ = 'Europe/Berlin';
 const SEASON_BASE_HOLD = 4;   // Strongholds ohne Staedte
 const SEASON_MAX_CITIES = 8;
+const SEASON_RESI_TOLERANCE = 500; // so weit unter dem benoetigten Wert gilt eine Stufe schon als machbar
 const SEASON_WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 
 /** Text auf $n Zeichen kuerzen (UTF-8, ohne mbstring). */
@@ -111,8 +112,16 @@ function seasonCleanModel(mixed $model): array {
     foreach ($model['days'] as $d) {
         $date = (string)($d['date'] ?? '');
         if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) throw new InvalidArgumentException('Ungültiges Datum');
+        $takes = array_map(static fn($t) => $pt($t, 0, 12), array_values((array)($d['takes'] ?? [])));
+        $cityTakes = array_map(static fn($t) => $pt($t, 1, 12), array_values((array)($d['cities'] ?? [])));
+        // erledigt (bestaetigt): nur Kacheln, die an diesem Tag auch genommen werden
+        $done = static fn(string $k, array $in, int $min) => array_values(array_filter(
+            array_map(static fn($t) => $pt($t, $min, 12), array_values((array)($d[$k] ?? []))),
+            static fn($t) => in_array($t, $in, true)));
         $days[] = [
             'date'    => $date,
+            'done'    => $done('done', $takes, 0),
+            'done_cities' => $done('done_cities', $cityTakes, 1),
             'takes'   => array_map(static fn($t) => $pt($t, 0, 12), array_values((array)($d['takes'] ?? []))),
             'cities'  => array_map(static fn($t) => $pt($t, 1, 12), array_values((array)($d['cities'] ?? []))),
             'release' => array_map(static fn($r) => ['t' => $pt($r['t'] ?? null, 0, 12),
@@ -192,8 +201,9 @@ function seasonBuildDays(array $model, array $crop): array {
             'date' => $d['date'],
             'label' => seasonDayLabel($d['date'], $firstMonth),
             'strongholds' => array_map(static fn($t) => ['nr' => $order[$key($t)], 'level' => seasonShLevel($t[0], $t[1]),
-                'needs_zpa_clear' => seasonShLevel($t[0], $t[1]) >= 2, 'tile' => $t] + seasonShPos($crop, $t[0], $t[1]), $d['takes']),
-            'cities' => array_map(static fn($c) => ['nr' => $cityNo[$key($c)], 'level' => seasonCityLevel($c[0], $c[1]), 'tile' => $c]
+                'done' => in_array($t, $d['done'] ?? [], true), 'needs_zpa_clear' => seasonShLevel($t[0], $t[1]) >= 2, 'tile' => $t] + seasonShPos($crop, $t[0], $t[1]), $d['takes']),
+            'cities' => array_map(static fn($c) => ['nr' => $cityNo[$key($c)], 'level' => seasonCityLevel($c[0], $c[1]),
+                'done' => in_array($c, $d['done_cities'] ?? [], true), 'tile' => $c]
                 + seasonCityPos($crop, $c[0], $c[1]), $d['cities']),
             'release' => array_map(static fn($r) => ['nr' => $order[$key($r['t'])] ?? 0, 'to' => $r['to'], 'tile' => $r['t']]
                 + seasonShPos($crop, $r['t'][0], $r['t'][1]), $d['release']),
@@ -612,9 +622,11 @@ function seasonResiSummary(PDO $pdo, string $alliance, array $rows, string $toda
     foreach (seasonResiRequirements($pdo, $alliance) as $level => $need) {
         $reached = false; $eta = null;
         foreach ($players as $p) {
-            if ($p['resi'] >= $need) { $reached = true; break; }
+            // bis SEASON_RESI_TOLERANCE unter dem Wert ist der Waechter schon zu schaffen (14.12.: 4.500 von 5.000)
+            $goal = $need - SEASON_RESI_TOLERANCE;
+            if ($p['resi'] >= $goal) { $reached = true; break; }
             if ($p['per_day'] !== null && $p['per_day'] > 0) {
-                $days = (int)ceil(($need - $p['resi']) / $p['per_day']);
+                $days = (int)ceil(($goal - $p['resi']) / $p['per_day']);
                 $date = gmdate('Y-m-d', ($day($p['date']) + $days) * 86400);
                 if ($eta === null || $date < $eta) $eta = $date;
             }
@@ -624,7 +636,7 @@ function seasonResiSummary(PDO $pdo, string $alliance, array $rows, string $toda
 
     $best = $players ? ['resi' => $players[0]['resi'], 'date' => $players[0]['date']] : null;
     if ($best && $withPlayers) $best['name'] = $players[0]['name'];
-    return ['best' => $best, 'levels' => $levels, 'players' => $withPlayers ? $players : []];
+    return ['best' => $best, 'levels' => $levels, 'tolerance' => SEASON_RESI_TOLERANCE, 'players' => $withPlayers ? $players : []];
 }
 
 /** POST /s7-resi {player, resi (leer = Eintrag loeschen), date?} – nur R4/R5. */

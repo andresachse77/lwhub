@@ -37,18 +37,23 @@ function s7WeekdayLabel(day) {
   return escHtml(day.label || s7FormatDate(day.date));
 }
 
-function s7Chips(day) {
+// planId: R4/R5 koennen heute Einnahmen per Tipp bestaetigen (s7QuickDone in pages/s7-editor.js)
+function s7Chips(day, planId) {
   const chips = [];
+  const quick = planId && s7Data?.full && typeof window.s7QuickDone === 'function' && day.date <= s7Data.today;
+  const doneTag = (x) => x.done ? ` <span class="s7-done-tag">✓ ${escHtml(tr('erledigt'))}</span>` : '';
+  const doneBtn = (kind, x) => quick ? ` <button type="button" class="s7-done-btn" title="${escHtml(x.done ? tr('Doch nicht erledigt') : tr('Als erledigt bestätigen'))}"
+      data-action="s7QuickDone" data-args="${lwArgs(planId, day.date, kind, x.nr)}">${x.done ? '↺' : '✓'}</button>` : '';
   for (const c of day.cities || []) {
-    chips.push(`<span class="s7-chip s7-chip-city">🏙 ${escHtml(tr('Stadt'))} ${escHtml(c.nr)} · Lv.${escHtml(c.level)}</span>`);
+    chips.push(`<span class="s7-chip s7-chip-city${c.done ? ' s7-chip-done' : ''}">🏙 ${escHtml(tr('Stadt'))} ${escHtml(c.nr)} · Lv.${escHtml(c.level)}${doneTag(c)}${doneBtn('cities', c)}</span>`);
   }
   for (const s of day.strongholds || []) {
     // L2+ (im JSON needs_zpa_clear): zpa raeumt nur, was sie selbst belegt – Hilfe holen wir uns selbst
     const help = s.needs_zpa_clear ? ` <span class="s7-help">${escHtml(tr('Hilfe holen'))}</span>` : '';
-    const st = s7LevelState(s.level, day.date);
-    const cls = st ? ' s7-res-' + st.state : '';
+    const st = s.done ? null : s7LevelState(s.level, day.date);
+    const cls = s.done ? ' s7-chip-done' : st ? ' s7-res-' + st.state : '';
     const tag = st ? ` <span class="s7-res-tag">${escHtml(st.text)}</span>` : '';
-    chips.push(`<span class="s7-chip s7-chip-sh${cls}">🏯 Stronghold ${escHtml(s.nr)} · L${escHtml(s.level)}${help}${tag}</span>`);
+    chips.push(`<span class="s7-chip s7-chip-sh${cls}">🏯 Stronghold ${escHtml(s.nr)} · L${escHtml(s.level)}${s.done ? '' : help}${tag}${doneTag(s)}${doneBtn('takes', s)}</span>`);
   }
   for (const r of day.release || []) {
     const to = String(r.to || '').toLowerCase() === 'frei' ? tr('freigeben') : `${tr('an')} ${escHtml(r.to)}`;
@@ -72,7 +77,7 @@ function s7LevelState(level, date) {
   if (!resi?.best || !lv) return null;
   if (lv.reached) return { state: 'ok', text: tr('machbar') };
   if (lv.eta && date && lv.eta <= date) return { state: 'soon', text: tr('voraussichtlich machbar') };
-  const missing = lv.resi - resi.best.resi;
+  const missing = lv.resi - (resi.tolerance || 0) - resi.best.resi;
   return { state: 'no', text: lv.eta ? trf('ab ~{d}', { d: s7FormatDate(lv.eta).slice(0, 6) }) : trf('fehlt {n} Resi', { n: s7Num(missing) }) };
 }
 
@@ -85,7 +90,9 @@ function s7ResiPanelHtml() {
   const levels = (resi.levels || []).map((l) => {
     const st = l.reached ? 'ok' : 'no';
     const when = l.reached ? tr('machbar') : l.eta ? trf('ab ~{d}', { d: s7FormatDate(l.eta) }) : tr('noch offen');
-    return `<span class="s7-chip s7-res-${st}">L${escHtml(l.level)} · ${escHtml(s7Num(l.resi))} · ${escHtml(when)}</span>`;
+    // schon ab (Wert − Toleranz) zu schaffen, dann mit etwas weniger Schaden
+    const from = resi.tolerance ? ` (${escHtml(trf('ab {n}', { n: s7Num(l.resi - resi.tolerance) }))})` : '';
+    return `<span class="s7-chip s7-res-${st}">L${escHtml(l.level)} · ${escHtml(s7Num(l.resi))}${from} · ${escHtml(when)}</span>`;
   }).join('');
   let r4 = '';
   if (s7Data.full) {
@@ -155,7 +162,7 @@ function s7CurrentHtml(plan, withMap = false) {
     return `<div class="s7-now s7-now-done">${escHtml(tr('Der Plan ist abgeschlossen.'))}</div>`;
   }
   const when = plan.is_today ? tr('Heute') : tr('Als Nächstes');
-  const chips = s7Chips(day);
+  const chips = s7Chips(day, plan.id);
   return `<div class="s7-now${plan.is_today ? ' is-today' : ''}">
     <div class="s7-now-when">${escHtml(when)} · ${s7WeekdayLabel(day)} <span class="s7-date">${escHtml(s7FormatDate(day.date))}</span></div>
     ${chips ? `<div class="s7-chips">${chips}</div>` : `<div class="s7-summary">${escHtml(day.summary || '')}</div>`}
@@ -369,12 +376,12 @@ async function s7DrawDayMap(plan) {
     if (s.x == null) continue;
     const x = s.x * W, y = s.y * H, w = m.sh_w * W, h = m.sh_h * W;
     // hell = machbar (bester Resi-Stand reicht), grau = noch nicht; ohne Resi-Daten wie bisher gold
-    const st = s7LevelState(s.level, day.date)?.state;
+    const st = s.done ? 'ok' : s7LevelState(s.level, day.date)?.state;
     const ok = !st || st === 'ok';
     box(x, y, w, h, ok ? '#ffffff' : 'rgba(90,90,90,0.85)', st === 'ok' ? '#2ecb7a' : ok ? '#f0a500' : '#222', lw * 1.5);
     text(String(s.nr), x - w * 0.18, y, h * 0.75, ok ? '#c62828' : '#ddd');
     text('L' + s.level, x + w * 0.25, y - (st ? h * 0.2 : 0), h * 0.32, ok ? '#333' : '#eee');
-    if (st) text(st === 'ok' ? '✓' : st === 'soon' ? '~' : '✗', x + w * 0.25, y + h * 0.24, h * 0.3, st === 'ok' ? '#1b8a4f' : ok ? '#a66b00' : '#ffb3b3');
+    if (s.done) { box(x, y, w, h, 'rgba(46,203,122,0.35)', '#1b8a4f', lw * 1.5); text('✓', x + w * 0.25, y + h * 0.24, h * 0.42, '#1b8a4f'); } else if (st) text(st === 'ok' ? '✓' : st === 'soon' ? '~' : '✗', x + w * 0.25, y + h * 0.24, h * 0.3, st === 'ok' ? '#1b8a4f' : ok ? '#a66b00' : '#ffb3b3');
   }
   if (cap) cap.textContent = tr('Nur die Kacheln dieses Tages sind eingezeichnet · antippen zum Vergrößern');
 }

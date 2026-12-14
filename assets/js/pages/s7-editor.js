@@ -18,7 +18,17 @@ function s7EdShLevel(c, r) { return Math.min(c, r, 12 - c, 12 - r) + 1; }
 function s7EdCityLevel(i, j) { return Math.min(i, j, 13 - i, 13 - j); }
 function s7EdCitySh(c) { return [[c[0] - 1, c[1] - 1], [c[0], c[1] - 1], [c[0] - 1, c[1]], [c[0], c[1]]]; }
 
-function s7EdEmptyDay(date) { return { date, takes: [], cities: [], release: [], drops: [] }; }
+function s7EdEmptyDay(date) { return { date, takes: [], cities: [], release: [], drops: [], done: [], done_cities: [] }; }
+
+// erledigt-Listen passend halten (nur Kacheln, die an dem Tag auch genommen werden)
+function s7EdNormalize(model) {
+  for (const d of model.days) {
+    const t = new Set(d.takes.map(s7EdKey)); const c = new Set(d.cities.map(s7EdKey));
+    d.done = (d.done || []).filter((x) => t.has(s7EdKey(x)));
+    d.done_cities = (d.done_cities || []).filter((x) => c.has(s7EdKey(x)));
+  }
+  return model;
+}
 
 function s7EdAddDays(iso, n) {
   const d = new Date(iso + 'T12:00:00Z');
@@ -87,7 +97,7 @@ async function s7EditorOpen(planId) {
   const today = s7Data.today;
   const idx = plan.model.days.findIndex((d) => d.date >= today);
   s7Ed = {
-    planId, title: plan.title, model: JSON.parse(JSON.stringify(plan.model)), active: Math.max(0, idx),
+    planId, title: plan.title, model: s7EdNormalize(JSON.parse(JSON.stringify(plan.model))), active: Math.max(0, idx),
     cells: plan.cells || [], marker: plan.marker || { sh_w: 0.09, sh_h: 0.046, city: 0.056 }, img: null, drag: null, dirty: false,
   };
   if (!s7Ed.model.days.length) s7Ed.model.days.push(s7EdEmptyDay(today));
@@ -109,6 +119,7 @@ function s7EditorClose(force) {
 window.s7EditorClose = s7EditorClose;
 
 function s7EdChanged() {
+  s7EdNormalize(s7Ed.model);
   s7Ed.dirty = true;
   s7EdRender();
 }
@@ -121,9 +132,15 @@ function s7EdRender() {
   const built = s7EdBuild(s7Ed.model);
   const nrOf = (t) => built.order.get(s7EdKey(t)) || '?';
   const cityOf = (c) => built.cityNo.get(s7EdKey(c)) || '?';
-  const chip = (i, kind, k, text, cls) => `<span class="s7-chip ${cls}" draggable="true"
-      data-on-dragstart="s7EdDragStart" data-args-dragstart="${lwArgs(i, kind, k)}">${text}
+  const isDone = (d, kind, t) => (kind === 'takes' ? d.done : kind === 'cities' ? d.done_cities : []).some((x) => s7EdKey(x) === s7EdKey(t));
+  const chip = (i, kind, k, text, cls) => {
+    const d = s7Ed.model.days[i]; const done = isDone(d, kind, d[kind][k]);
+    const doneBtn = kind === 'takes' || kind === 'cities'
+      ? `<button type="button" class="s7-done-btn" title="${escHtml(done ? tr('Doch nicht erledigt') : tr('Als erledigt bestätigen'))}" data-action="s7EdToggleDone" data-args="${lwArgs(i, kind, k)}" data-stop="click">${done ? '↺' : '✓'}</button>` : '';
+    return `<span class="s7-chip ${cls}${done ? ' s7-chip-done' : ''}" draggable="true"
+      data-on-dragstart="s7EdDragStart" data-args-dragstart="${lwArgs(i, kind, k)}">${text}${done ? ` <span class="s7-done-tag">✓ ${escHtml(tr('erledigt'))}</span>` : ''}${doneBtn}
       <button type="button" class="s7-ed-x" title="${escHtml(tr('Entfernen'))}" data-action="s7EdRemove" data-args="${lwArgs(i, kind, k)}" data-stop="click">✕</button></span>`;
+  };
   const days = s7Ed.model.days.map((d, i) => {
     const b = built.days[i];
     const chips = [
@@ -148,6 +165,10 @@ function s7EdRender() {
         <input class="s7-input s7-ed-date" type="date" value="${escHtml(d.date)}" data-on-change="s7EdSetDate" data-args-change="${lwArgs(i, LW_VALUE)}" data-stop="click">
         <span class="s7-held${b.held.size > b.cap ? ' s7-held-over' : ''}" title="${escHtml(tr('Strongholds gehalten / maximal'))}">${b.held.size}/${b.cap} · 🏙 ${b.cities.size}</span>
         <button type="button" class="s7-ed-x" title="${escHtml(tr('Tag löschen'))}" data-action="s7EdDeleteDay" data-args="${lwArgs(i)}" data-stop="click">🗑</button>
+      </div>
+      <div class="s7-ed-dayacts">
+        ${d.takes.length + d.cities.length > d.done.length + d.done_cities.length ? `<button type="button" class="s7-ed-act" data-action="s7EdPostpone" data-args="${lwArgs(i)}" data-stop="click" title="${escHtml(tr('Alles, was an diesem Tag nicht als erledigt bestätigt ist, kommt auf den nächsten Tag'))}">⏭ ${escHtml(tr('Offenes auf nächsten Tag'))}</button>` : ''}
+        <button type="button" class="s7-ed-act" data-action="s7EdShiftFrom" data-args="${lwArgs(i)}" data-stop="click" title="${escHtml(tr('Diesen und alle späteren Tage einen Tag nach hinten'))}">⇥ ${escHtml(tr('ab hier +1 Tag'))}</button>
       </div>
       <div class="s7-chips">${chips || `<span class="s7-summary">${escHtml(tr('Leer – Kachel auf der Karte antippen oder hierher ziehen'))}</span>`}</div>
       ${warn}
@@ -226,8 +247,9 @@ function s7EdDrawMap() {
       const nr = built.order.get(k);
       const st = s7LevelState(c.level, day.date);
       if (takenToday.has(k)) {
-        rect(x, y, w, h, 'rgba(255,255,255,0.92)', '#f0a500', lw * 2.2);
-        text(String(nr), x, y, h * 0.7, '#c62828');
+        const done = day.done.some((t) => s7EdKey(t) === k);
+        rect(x, y, w, h, done ? 'rgba(180,240,200,0.95)' : 'rgba(255,255,255,0.92)', done ? '#1b8a4f' : '#f0a500', lw * 2.2);
+        text(done ? `${nr} ✓` : String(nr), x, y, h * 0.7, done ? '#0d4d2b' : '#c62828');
       } else if (releasedToday.has(k)) {
         rect(x, y, w, h, 'rgba(200,200,200,0.85)', '#444', lw * 1.5, [lw * 3, lw * 2]);
         text(`${nr} ↪`, x, y, h * 0.55, '#333');
@@ -304,6 +326,43 @@ function s7EdDeleteDay(i) {
   s7EdChanged();
 }
 window.s7EdDeleteDay = s7EdDeleteDay;
+
+function s7EdToggleDone(i, kind, k) {
+  const d = s7Ed.model.days[i];
+  const list = kind === 'takes' ? 'done' : 'done_cities';
+  const t = d[kind][k];
+  const n = d[list].findIndex((x) => s7EdKey(x) === s7EdKey(t));
+  if (n >= 0) d[list].splice(n, 1); else d[list].push(t);
+  s7EdChanged();
+}
+window.s7EdToggleDone = s7EdToggleDone;
+
+// Offenes (nicht bestaetigt) auf den naechsten Kalendertag; gibt es den nicht, wird er angelegt
+function s7EdPostpone(i) {
+  const days = s7Ed.model.days;
+  const d = days[i];
+  const next = s7EdAddDays(d.date, 1);
+  let target = days.find((x) => x.date === next);
+  if (!target) { target = s7EdEmptyDay(next); days.splice(i + 1, 0, target); }
+  const doneT = new Set(d.done.map(s7EdKey)); const doneC = new Set(d.done_cities.map(s7EdKey));
+  const moveT = d.takes.filter((t) => !doneT.has(s7EdKey(t)));
+  const moveC = d.cities.filter((t) => !doneC.has(s7EdKey(t)));
+  d.takes = d.takes.filter((t) => doneT.has(s7EdKey(t)));
+  d.cities = d.cities.filter((t) => doneC.has(s7EdKey(t)));
+  target.takes.unshift(...moveT); target.cities.unshift(...moveC);
+  s7Ed.active = days.indexOf(target);
+  s7EdChanged();
+  toast(trf('{n} Einträge auf {d} verschoben. Passt der Tag danach nicht mehr, „ab hier +1 Tag“ nutzen.', { n: moveT.length + moveC.length, d: s7EdLabel(next) }));
+}
+window.s7EdPostpone = s7EdPostpone;
+
+// diesen und alle spaeteren Tage um einen Tag nach hinten
+function s7EdShiftFrom(i) {
+  for (let k = i; k < s7Ed.model.days.length; k++) s7Ed.model.days[k].date = s7EdAddDays(s7Ed.model.days[k].date, 1);
+  s7Ed.active = i;
+  s7EdChanged();
+}
+window.s7EdShiftFrom = s7EdShiftFrom;
 
 function s7EdRemove(i, kind, k) {
   s7Ed.model.days[i][kind].splice(k, 1);
@@ -461,6 +520,28 @@ async function s7EditorNewPlan() {
   } catch (e) { toast(tr('Fehlgeschlagen') + ': ' + (e?.message || '')); }
 }
 window.s7EditorNewPlan = s7EditorNewPlan;
+
+// Schnell bestaetigen auf der Seite (ohne Editor): Kachel des Tages als erledigt markieren bzw. zuruecknehmen
+async function s7QuickDone(planId, date, kind, nr) {
+  const plan = s7Data?.plans?.find((p) => p.id === planId);
+  const built = plan?.days?.find((d) => d.date === date);
+  const entry = (kind === 'takes' ? built?.strongholds : built?.cities)?.find((x) => x.nr === nr);
+  if (!plan?.model || !entry?.tile) return;
+  if (s7Ed?.planId === planId && s7Ed.dirty) { toast(tr('Erst die Änderungen im Editor speichern.')); return; }
+  const model = s7EdNormalize(JSON.parse(JSON.stringify(plan.model)));
+  const day = model.days.find((d) => d.date === date);
+  if (!day) return;
+  const list = kind === 'takes' ? 'done' : 'done_cities';
+  const n = day[list].findIndex((x) => s7EdKey(x) === s7EdKey(entry.tile));
+  if (n >= 0) day[list].splice(n, 1); else day[list].push(entry.tile);
+  try {
+    await s7EdPost('/s7-plan/save', { plan: planId, title: plan.title, model });
+    toast(n >= 0 ? tr('Zurückgenommen') : tr('✓ als erledigt bestätigt'), 'ok');
+    if (s7Ed?.planId === planId) s7Ed = null;
+    await s7LoadStatus();
+  } catch (e) { toast(tr('Speichern fehlgeschlagen') + ': ' + (e?.message || '')); }
+}
+window.s7QuickDone = s7QuickDone;
 
 // Resi je Stufe (L1–L6) aendern
 async function s7SaveResiLevels() {

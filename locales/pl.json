@@ -869,7 +869,7 @@
     "s_s7_s7_plan_2": "Plan S7",
     "s_s7_zum_plan": "Do planu →",
     "s_s7_alle_legen_gleich_schnell_zu": "Wszyscy rosną w tym samym tempie: średnio +{n} resi dziennie. Prognoza liczy dalej od ostatniego wpisu każdego gracza.",
-    "s_s7_planspiel_version_2_nur_zum_vergleichen": "Symulacja / wersja 2 – tylko do porównania. Obowiązuje plan powyżej; członkowie widzą tylko jego."
+    "s_s7_planspiel_version_2_nur_zum_vergleichen": "Symulacja – tylko do porównania. Obowiązuje plan na samej górze; członkowie widzą tylko jego."
   },
   "prefixes": {
     "Fehler beim Laden der Wocheneinträge: ": "Błąd podczas ładowania wpisów tygodniowych: ",

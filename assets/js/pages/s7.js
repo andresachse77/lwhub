@@ -283,7 +283,7 @@ function s7FullPlanHtml(plan) {
   const edit = plan.model && typeof window.s7EditorOpen === 'function'
     ? `<button class="flt" type="button" data-action="s7EditorOpen" data-args="${lwArgs(plan.id)}">✏ ${escHtml(tr('Bearbeiten'))}</button>` : '';
   const meta = plan.versions ? `<span class="panel-sub">${escHtml(trf('in der App geändert · {n} Version(en)', { n: plan.versions }))}</span>` : '';
-  const variant = plan.variant ? `<div class="s7-variant-note">🧪 ${escHtml(tr('Planspiel / Version 2 – nur zum Vergleichen. Gültig ist der Plan darüber; Mitglieder sehen nur den.'))}</div>` : '';
+  const variant = plan.variant ? `<div class="s7-variant-note">🧪 ${escHtml(tr('Planspiel – nur zum Vergleichen. Gültig ist der Plan ganz oben; Mitglieder sehen nur den.'))}</div>` : '';
   return `
     <section class="panel s7-plan s7-plan-full${plan.variant ? ' s7-plan-variant' : ''}" id="s7-plan-${escHtml(plan.id)}">
       <div class="panel-head s7-plan-head"><div class="s7-plan-title">${escHtml(plan.title)}</div>${meta}${edit}</div>

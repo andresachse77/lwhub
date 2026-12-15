@@ -869,7 +869,7 @@
     "s_s7_s7_plan_2": "Piano S7",
     "s_s7_zum_plan": "Al piano →",
     "s_s7_alle_legen_gleich_schnell_zu": "Tutti crescono allo stesso ritmo: in media +{n} resi al giorno. La proiezione prosegue dall'ultima voce di ogni giocatore.",
-    "s_s7_planspiel_version_2_nur_zum_vergleichen": "Simulazione / versione 2 – solo per confronto. Il piano valido è quello sopra; i membri vedono solo quello."
+    "s_s7_planspiel_version_2_nur_zum_vergleichen": "Simulazione – solo per confronto. Il piano valido è quello in cima; i membri vedono solo quello."
   },
   "prefixes": {
     "Fehler beim Laden der Wocheneinträge: ": "Errore durante il caricamento delle voci settimanali: ",

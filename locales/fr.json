@@ -869,7 +869,7 @@
     "s_s7_s7_plan_2": "Plan S7",
     "s_s7_zum_plan": "Vers le plan →",
     "s_s7_alle_legen_gleich_schnell_zu": "Tout le monde progresse au même rythme : en moyenne +{n} résis par jour. La projection part de la dernière entrée de chaque joueur.",
-    "s_s7_planspiel_version_2_nur_zum_vergleichen": "Simulation / version 2 – uniquement pour comparer. Le plan valable est celui du dessus ; les membres ne voient que celui-là."
+    "s_s7_planspiel_version_2_nur_zum_vergleichen": "Simulation – uniquement pour comparer. Le plan valable est celui tout en haut ; les membres ne voient que celui-là."
   },
   "prefixes": {
     "Fehler beim Laden der Wocheneinträge: ": "Erreur lors du chargement des entrées hebdomadaires : ",

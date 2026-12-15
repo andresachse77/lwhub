@@ -314,3 +314,146 @@ async function ergebnisApply(name, targetRank) {
 }
 window.loadErgebnis = loadErgebnis;
 window.ergebnisApply = ergebnisApply;
+
+// ══════════════════════════════════════════════════════
+//  VS-TAGE (/stats/vs): VS-Punkte je Spieler und Tag (Mo–Sa) plus Wochensumme
+// ══════════════════════════════════════════════════════
+// Daten aus dem Scanner (GET /scans/vs-week, dieselben wie im VS-Event). Eigene KW (auVsKw), damit das
+// Blaettern hier nicht die Woche von Liste/Events umstellt; beim ersten Oeffnen die KW der App.
+// Wochensumme: der hoehere Wert aus Summe der gescannten Tage und Wochen-Rangliste (beide sind Untergrenzen
+// des echten Wochenwerts: ein Tag kann fehlen, die Rangliste kann vor Samstag gescannt sein).
+// Sortieren: jede Spalte, nochmal antippen dreht die Richtung. Standard Wochensumme absteigend.
+// Spieler ohne Wert stehen bei Zahlen-Spalten immer unten.
+let auVsKw = null;
+let auVsData = null; // { kw, rows, daysScanned, lastScan }
+let auVsSort = { key: 'week', dir: -1 };
+let auVsLoadSeq = 0;
+const AU_VS_DAYS = [1, 2, 3, 4, 5, 6]; // game_day: 1 = Montag … 6 = Samstag
+const auVsLang = () => document.documentElement.lang || 'de';
+const auVsDayLabel = (d, style) => new Date(Date.UTC(2024, 0, d)).toLocaleDateString(auVsLang(), { weekday: style, timeZone: 'UTC' }); // 1.1.2024 = Montag
+const auVsMio = v => (v / 1e6).toLocaleString(auVsLang(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+async function auVsLoad() {
+  if (auVsKw == null) auVsKw = kw;
+  const forKw = auVsKw;
+  const seq = ++auVsLoadSeq;
+  const kwEl = document.getElementById('au-vs-kw');
+  if (kwEl) kwEl.textContent = formatYearWeek(forKw);
+  const next = document.getElementById('au-vs-next');
+  if (next) next.disabled = forKw >= currentYearWeek();
+  if (auVsData?.kw !== forKw) auVsShowMsg(tr('Lade Daten…'));
+  let data;
+  try {
+    const token = (() => { try { return localStorage.getItem('discord_token'); } catch (_) { return null; } })();
+    data = await fetchJson(`/scans/vs-week?year_week=${forKw}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  } catch (err) {
+    if (seq !== auVsLoadSeq) return;
+    auVsData = null;
+    document.getElementById('au-vs-table-wrap').innerHTML = '';
+    document.getElementById('au-vs-info').textContent = '';
+    auVsShowMsg(tr('Fehler: ') + err.message);
+    return;
+  }
+  if (seq !== auVsLoadSeq) return; // inzwischen weitergeblaettert
+  const rows = (data.players || []).map(p => {
+    const days = {};
+    for (const d of AU_VS_DAYS) if (p.days?.[d] != null) days[d] = Number(p.days[d]);
+    const daySum = Object.values(days).reduce((a, b) => a + b, 0);
+    const listWeek = p.from_days ? null : p.week_points;
+    const hasDays = Object.keys(days).length > 0;
+    const week = Math.max(hasDays ? daySum : 0, listWeek ?? 0);
+    return { name: p.name, days, week: hasDays || listWeek != null ? week : null, fromList: listWeek != null && listWeek > daySum };
+  });
+  // In der KW der App auch aktive Mitglieder ohne Scan zeigen (ganz unten, alles „–“)
+  if (forKw === kw && typeof activeWeekMembers === 'function') {
+    const seen = new Set(rows.map(r => r.name));
+    for (const name of activeWeekMembers()) if (!seen.has(name)) rows.push({ name, days: {}, week: null, fromList: false });
+  }
+  auVsData = { kw: forKw, rows, daysScanned: data.days_scanned || [], lastScan: data.last_scan || null };
+  auVsRender();
+}
+
+function auVsShowMsg(text) {
+  const msg = document.getElementById('au-vs-msg');
+  if (!msg) return;
+  msg.textContent = text || '';
+  msg.hidden = !text;
+}
+
+async function auVsShiftWeek(delta) {
+  if (auVsKw == null) auVsKw = kw;
+  const next = shiftYearWeek(auVsKw, delta);
+  if (next > currentYearWeek()) return;
+  auVsKw = next;
+  await auVsLoad();
+}
+
+function auVsSortBy(key) {
+  if (auVsSort.key === key) auVsSort = { key, dir: -auVsSort.dir };
+  else auVsSort = { key, dir: key === 'name' ? 1 : -1 }; // Namen A–Z, Zahlen: Beste zuerst
+  auVsRender();
+}
+
+function auVsRender() {
+  const wrap = document.getElementById('au-vs-table-wrap');
+  const info = document.getElementById('au-vs-info');
+  if (!wrap || !auVsData) return;
+  const { rows, daysScanned, lastScan } = auVsData;
+  const scanned = new Set(daysScanned.map(Number));
+  const withData = rows.filter(r => r.week != null);
+  if (!withData.length) {
+    wrap.innerHTML = '';
+    info.textContent = '';
+    auVsShowMsg(tr('Für diese KW gibt es keine gescannten VS-Punkte.'));
+    return;
+  }
+  auVsShowMsg('');
+  const when = lastScan ? new Date(lastScan.replace(' ', 'T')).toLocaleString(auVsLang(), { dateStyle: 'short', timeStyle: 'short' }) : '?';
+  const dayList = daysScanned.map(d => auVsDayLabel(d, 'short')).join(', ') || '—';
+  info.textContent = trf('Gescannte Tage: {days} · Stand {time}', { days: dayList, time: when })
+    + ' · ' + trf('{n} Spieler mit Werten', { n: withData.length });
+
+  const valueOf = (r, key) => key === 'week' ? r.week : r.days[Number(key.slice(1))] ?? null;
+  const byName = (a, b) => a.name.localeCompare(b.name, auVsLang(), { sensitivity: 'base' });
+  const { key, dir } = auVsSort;
+  const sorted = [...rows].sort((a, b) => {
+    if (key === 'name') return dir * byName(a, b);
+    const va = valueOf(a, key), vb = valueOf(b, key);
+    if (va == null || vb == null) return (va == null) - (vb == null) || byName(a, b); // ohne Wert immer unten
+    return dir * (va - vb) || byName(a, b);
+  });
+  // Bester Wert je Spalte hervorheben
+  const best = {};
+  for (const k of [...AU_VS_DAYS.map(d => 'd' + d), 'week']) best[k] = Math.max(0, ...rows.map(r => valueOf(r, k) ?? 0));
+
+  const th = (k, label, title, extraCls = '') => {
+    const arrow = key === k ? (dir > 0 ? ' ▴' : ' ▾') : '';
+    return `<th class="au-vs-th${extraCls}" data-action="auVsSortBy" data-args="${lwArgs(k)}" title="${escHtml(title)}">${escHtml(label)}${arrow}</th>`;
+  };
+  const sortHint = tr('Sortieren');
+  let html = `<table class="au-vs-table"><thead><tr>
+    ${th('name', tr('Spieler'), sortHint, ' au-vs-th-name')}
+    ${AU_VS_DAYS.map(d => th('d' + d, auVsDayLabel(d, 'short'),
+      auVsDayLabel(d, 'long') + (scanned.has(d) ? '' : ' · ' + tr('Tag nicht gescannt')), scanned.has(d) ? '' : ' au-vs-th-missing')).join('')}
+    ${th('week', tr('Wochensumme'), sortHint, ' au-vs-th-week')}
+  </tr></thead><tbody>`;
+  sorted.forEach((r, i) => {
+    const cell = (k, v, cls = '') => {
+      if (v == null) return `<td class="au-vs-td au-vs-empty${cls}">–</td>`;
+      const top = v > 0 && v === best[k] ? ' au-vs-best' : '';
+      return `<td class="au-vs-td${cls}${top}" title="${escHtml(v.toLocaleString(auVsLang()))}">${escHtml(auVsMio(v))}</td>`;
+    };
+    const weekTitle = r.fromList ? ' au-vs-from-list' : '';
+    html += `<tr class="au-vs-row${r.week == null ? ' au-vs-row-none' : ''}">
+      <td class="au-vs-name"><span class="au-vs-pos">${r.week == null || key === 'name' ? '' : i + 1}</span>${escHtml(r.name)}</td>
+      ${AU_VS_DAYS.map(d => cell('d' + d, r.days[d] ?? null)).join('')}
+      ${cell('week', r.week, ' au-vs-td-week' + weekTitle)}
+    </tr>`;
+  });
+  html += '</tbody></table>';
+  html += `<div class="au-vs-note">${escHtml(tr('Werte in Mio. Wochensumme: Summe der Tage oder, wenn höher, der Wert aus der Wochen-Rangliste (kursiv).'))}</div>`;
+  wrap.innerHTML = html;
+}
+window.auVsLoad = auVsLoad;
+window.auVsShiftWeek = auVsShiftWeek;
+window.auVsSortBy = auVsSortBy;

@@ -5,7 +5,7 @@ $lwPath = trim((string)parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH), 
 $lwTitles = [
     'me' => 'Mein Bereich', 'teams' => 'Meine Teams', 'points' => 'Punkte-Guide',
     'train' => 'Zug', 'train/plan' => 'Zug-Planer', 'events' => 'Events', 'jobs' => 'Berufeplaner',
-    'stats' => 'Auswertungen', 'list' => 'Eintragen', 'members' => 'Verwaltung', 'scan' => 'Scanner',
+    'stats' => 'Auswertungen', 'stats/vs' => 'VS-Tage', 'list' => 'Eintragen', 'members' => 'Verwaltung', 'scan' => 'Scanner',
     'admin' => 'Admin', 's7' => 'S7 Plan', 's7/plan' => 'S7 Plan',
 ];
 $lwParts = explode('/', strtolower($lwPath));

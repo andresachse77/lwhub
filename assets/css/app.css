@@ -1686,6 +1686,27 @@ body.nav-compact .cs-mobile-only { display: flex !important; }
 .au-state-msg { display: none; color: var(--muted); text-align: center; padding: 24px; }
 .au-info-box { display: none; background: rgba(240,165,0,0.1); border: 1px solid rgba(240,165,0,0.3); border-radius: 6px; padding: 8px 14px; font-size: 0.83rem; color: #f0a500; margin-bottom: 10px; }
 .au-scroll-x { overflow-x: auto; }
+/* VS-Tage (/stats/vs, stats.js auVs…): Spieler × Mo–Sa + Wochensumme, jede Spalte sortierbar */
+.kw-wrap .au-vs-kw-val { color: var(--gold); font-family: 'Rajdhani', sans-serif; font-size: 20px; font-weight: 700; min-width: 48px; text-align: center; } /* eigene KW, nicht .kw-val (die setzt updateKwDisplays) */
+.kw-btn:disabled { opacity: 0.35; cursor: default; }
+.au-vs-info { font-size: 0.8rem; color: var(--muted); margin-bottom: 10px; }
+.au-vs-msg { color: var(--muted); text-align: center; padding: 24px; }
+.au-vs-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+.au-vs-th { padding: 10px 8px; min-height: 44px; border-bottom: 1px solid var(--border); text-align: right; cursor: pointer; user-select: none; white-space: nowrap; color: var(--soft); }
+.au-vs-th:hover { color: var(--gold); }
+.au-vs-th.au-vs-th-name { text-align: left; }
+.au-vs-th.au-vs-th-missing { color: #666; }
+.au-vs-th.au-vs-th-week { color: var(--gold); }
+.au-vs-row { border-bottom: 1px solid var(--line); }
+.au-vs-row-none { opacity: 0.55; }
+.au-vs-name { padding: 7px 8px; font-weight: 500; white-space: nowrap; position: sticky; left: 0; background: var(--card); }
+.au-vs-pos { display: inline-block; min-width: 2.2em; color: var(--muted); font-size: 0.8em; }
+.au-vs-td { padding: 7px 8px; text-align: right; white-space: nowrap; }
+.au-vs-td.au-vs-empty { color: #555; }
+.au-vs-td.au-vs-td-week { font-weight: 700; }
+.au-vs-td.au-vs-best { color: var(--gold); }
+.au-vs-td.au-vs-from-list { font-style: italic; }
+.au-vs-note { font-size: 0.75rem; color: var(--muted); margin-top: 10px; }
 
 /* ── Zugplan (R4-Planer, page-z) ── */
 .zug-mb-1rem { margin-bottom: 1rem; }

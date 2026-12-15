@@ -4,6 +4,7 @@ $auNav = function (string $active) use ($member): string {
     $items = [['dashboard', '📋', 's_dashboard', 'Dashboard'], ['punkte', '🏅', 's_punkte_uebersicht', 'Punkte-Übersicht'],
         ['se', '💤', 's_se_inactive_nav', 'Spezial verpasst']];
     if (scannerViewAllowed($member)) {
+        $items[] = ['vs', '📊', 's_vs_days_nav', 'VS-Tage'];
         $items[] = ['trend', '📈', 's_scanner_trend', 'Kampfkraft-Trend'];
         $items[] = ['events', '⚔', 's_server_events', 'Server-Events'];
     }
@@ -436,6 +437,20 @@ $auNav = function (string $active) use ($member): string {
   </div>
   <div id="au-events" hidden>
     <iframe class="au-frame" data-src="web-scanner-onnx/event.html" title="Server-Events"></iframe>
+  </div>
+  <!-- VS-Punkte je Tag (Mo–Sa) und Wochensumme aus dem Scanner (GET /scans/vs-week), stats.js auVs… -->
+  <div class="panel au-full-width" id="au-vs" hidden>
+    <div class="panel-head au-head-row">
+      <div class="panel-title">📊 <span data-i18n="s_vs_days_title">VS-Punkte je Tag</span></div>
+      <div class="kw-nav au-head-ctrl-right">
+        <button class="kw-btn" type="button" data-action="auVsShiftWeek" data-args="[-1]" title="Vorherige Woche">‹</button>
+        <div class="kw-wrap"><label>KW</label><span class="au-vs-kw-val" id="au-vs-kw">--</span></div>
+        <button class="kw-btn" type="button" id="au-vs-next" data-action="auVsShiftWeek" data-args="[1]" title="Nächste Woche">›</button>
+      </div>
+    </div>
+    <div class="au-vs-info" id="au-vs-info"></div>
+    <div class="au-vs-msg" id="au-vs-msg" hidden></div>
+    <div class="au-scroll-x" id="au-vs-table-wrap"></div>
   </div>
   <?php endif; ?>
   <!-- Kein Spezialevent in letzten Wochen (frueher in der Verwaltung), laedt beim Oeffnen (auShow) -->

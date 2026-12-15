@@ -149,7 +149,7 @@ const LW_ROUTES = {
 };
 // Ansichten innerhalb einer Seite: Name in der Adresse → interner Name. Jede Ansicht hat so ihren eigenen Link.
 const LW_SUBVIEWS = {
-  r: { points: 'punkte', inactive: 'se', trend: 'trend', events: 'events' },
+  r: { points: 'punkte', inactive: 'se', vs: 'vs', trend: 'trend', events: 'events' },
   w: { guard1: 'w1', guard2: 'w2', guard3: 'w3', desert: 'wu', special: 'se', vs: 'vs', donations: 'sp' },
   a: { alliances: 'alliances', archive: 'archive', transfer: 'transfer', merge: 'merge', admins: 'admins', tokens: 'tokens', errors: 'errors' }
 };
@@ -639,7 +639,7 @@ function auShow(view) {
   auView = view;
   lwSubChanged('r');
   document.querySelectorAll('#page-r [data-au]').forEach(b => b.classList.toggle('on', b.dataset.au === view));
-  for (const v of ['punkte', 'se', 'trend', 'events']) {
+  for (const v of ['punkte', 'se', 'vs', 'trend', 'events']) {
     const el = document.getElementById('au-' + v);
     if (el) el.hidden = v !== view;
   }
@@ -683,6 +683,7 @@ window.addEventListener('message', (e) => {
 async function auLoadViewData(view) {
   if (view === 'punkte') await loadErgebnis();
   else if (view === 'se') await loadSeInactive();
+  else if (view === 'vs') await window.auVsLoad?.();
   else await auWaitForFrame(view);
 }
 // Animation nur, solange wirklich geladen wird: keine Mindestzeit, kein Schlussbild. Ist die Ansicht in

@@ -15,7 +15,7 @@
 // data-prevent="click dragstart" verhindert die Standardaktion (wie event.preventDefault()).
 // Aufgerufen werden nur Funktionen aus LW_ACTIONS. Neue Funktion → hier eintragen.
 const LW_ACTIONS = new Set([
-  'acceptAccessRequestAsNew', 'adminShowTab', 'allianceRowClick', 'allowHeroDrop', 'auOpen', 'berufePlannerCopyMail',
+  'acceptAccessRequestAsNew', 'adminShowTab', 'allianceRowClick', 'allowHeroDrop', 'auOpen', 'auVsShiftWeek', 'auVsSortBy', 'berufePlannerCopyMail',
   'berufePlannerLoadPage', 'berufePlannerSetSort', 'bpAccAssign', 'bpAccDrop', 'bpAccToQueue', 'bpAccToggle',
   'bpAccToggleAll', 'bpAllowDrop', 'bpAskCopyAgain', 'bpAskPlayer', 'bpDragEnd', 'bpDragStart',
   'bpDropLeave', 'bpDropNewWarlord', 'bpDropToEngineerSlot', 'bpDropToQueue', 'bpDropToWarlord', 'bpFillApply',

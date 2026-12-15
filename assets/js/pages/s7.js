@@ -161,22 +161,24 @@ function s7CurrentHtml(plan, withMap = false) {
   if (!day) {
     return `<div class="s7-now s7-now-done">${escHtml(tr('Der Plan ist abgeschlossen.'))}</div>`;
   }
-  const when = plan.is_today ? tr('Heute') : tr('Als Nächstes');
+  // overdue: ein vergangener Tag ist noch nicht geschafft – erst der, dann geht es mit dem Plan weiter
+  const when = plan.overdue ? tr('Noch offen') : plan.is_today ? tr('Heute') : tr('Als Nächstes');
   const chips = s7Chips(day, plan.id);
-  return `<div class="s7-now${plan.is_today ? ' is-today' : ''}">
+  return `<div class="s7-now${plan.is_today ? ' is-today' : ''}${plan.overdue ? ' is-overdue' : ''}">
     <div class="s7-now-when">${escHtml(when)} · ${s7WeekdayLabel(day)} <span class="s7-date">${escHtml(s7FormatDate(day.date))}</span></div>
+    ${plan.overdue ? `<div class="s7-overdue-hint">${escHtml(tr('Diese Ziele sind noch nicht geschafft. Erst wenn sie erledigt sind, geht es mit dem Plan weiter.'))}</div>` : ''}
     ${chips ? `<div class="s7-chips">${chips}</div>` : `<div class="s7-summary">${escHtml(day.summary || '')}</div>`}
     ${withMap && plan.has_base ? `<div class="s7-daymap-wrap"><canvas class="s7-daymap" id="s7-daymap-${escHtml(plan.id)}" data-action="s7ToggleImage" data-args="${lwArgs(LW_EL)}"></canvas>
       <div class="s7-figcap" id="s7-daymapcap-${escHtml(plan.id)}">${escHtml(tr('Karte wird geladen …'))}</div></div>` : ''}
   </div>`;
 }
 
-function s7DayRowHtml(day, today) {
+function s7DayRowHtml(day, today, planId) {
   const cls = day.date === today ? ' is-today' : day.date < today ? ' is-past' : '';
   const held = day.held != null && day.max != null ? `<span class="s7-held" title="${escHtml(tr('Strongholds gehalten / maximal'))}">${escHtml(day.held)}/${escHtml(day.max)}</span>` : '';
   return `<li class="s7-day${cls}">
     <div class="s7-day-head"><span class="s7-day-label">${s7WeekdayLabel(day)}</span> <span class="s7-date">${escHtml(s7FormatDate(day.date))}</span>${held}</div>
-    <div class="s7-chips">${s7Chips(day) || `<span class="s7-summary">${escHtml(day.summary || '')}</span>`}</div>
+    <div class="s7-chips">${s7Chips(day, planId) || `<span class="s7-summary">${escHtml(day.summary || '')}</span>`}</div>
     ${day.warnings?.length ? `<div class="s7-ed-warn">⚠ ${day.warnings.map(escHtml).join(' · ')}</div>` : ''}
   </li>`;
 }
@@ -259,7 +261,7 @@ async function s7DrawOverview(plan) {
 }
 
 function s7FullPlanHtml(plan) {
-  const days = (plan.days || []).map((d) => s7DayRowHtml(d, s7Data.today)).join('');
+  const days = (plan.days || []).map((d) => s7DayRowHtml(d, s7Data.today, plan.id)).join('');
   const image = plan.has_image ? `
       <figure class="s7-figure">
         <img class="s7-img" id="s7-img-${escHtml(plan.id)}" alt="${escHtml(plan.title)}" data-action="s7ToggleImage" data-args="${lwArgs(LW_EL)}">
@@ -349,6 +351,15 @@ async function s7DrawDayMap(plan) {
     ctx.stroke();
     ctx.restore();
   };
+  // schon gehalten (bestaetigt): gruen, damit man sieht, was schon steht
+  const ownedLater = [];
+  const inDay = new Set([...(day.strongholds || []).map((s) => 's' + s.nr), ...(day.cities || []).map((c) => 'c' + c.nr)]);
+  for (const o of plan.owned || []) {
+    if (o.x == null || inDay.has(o.t + o.nr)) continue;
+    const w = (o.t === 's' ? m.sh_w : m.city) * W, h = (o.t === 's' ? m.sh_h : m.city) * W;
+    box(o.x * W, o.y * H, w, h, 'rgba(46,203,122,0.5)', '#1b8a4f', W * 0.004);
+    ownedLater.push([o, w, h]);
+  }
   const text = (t, x, y, size, color) => {
     ctx.font = `700 ${Math.round(size)}px Inter, Arial, sans-serif`;
     ctx.textAlign = 'center';
@@ -359,6 +370,7 @@ async function s7DrawDayMap(plan) {
     ctx.fillStyle = color;
     ctx.fillText(t, x, y);
   };
+  for (const [o, w, h] of ownedLater) text(o.t === 's' ? `${o.nr} ✓` : `🏙${o.nr}`, o.x * W, o.y * H, h * (o.t === 's' ? 0.55 : 0.4), '#0d4d2b');
   const lw = W * 0.006;
   for (const r of day.release || []) {
     if (r.x == null) continue;
@@ -383,7 +395,7 @@ async function s7DrawDayMap(plan) {
     text('L' + s.level, x + w * 0.25, y - (st ? h * 0.2 : 0), h * 0.32, ok ? '#333' : '#eee');
     if (s.done) { box(x, y, w, h, 'rgba(46,203,122,0.35)', '#1b8a4f', lw * 1.5); text('✓', x + w * 0.25, y + h * 0.24, h * 0.42, '#1b8a4f'); } else if (st) text(st === 'ok' ? '✓' : st === 'soon' ? '~' : '✗', x + w * 0.25, y + h * 0.24, h * 0.3, st === 'ok' ? '#1b8a4f' : ok ? '#a66b00' : '#ffb3b3');
   }
-  if (cap) cap.textContent = tr('Nur die Kacheln dieses Tages sind eingezeichnet · antippen zum Vergrößern');
+  if (cap) cap.textContent = tr('Grün = schon gehalten, weiß = Ziele dieses Tages · antippen zum Vergrößern');
 }
 
 // Bild antippen: in voller Groesse (seitlich scrollbar) bzw. wieder eingepasst

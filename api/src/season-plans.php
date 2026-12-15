@@ -342,12 +342,53 @@ function seasonPlanToday(): string {
     return (new DateTimeImmutable('now', new DateTimeZone(SEASON_PLAN_TZ)))->format('Y-m-d');
 }
 
-/** Index des heutigen Tages, sonst des naechsten anstehenden; null, wenn der Plan vorbei ist. */
+/** Hat der Tag Kacheln, die noch nicht als erledigt bestaetigt sind? */
+function seasonDayOpen(array $day): bool {
+    foreach (['strongholds', 'cities'] as $k) {
+        foreach ($day[$k] ?? [] as $x) if (empty($x['done'])) return true;
+    }
+    return false;
+}
+
+/**
+ * Aktueller Tag: zuerst der frueheste vergangene Tag mit noch Offenem (erst die alten Ziele schaffen,
+ * dann kommen die neuen), sonst heute bzw. der naechste anstehende; null, wenn der Plan vorbei ist.
+ */
 function seasonPlanCurrentIndex(array $days, string $today): ?int {
     foreach ($days as $i => $d) {
+        if ($d['date'] < $today && seasonDayOpen($d)) return $i;
         if ($d['date'] >= $today) return $i;
     }
     return null;
+}
+
+/**
+ * Was wir laut Bestaetigung schon halten: bestaetigte Einnahmen bis heute, abzueglich der Abgaben und
+ * Stadt-Rueckgaben der Tage vor dem aktuellen Tag. Fuer die Karte (auch Mitglieder): Nummer + Position.
+ */
+function seasonPlanOwned(array $plan, ?int $idx, string $today): array {
+    $model = $plan['model'] ?? null;
+    if (!$model || !$plan['crop']) return [];
+    $key = static fn(array $t) => $t[0] . ',' . $t[1];
+    $nrSh = []; $nrCity = [];
+    foreach ($plan['days'] as $d) {
+        foreach ($d['strongholds'] as $s) $nrSh[$key($s['tile'])] ??= $s['nr'];
+        foreach ($d['cities'] as $c) $nrCity[$key($c['tile'])] ??= $c['nr'];
+    }
+    $sh = []; $cities = [];
+    foreach ($model['days'] as $i => $d) {
+        if ($d['date'] > $today) break;
+        if ($idx === null || $i < $idx) {
+            foreach ($d['release'] ?? [] as $r) unset($sh[$key($r['t'])]);
+            foreach ($d['drops'] ?? [] as $c) unset($cities[$key($c)]);
+        }
+        foreach ($d['done'] ?? [] as $t) $sh[$key($t)] = $t;
+        foreach ($d['done_cities'] ?? [] as $t) $cities[$key($t)] = $t;
+    }
+    $out = [];
+    foreach ($sh as $k => $t) $out[] = ['t' => 's', 'nr' => $nrSh[$k] ?? 0, 'level' => seasonShLevel($t[0], $t[1])] + seasonShPos($plan['crop'], $t[0], $t[1]);
+    foreach ($cities as $k => $t) $out[] = ['t' => 'c', 'nr' => $nrCity[$k] ?? 0, 'level' => seasonCityLevel($t[0], $t[1])] + seasonCityPos($plan['crop'], $t[0], $t[1]);
+    return $out;
 }
 
 /** Fuer Mitglieder nur, was der Tag braucht (keine Warnungen, keine Rasterkoordinaten). */
@@ -396,6 +437,8 @@ function handleSeasonPlans(PDO $pdo, string $alliance): never {
             'title'    => $plan['title'],
             'current'  => $caller['full'] ? $current : seasonPublicDay($current),
             'is_today' => $current !== null && $current['date'] === $today,
+            'overdue'  => $current !== null && $current['date'] < $today,
+            'owned'    => seasonPlanOwned($plan, $idx, $today),
             'has_base' => $plan['base_image'] !== '',
             'marker'   => $plan['crop'] ? seasonMarker($plan['crop']) : null,
         ];

@@ -2305,3 +2305,5 @@ body.nav-compact .cs-mobile-only { display: flex !important; }
 .s7-ed-dayacts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .s7-ed-act { background: none; border: 1px dashed var(--line2); border-radius: 6px; color: var(--soft); cursor: pointer; font-size: 12px; padding: 3px 8px; min-height: 28px; }
 .s7-ed-act:hover { color: var(--text); border-color: var(--gold); }
+.s7-now.is-overdue { border-color: #ff9b4a; }
+.s7-overdue-hint { margin: 4px 0 8px; font-size: 13px; color: #ffb36b; }

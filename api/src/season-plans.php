@@ -247,6 +247,8 @@ function seasonFilePlans(string $alliance): array {
                     'model' => is_array($plan['model'] ?? null) ? $plan['model'] : null,
                     'days' => is_array($plan['days'] ?? null) ? $plan['days'] : [],
                     'source' => 'file',
+                    // 'planspiel' = zweite Version zum Durchspielen (nur R4/R5), der gueltige Plan hat keine
+                    'variant' => (string)($plan['variant'] ?? ''),
                 ];
             }
         }
@@ -353,10 +355,11 @@ function seasonDayOpen(array $day): bool {
 /**
  * Aktueller Tag: zuerst der frueheste vergangene Tag mit noch Offenem (erst die alten Ziele schaffen,
  * dann kommen die neuen), sonst heute bzw. der naechste anstehende; null, wenn der Plan vorbei ist.
+ * $backlog = false (Planspiel): nur nach Datum, dort wird nichts bestaetigt.
  */
-function seasonPlanCurrentIndex(array $days, string $today): ?int {
+function seasonPlanCurrentIndex(array $days, string $today, bool $backlog = true): ?int {
     foreach ($days as $i => $d) {
-        if ($d['date'] < $today && seasonDayOpen($d)) return $i;
+        if ($backlog && $d['date'] < $today && seasonDayOpen($d)) return $i;
         if ($d['date'] >= $today) return $i;
     }
     return null;
@@ -430,11 +433,14 @@ function handleSeasonPlans(PDO $pdo, string $alliance): never {
     $today = seasonPlanToday();
     $out = [];
     foreach (seasonPlansForAlliance($pdo, $alliance) as $plan) {
-        $idx = seasonPlanCurrentIndex($plan['days'], $today);
+        $variant = $plan['variant'] ?? '';
+        if ($variant !== '' && !$caller['full']) continue; // Mitglieder sehen nur den gueltigen Plan
+        $idx = seasonPlanCurrentIndex($plan['days'], $today, $variant === '');
         $current = $idx === null ? null : $plan['days'][$idx];
         $item = [
             'id'       => $plan['id'],
             'title'    => $plan['title'],
+            'variant'  => $variant,
             'current'  => $caller['full'] ? $current : seasonPublicDay($current),
             'is_today' => $current !== null && $current['date'] === $today,
             'overdue'  => $current !== null && $current['date'] < $today,

@@ -870,7 +870,8 @@
     "s_s7_s7_plan": "🏰 S7 Plan",
     "s_s7_s7_plan_2": "S7 Plan",
     "s_s7_zum_plan": "Zum Plan →",
-    "s_s7_alle_legen_gleich_schnell_zu": "Alle legen gleich schnell zu: im Schnitt +{n} Resi pro Tag. Die Hochrechnung rechnet das ab dem letzten Eintrag jedes Spielers weiter."
+    "s_s7_alle_legen_gleich_schnell_zu": "Alle legen gleich schnell zu: im Schnitt +{n} Resi pro Tag. Die Hochrechnung rechnet das ab dem letzten Eintrag jedes Spielers weiter.",
+    "s_s7_planspiel_version_2_nur_zum_vergleichen": "Planspiel / Version 2 – nur zum Vergleichen. Gültig ist der Plan darüber; Mitglieder sehen nur den."
   },
   "prefixes": {
     "Fehler beim Laden der Wocheneinträge: ": "Fehler beim Laden der Wocheneinträge: ",

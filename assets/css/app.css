@@ -2307,3 +2307,6 @@ body.nav-compact .cs-mobile-only { display: flex !important; }
 .s7-ed-act:hover { color: var(--text); border-color: var(--gold); }
 .s7-now.is-overdue { border-color: #ff9b4a; }
 .s7-overdue-hint { margin: 4px 0 8px; font-size: 13px; color: #ffb36b; }
+/* S7 Plan – Planspiel (zweite Version, nur R4/R5) */
+.s7-plan-variant { border: 1px dashed #b388ff; }
+.s7-variant-note { margin: 0 0 10px; padding: 6px 10px; border-radius: 6px; background: rgba(179,136,255,0.12); color: #d1b3ff; font-size: 13px; }

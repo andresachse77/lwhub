@@ -870,7 +870,8 @@
     "s_s7_s7_plan": "🏰 S7 Plan",
     "s_s7_s7_plan_2": "S7 Plan",
     "s_s7_zum_plan": "To the plan →",
-    "s_s7_alle_legen_gleich_schnell_zu": "Everyone gains at the same pace: on average +{n} resi per day. The projection continues from each player's latest entry."
+    "s_s7_alle_legen_gleich_schnell_zu": "Everyone gains at the same pace: on average +{n} resi per day. The projection continues from each player's latest entry.",
+    "s_s7_planspiel_version_2_nur_zum_vergleichen": "Planning game / version 2 – for comparison only. The plan above is the valid one; members only see that one."
   },
   "prefixes": {
     "Fehler beim Laden der Wocheneinträge: ": "Error loading weekly entries: ",

@@ -171,7 +171,7 @@ function s7CurrentHtml(plan, withMap = false) {
   }
   // overdue: ein vergangener Tag ist noch nicht geschafft – erst der, dann geht es mit dem Plan weiter
   const when = plan.overdue ? tr('Noch offen') : plan.is_today ? tr('Heute') : tr('Als Nächstes');
-  const chips = s7Chips(day, plan.id);
+  const chips = s7Chips(day, plan.variant ? null : plan.id); // im Planspiel nichts bestaetigen
   return `<div class="s7-now${plan.is_today ? ' is-today' : ''}${plan.overdue ? ' is-overdue' : ''}">
     <div class="s7-now-when">${escHtml(when)} · ${s7WeekdayLabel(day)} <span class="s7-date">${escHtml(s7FormatDate(day.date))}</span></div>
     ${plan.overdue ? `<div class="s7-overdue-hint">${escHtml(tr('Diese Ziele sind noch nicht geschafft. Erst wenn sie erledigt sind, geht es mit dem Plan weiter.'))}</div>` : ''}
@@ -269,7 +269,7 @@ async function s7DrawOverview(plan) {
 }
 
 function s7FullPlanHtml(plan) {
-  const days = (plan.days || []).map((d) => s7DayRowHtml(d, s7Data.today, plan.id)).join('');
+  const days = (plan.days || []).map((d) => s7DayRowHtml(d, s7Data.today, plan.variant ? null : plan.id)).join('');
   const image = plan.has_image ? `
       <figure class="s7-figure">
         <img class="s7-img" id="s7-img-${escHtml(plan.id)}" alt="${escHtml(plan.title)}" data-action="s7ToggleImage" data-args="${lwArgs(LW_EL)}">
@@ -283,9 +283,11 @@ function s7FullPlanHtml(plan) {
   const edit = plan.model && typeof window.s7EditorOpen === 'function'
     ? `<button class="flt" type="button" data-action="s7EditorOpen" data-args="${lwArgs(plan.id)}">✏ ${escHtml(tr('Bearbeiten'))}</button>` : '';
   const meta = plan.versions ? `<span class="panel-sub">${escHtml(trf('in der App geändert · {n} Version(en)', { n: plan.versions }))}</span>` : '';
+  const variant = plan.variant ? `<div class="s7-variant-note">🧪 ${escHtml(tr('Planspiel / Version 2 – nur zum Vergleichen. Gültig ist der Plan darüber; Mitglieder sehen nur den.'))}</div>` : '';
   return `
-    <section class="panel s7-plan s7-plan-full" id="s7-plan-${escHtml(plan.id)}">
+    <section class="panel s7-plan s7-plan-full${plan.variant ? ' s7-plan-variant' : ''}" id="s7-plan-${escHtml(plan.id)}">
       <div class="panel-head s7-plan-head"><div class="s7-plan-title">${escHtml(plan.title)}</div>${meta}${edit}</div>
+      ${variant}
       ${s7CurrentHtml(plan, true)}
       <div class="s7-full-grid${hasFig ? '' : ' s7-no-image'}">
         ${image}
@@ -420,9 +422,10 @@ function s7RenderMeCard() {
   if (!s7HasPlan()) { card.hidden = true; content.innerHTML = ''; return; }
   const sub = document.getElementById('me-s7-sub');
   if (sub) sub.textContent = tr('Was heute ansteht') + ' · ' + s7FormatDate(s7Data.today);
-  content.innerHTML = s7Data.plans.map((plan) => `
+  const valid = s7Data.plans.filter((p) => !p.variant); // Planspiel nicht in Mein Bereich
+  content.innerHTML = valid.map((plan) => `
     <div class="s7-me-plan">
-      ${s7Data.plans.length > 1 ? `<div class="s7-plan-title">${escHtml(plan.title)}</div>` : ''}
+      ${valid.length > 1 ? `<div class="s7-plan-title">${escHtml(plan.title)}</div>` : ''}
       ${s7CurrentHtml(plan)}
     </div>`).join('');
   card.hidden = false;

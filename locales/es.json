@@ -861,7 +861,8 @@
     "s_s7_s7_plan": "🏰 Plan S7",
     "s_s7_s7_plan_2": "Plan S7",
     "s_s7_zum_plan": "Al plan →",
-    "s_s7_alle_legen_gleich_schnell_zu": "Todos suben al mismo ritmo: de media +{n} resi por día. La proyección sigue desde la última entrada de cada jugador."
+    "s_s7_alle_legen_gleich_schnell_zu": "Todos suben al mismo ritmo: de media +{n} resi por día. La proyección sigue desde la última entrada de cada jugador.",
+    "s_s7_planspiel_version_2_nur_zum_vergleichen": "Simulación / versión 2 – solo para comparar. El plan válido es el de arriba; los miembros solo ven ese."
   },
   "prefixes": {
     "Fehler beim Laden der Wocheneinträge: ": "Error al cargar entradas semanales: ",

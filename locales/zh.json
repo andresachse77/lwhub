@@ -861,7 +861,8 @@
     "s_s7_s7_plan": "🏰 S7 计划",
     "s_s7_s7_plan_2": "S7 计划",
     "s_s7_zum_plan": "查看计划 →",
-    "s_s7_alle_legen_gleich_schnell_zu": "所有人增长速度相同：平均每天 +{n} 抗性。推算从每位玩家的最新记录开始。"
+    "s_s7_alle_legen_gleich_schnell_zu": "所有人增长速度相同：平均每天 +{n} 抗性。推算从每位玩家的最新记录开始。",
+    "s_s7_planspiel_version_2_nur_zum_vergleichen": "推演 / 第 2 版 – 仅供比较。有效的是上方的计划；成员只能看到那个。"
   },
   "prefixes": {
     "Fehler beim Laden der Wocheneinträge: ": "加载周条目时出错：",

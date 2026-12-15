@@ -63,14 +63,19 @@
   window.lwLogError = lwLogError;
 
   window.addEventListener('error', (ev) => {
-    // Bild/Script nicht geladen: ev.target ist das Element, keine Fehlermeldung
+    // Ein Element (Bild, Script, Stylesheet …) meldet einen Ladefehler: ev.target ist das Element, keine Meldung.
+    // Bilder mit blob:-Adresse (S7-Karte) sind die eigenen und kommen mit, fremde Bilder (Avatare) nicht.
     const t = ev.target;
-    if (t && t !== window && (t.src || t.href)) {
-      if (t.tagName === 'SCRIPT' || t.tagName === 'LINK') lwLogError('load', `${t.tagName} nicht geladen: ${t.src || t.href}`);
+    if (t && t !== window && t.nodeType === 1) {
+      const src = String(t.currentSrc || t.src || t.href || '');
+      if (t.tagName === 'IMG' && src && !src.startsWith('blob:') && !src.startsWith(location.origin)) return;
+      const desc = t.tagName.toLowerCase() + (t.id ? '#' + t.id : '') + (t.className && typeof t.className === 'string' ? '.' + t.className.trim().split(/\s+/).join('.') : '');
+      lwLogError('load', `${desc} nicht geladen`, `src=${src.slice(0, 300) || '(leer)'}`);
       return;
     }
     const where = ev.filename ? `${ev.filename}:${ev.lineno}:${ev.colno}` : '';
-    lwLogError('error', ev.message || 'Fehler', [where, ev.error?.stack || ''].filter(Boolean).join('\n'));
+    const what = ev.message ? '' : `ohne Meldung: ${ev.constructor?.name || '?'}, Ziel ${t === window ? 'window' : (t?.constructor?.name || String(t))}`;
+    lwLogError('error', ev.message || 'Fehler ohne Meldung', [where, what, ev.error?.stack || ''].filter(Boolean).join('\n'));
   }, true);
 
   window.addEventListener('unhandledrejection', (ev) => {

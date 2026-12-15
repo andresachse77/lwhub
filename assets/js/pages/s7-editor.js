@@ -38,7 +38,8 @@ function s7EdAddDays(iso, n) {
 
 function s7EdLabel(iso) {
   const d = new Date(iso + 'T12:00:00Z');
-  return ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][d.getUTCDay()] + ' ' + d.getUTCDate() + '.' + (d.getUTCMonth() + 1) + '.';
+  const wd = d.toLocaleDateString(document.documentElement.lang || 'de', { weekday: 'short', timeZone: 'UTC' });
+  return wd + ' ' + d.getUTCDate() + '.' + (d.getUTCMonth() + 1) + '.';
 }
 
 // Wie seasonBuildDays (PHP): je Tag Bestand nach dem Tag, Nummern, Warnungen

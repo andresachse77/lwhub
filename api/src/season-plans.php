@@ -641,45 +641,64 @@ function seasonResiSummary(PDO $pdo, string $alliance, array $rows, string $toda
         $byPlayer[$r['player_id']]['points'][] = ['date' => $r['log_date'], 'resi' => (int)$r['resi']];
     }
     $day = static fn(string $d): int => intdiv((int)strtotime($d . ' 00:00:00 UTC'), 86400);
+    $todayN = $day($today);
+    // Steigung je Tag: alle legen gleich schnell zu, nur der Startwert ist verschieden (z. B. weniger
+    // Kartenpakete). Darum eine gemeinsame Steigung aus allen Spielern mit mind. zwei Eintraegen
+    // (kleinste Quadrate je Spieler um seinen eigenen Mittelwert, zusammengefasst), letzte 14 Tage.
+    $num = 0.0; $den = 0.0;
     $players = [];
     foreach ($byPlayer as $id => $p) {
-        $last = end($p['points']);
-        // Steigung je Tag (kleinste Quadrate) aus den letzten 14 Tagen vor dem letzten Eintrag
-        $recent = array_values(array_filter($p['points'], static fn($pt) => $day($last['date']) - $day($pt['date']) <= SEASON_RESI_TREND_DAYS));
-        $slope = null;
+        $pts = $p['points'];
+        usort($pts, static fn($a, $b) => strcmp($a['date'], $b['date']));
+        $last = end($pts);
+        $recent = array_values(array_filter($pts, static fn($pt) => $day($last['date']) - $day($pt['date']) <= SEASON_RESI_TREND_DAYS));
+        $own = null;
         if (count($recent) >= 2) {
-            $n = count($recent);
             $xs = array_map(static fn($pt) => $day($pt['date']), $recent);
             $ys = array_column($recent, 'resi');
-            $mx = array_sum($xs) / $n; $my = array_sum($ys) / $n;
-            $num = 0.0; $den = 0.0;
-            foreach ($xs as $i => $x) { $num += ($x - $mx) * ($ys[$i] - $my); $den += ($x - $mx) ** 2; }
-            if ($den > 0) $slope = $num / $den;
+            $mx = array_sum($xs) / count($xs); $my = array_sum($ys) / count($ys);
+            $pn = 0.0; $pd = 0.0;
+            foreach ($xs as $i => $x) { $pn += ($x - $mx) * ($ys[$i] - $my); $pd += ($x - $mx) ** 2; }
+            $num += $pn; $den += $pd;
+            if ($pd > 0) $own = $pn / $pd;
         }
+        // Stand heute: letzter Eintrag bis heute (ein Wert fuer morgen zaehlt erst ab morgen)
+        $now = null;
+        foreach ($pts as $pt) if ($day($pt['date']) <= $todayN) $now = $pt;
         $players[] = ['id' => $id, 'name' => $p['name'], 'resi' => $last['resi'], 'date' => $last['date'],
-                      'per_day' => $slope !== null ? round($slope, 1) : null, 'points' => $p['points']];
+                      'per_day' => $own !== null ? round($own, 1) : null, 'points' => $pts, 'now' => $now];
     }
+    $slope = $den > 0 ? $num / $den : null;
     usort($players, static fn($a, $b) => $b['resi'] <=> $a['resi']);
 
     $levels = [];
     foreach (seasonResiRequirements($pdo, $alliance) as $level => $need) {
+        // bis SEASON_RESI_TOLERANCE unter dem Wert ist der Waechter schon zu schaffen (14.12.: 4.500 von 5.000)
+        $goal = $need - SEASON_RESI_TOLERANCE;
         $reached = false; $eta = null;
         foreach ($players as $p) {
-            // bis SEASON_RESI_TOLERANCE unter dem Wert ist der Waechter schon zu schaffen (14.12.: 4.500 von 5.000)
-            $goal = $need - SEASON_RESI_TOLERANCE;
-            if ($p['resi'] >= $goal) { $reached = true; break; }
-            if ($p['per_day'] !== null && $p['per_day'] > 0) {
-                $days = (int)ceil(($goal - $p['resi']) / $p['per_day']);
-                $date = gmdate('Y-m-d', ($day($p['date']) + $days) * 86400);
-                if ($eta === null || $date < $eta) $eta = $date;
+            if ($p['now'] !== null && $p['now']['resi'] >= $goal) { $reached = true; break; }
+            $date = null;
+            foreach ($p['points'] as $pt) {                       // eingetragener (auch kuenftiger) Wert reicht
+                if ($pt['resi'] >= $goal) { $date = $pt['date']; break; }
             }
+            if ($date === null && $slope !== null && $slope > 0) { // sonst gemeinsame Steigung ab dem letzten Wert
+                $last = end($p['points']);
+                $date = gmdate('Y-m-d', ($day($last['date']) + (int)ceil(($goal - $last['resi']) / $slope)) * 86400);
+            }
+            if ($date !== null && ($eta === null || $date < $eta)) $eta = $date;
         }
         $levels[] = ['level' => $level, 'resi' => $need, 'reached' => $reached, 'eta' => $reached ? null : $eta];
     }
 
-    $best = $players ? ['resi' => $players[0]['resi'], 'date' => $players[0]['date']] : null;
-    if ($best && $withPlayers) $best['name'] = $players[0]['name'];
-    return ['best' => $best, 'levels' => $levels, 'tolerance' => SEASON_RESI_TOLERANCE, 'players' => $withPlayers ? $players : []];
+    $bestNow = null;
+    foreach ($players as $p) if ($p['now'] !== null && ($bestNow === null || $p['now']['resi'] > $bestNow['resi'])) $bestNow = $p['now'] + ['name' => $p['name']];
+    $best = $bestNow ? ['resi' => $bestNow['resi'], 'date' => $bestNow['date']] : null;
+    if ($best && $withPlayers) $best['name'] = $bestNow['name'];
+    foreach ($players as &$p) unset($p['now']);
+    unset($p);
+    return ['best' => $best, 'levels' => $levels, 'tolerance' => SEASON_RESI_TOLERANCE,
+            'per_day' => $slope !== null ? round($slope, 1) : null, 'players' => $withPlayers ? $players : []];
 }
 
 /** POST /s7-resi {player, resi (leer = Eintrag loeschen), date?} – nur R4/R5. */

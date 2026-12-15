@@ -33,8 +33,15 @@ function s7FormatDate(iso) {
   return m ? `${m[3]}.${m[2]}.${m[1]}` : String(iso || '');
 }
 
+// Wochentag + Tag in der App-Sprache (day.label vom Server ist deutsch)
 function s7WeekdayLabel(day) {
-  return escHtml(day.label || s7FormatDate(day.date));
+  try {
+    const d = new Date(`${day.date}T12:00:00Z`);
+    const wd = d.toLocaleDateString(document.documentElement.lang || 'de', { weekday: 'short', timeZone: 'UTC' });
+    return escHtml(`${wd} ${d.getUTCDate()}.`);
+  } catch (_) {
+    return escHtml(day.label || s7FormatDate(day.date));
+  }
 }
 
 // planId: R4/R5 koennen heute Einnahmen per Tipp bestaetigen (s7QuickDone in pages/s7-editor.js)
@@ -123,6 +130,7 @@ function s7ResiPanelHtml() {
       <div class="panel-head"><div class="s7-plan-title">🛡 ${escHtml(tr('Resi-Stand'))}</div></div>
       <div class="s7-resi-best">${best}</div>
       <div class="s7-chips">${levels}</div>
+      ${resi.per_day > 0 ? `<div class="s7-resi-hint">${escHtml(trf('Alle legen gleich schnell zu: im Schnitt +{n} Resi pro Tag. Die Hochrechnung rechnet das ab dem letzten Eintrag jedes Spielers weiter.', { n: s7Num(Math.round(resi.per_day)) }))}</div>` : ''}
       ${r4}
     </section>`;
 }

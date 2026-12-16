@@ -1,7 +1,7 @@
 {
  "nxu1": {
-  "title": "nxu1 – Season 7 Planspiel 3 (Version 3)",
-  "image": "nxu1-planspiel3.png",
+  "title": "nxu1 – Season 7 Route (Version 3)",
+  "image": "nxu1-route-v3.png",
   "base_image": "nxu1-karte.jpg",
   "crop": [
    1432,
@@ -25,7 +25,18 @@
      ],
      "cities": [],
      "release": [],
-     "drops": []
+     "drops": [],
+     "done": [
+      [
+       12,
+       8
+      ],
+      [
+       12,
+       9
+      ]
+     ],
+     "done_cities": []
     },
     {
      "date": "2026-12-15",
@@ -41,7 +52,18 @@
      ],
      "cities": [],
      "release": [],
-     "drops": []
+     "drops": [],
+     "done": [
+      [
+       12,
+       10
+      ],
+      [
+       12,
+       11
+      ]
+     ],
+     "done_cities": []
     },
     {
      "date": "2026-12-16",
@@ -1015,12 +1037,11 @@
     "city_count": 8,
     "summary": "Städte 11 (Lv.4) + 12 (Lv.4) · abgeben: 23 an zpa · Städte 1 + 2 zurückgeben"
    }
-  ],
-  "variant": "planspiel"
+  ]
  },
  "nxu2": {
-  "title": "nxu2 – Season 7 Planspiel 3 (Version 3)",
-  "image": "nxu2-planspiel3.png",
+  "title": "nxu2 – Season 7 Route (Version 3)",
+  "image": "nxu2-route-v3.png",
   "base_image": "nxu2-planspiel-karte.jpg",
   "crop": [
    1069,
@@ -1044,7 +1065,18 @@
      ],
      "cities": [],
      "release": [],
-     "drops": []
+     "drops": [],
+     "done": [
+      [
+       9,
+       12
+      ],
+      [
+       10,
+       12
+      ]
+     ],
+     "done_cities": []
     },
     {
      "date": "2026-12-15",
@@ -1060,7 +1092,18 @@
      ],
      "cities": [],
      "release": [],
-     "drops": []
+     "drops": [],
+     "done": [
+      [
+       11,
+       12
+      ],
+      [
+       12,
+       12
+      ]
+     ],
+     "done_cities": []
     },
     {
      "date": "2026-12-16",
@@ -1904,7 +1947,6 @@
     "city_count": 8,
     "summary": "abgeben: 14 an zpa, 15 an zpa"
    }
-  ],
-  "variant": "planspiel"
+  ]
  }
 }

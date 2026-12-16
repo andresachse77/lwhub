@@ -878,8 +878,8 @@
     "s_s7_act_gerechnet_ab_ist_stand": "Calculado desde el estado real",
     "s_s7_act_caption": "Verde = estado real, borde naranja = fuera del plan, rojo discontinuo = según el plan debería ser nuestro pero falta, en color con nombre = otra alianza, blanco = objetivos de este día · toca para ampliar",
     "s_s7_act_stand_t_s_c": "Estado {t} · {s} fortalezas · {c} ciudades",
-    "s_s7_act_noch_nicht_eingetragen": "Aún sin introducir – hasta entonces cuentan las marcas del plan.",
-    "s_s7_act_hint": "Toca lo que realmente tenemos ahora (fortalezas y ciudades), también casillas fuera del plan. Se guarda al instante y vale para todos los planes y simulaciones: mapa y avisos se calculan desde hoy con este estado. Verde = nuestro, amarillo = ciudad, rojo discontinuo = nuestro según el plan válido pero no introducido.",
+    "s_s7_act_noch_nicht_eingetragen": "Aún no hay casillas de otras alianzas.",
+    "s_s7_act_hint": "Aquí solo van casillas de otras alianzas. Lo que tenemos sale de las marcas del plan (hecho); lo que Nxu1 o Nxu2 ha marcado aparece solo con su nombre. Se guarda al instante y vale para Nxu1, Nxu2 y todos los planes: mapa y avisos lo usan desde hoy.",
     "s_s7_act_aus_haken_uebernehmen": "Tomar de las marcas",
     "s_s7_act_alles_leeren": "Vaciar todo",
     "s_s7_act_karte_schliessen": "Cerrar mapa",
@@ -895,8 +895,9 @@
     "s_s7_act_besitzer": "Tocar asigna dueño:",
     "s_s7_act_wir": "Nosotros",
     "s_s7_act_andere_allianz": "Otra alianza",
-    "s_s7_act_hint_fremd": "Casillas de otras alianzas: elige el nombre arriba y toca. Tocar de nuevo con el mismo nombre la deja libre. Las casillas ajenas valen para todas nuestras alianzas del mapa; lo que tienen Nxu1 o Nxu2 viene automáticamente de su estado real.",
-    "s_s7_act_name_allianz": "Nombre de la alianza (p. ej. una etiqueta como ZpA):"
+    "s_s7_act_hint_fremd": "Elige el nombre arriba y toca. Tocar de nuevo con el mismo nombre la deja libre.",
+    "s_s7_act_name_allianz": "Nombre de la alianza (p. ej. una etiqueta como ZpA):",
+    "s_s7_act_aus_haken_aendern": "Esta casilla sale de las marcas del plan (hecho). Cámbiala allí."
   },
   "prefixes": {
     "Fehler beim Laden der Wocheneinträge: ": "Error al cargar entradas semanales: ",

@@ -887,8 +887,8 @@
     "s_s7_act_gerechnet_ab_ist_stand": "Calculated from the current state",
     "s_s7_act_caption": "Green = current state, orange border = not in the plan, red dashed = should be ours per plan but is missing, coloured with name = other alliance, white = targets for this day · tap to enlarge",
     "s_s7_act_stand_t_s_c": "As of {t} · {s} strongholds · {c} cities",
-    "s_s7_act_noch_nicht_eingetragen": "Not entered yet – until then the ticks in the plan count.",
-    "s_s7_act_hint": "Tap what we actually hold right now (strongholds and cities), including tiles outside the plan. Saves immediately and applies to all plans and planning games: map and warnings are calculated from this state from today on. Green = held, yellow = city, red dashed = ours per the valid plan but not entered.",
+    "s_s7_act_noch_nicht_eingetragen": "No tiles of other alliances entered yet.",
+    "s_s7_act_hint": "Only tiles of other alliances go here. What we hold comes from the checkmarks in the plan (done); what Nxu1 or Nxu2 has checked shows up automatically with its name. Saves right away and applies to Nxu1 and Nxu2 and all plans: map and warnings use it from today.",
     "s_s7_act_aus_haken_uebernehmen": "Take over from ticks",
     "s_s7_act_alles_leeren": "Clear all",
     "s_s7_act_karte_schliessen": "Close map",
@@ -904,8 +904,9 @@
     "s_s7_act_besitzer": "Tapping sets owner:",
     "s_s7_act_wir": "Us",
     "s_s7_act_andere_allianz": "Other alliance",
-    "s_s7_act_hint_fremd": "Tiles of other alliances: pick the name above, then tap. Tapping again with the same name frees the tile. Other alliances' tiles apply to all our alliances on the map; what Nxu1 or Nxu2 holds comes automatically from their actual state.",
-    "s_s7_act_name_allianz": "Alliance name (e.g. a tag like ZpA):"
+    "s_s7_act_hint_fremd": "Pick the name above, then tap. Tapping again with the same name frees the tile.",
+    "s_s7_act_name_allianz": "Alliance name (e.g. a tag like ZpA):",
+    "s_s7_act_aus_haken_aendern": "This tile comes from the checkmarks in the plan (done). Change it there."
   },
   "prefixes": {
     "Fehler beim Laden der Wocheneinträge: ": "Error loading weekly entries: ",

@@ -878,8 +878,8 @@
     "s_s7_act_gerechnet_ab_ist_stand": "按实际状态计算",
     "s_s7_act_caption": "绿色 = 实际状态，橙色边框 = 计划外，红色虚线 = 按计划应已占领但缺少，带名称的彩色 = 其他联盟，白色 = 当天目标 · 点击放大",
     "s_s7_act_stand_t_s_c": "{t} · {s} 个据点 · {c} 座城市",
-    "s_s7_act_noch_nicht_eingetragen": "尚未填写 – 在此之前以计划中的勾选为准。",
-    "s_s7_act_hint": "点选我们当前实际占有的格子（据点和城市），包括计划外的格子。立即保存，适用于所有计划和推演：地图和警告从今天起按此状态计算。绿色 = 已占有，黄色 = 城市，红色虚线 = 按有效计划应已占有但未填写。",
+    "s_s7_act_noch_nicht_eingetragen": "尚未录入其他联盟的格子。",
+    "s_s7_act_hint": "这里只填其他联盟的格子。我们占领的格子来自计划中的勾选（已完成）；Nxu1 或 Nxu2 勾选的格子会自动以其名称显示。立即保存，对 Nxu1、Nxu2 和所有计划生效：地图和警告从今天起据此计算。",
     "s_s7_act_aus_haken_uebernehmen": "从勾选导入",
     "s_s7_act_alles_leeren": "全部清空",
     "s_s7_act_karte_schliessen": "关闭地图",
@@ -895,8 +895,9 @@
     "s_s7_act_besitzer": "点选设为所有者：",
     "s_s7_act_wir": "我方",
     "s_s7_act_andere_allianz": "其他联盟",
-    "s_s7_act_hint_fremd": "其他联盟的格子：先在上方选择名称，再点选。用同一名称再点一次即恢复为空。其他联盟的格子对我们在地图上的所有联盟通用；Nxu1 或 Nxu2 占领的格子自动取自其实际状态。",
-    "s_s7_act_name_allianz": "联盟名称（例如 ZpA 这样的标签）："
+    "s_s7_act_hint_fremd": "先在上方选择名称，再点选。用同一名称再点一次即恢复为空。",
+    "s_s7_act_name_allianz": "联盟名称（例如 ZpA 这样的标签）：",
+    "s_s7_act_aus_haken_aendern": "该格子来自计划中的勾选（已完成），请在计划中修改。"
   },
   "prefixes": {
     "Fehler beim Laden der Wocheneinträge: ": "加载周条目时出错：",

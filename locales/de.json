@@ -887,8 +887,8 @@
     "s_s7_act_gerechnet_ab_ist_stand": "Gerechnet ab dem Ist-Stand",
     "s_s7_act_caption": "Grün = Ist-Stand, orange umrandet = nicht im Plan, rot gestrichelt = laut Plan da, fehlt aber, farbig mit Namen = andere Allianz, weiß = Ziele dieses Tages · antippen zum Vergrößern",
     "s_s7_act_stand_t_s_c": "Stand {t} · {s} Strongholds · {c} Städte",
-    "s_s7_act_noch_nicht_eingetragen": "Noch nicht eingetragen – bis dahin zählen die Haken im Plan.",
-    "s_s7_act_hint": "Antippen, was wir gerade wirklich halten (Strongholds und Städte), auch Kacheln außerhalb des Plans. Speichert sofort und gilt für alle Pläne und Planspiele: Karte und Warnungen rechnen ab heute mit diesem Stand. Grün = gehalten, gelb = Stadt, rot gestrichelt = laut gültigem Plan da, aber nicht eingetragen.",
+    "s_s7_act_noch_nicht_eingetragen": "Noch keine Kacheln anderer Allianzen eingetragen.",
+    "s_s7_act_hint": "Hier stehen nur Kacheln anderer Allianzen. Was wir halten, kommt aus den Haken im Plan (erledigt); was Nxu1 bzw. Nxu2 abgehakt hat, steht automatisch mit ihrem Namen drin. Speichert sofort und gilt für Nxu1 und Nxu2 und alle Pläne: Karte und Warnungen rechnen ab heute damit.",
     "s_s7_act_aus_haken_uebernehmen": "Aus Haken übernehmen",
     "s_s7_act_alles_leeren": "Alles leeren",
     "s_s7_act_karte_schliessen": "Karte schließen",
@@ -904,8 +904,9 @@
     "s_s7_act_besitzer": "Antippen setzt Besitzer:",
     "s_s7_act_wir": "Wir",
     "s_s7_act_andere_allianz": "Andere Allianz",
-    "s_s7_act_hint_fremd": "Kacheln anderer Allianzen: oben den Namen wählen, dann antippen. Nochmal tippen mit demselben Namen macht die Kachel wieder frei. Fremde Kacheln gelten für alle unsere Allianzen auf der Karte; was Nxu1 bzw. Nxu2 hält, kommt automatisch aus deren Ist-Stand.",
-    "s_s7_act_name_allianz": "Name der Allianz (z. B. Tag wie ZpA):"
+    "s_s7_act_hint_fremd": "Oben den Namen wählen, dann antippen. Nochmal tippen mit demselben Namen macht die Kachel wieder frei.",
+    "s_s7_act_name_allianz": "Name der Allianz (z. B. Tag wie ZpA):",
+    "s_s7_act_aus_haken_aendern": "Diese Kachel kommt aus den Haken im Plan (erledigt). Dort ändern."
   },
   "prefixes": {
     "Fehler beim Laden der Wocheneinträge: ": "Fehler beim Laden der Wocheneinträge: ",

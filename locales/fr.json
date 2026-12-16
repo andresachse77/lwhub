@@ -878,8 +878,8 @@
     "s_s7_act_gerechnet_ab_ist_stand": "Calculé à partir de l’état réel",
     "s_s7_act_caption": "Vert = état réel, contour orange = hors plan, rouge en pointillés = prévu chez nous mais manquant, en couleur avec nom = autre alliance, blanc = objectifs du jour · toucher pour agrandir",
     "s_s7_act_stand_t_s_c": "État {t} · {s} bastions · {c} villes",
-    "s_s7_act_noch_nicht_eingetragen": "Pas encore saisi – en attendant, les coches du plan comptent.",
-    "s_s7_act_hint": "Touchez ce que nous tenons réellement (bastions et villes), y compris les cases hors plan. Enregistré immédiatement et valable pour tous les plans et simulations : carte et alertes partent de cet état à partir d’aujourd’hui. Vert = tenu, jaune = ville, rouge en pointillés = prévu chez nous dans le plan valable mais non saisi.",
+    "s_s7_act_noch_nicht_eingetragen": "Aucune case d’autres alliances saisie pour l’instant.",
+    "s_s7_act_hint": "Ici seulement les cases d’autres alliances. Ce que nous tenons vient des coches du plan (fait) ; ce que Nxu1 ou Nxu2 a coché apparaît automatiquement avec son nom. Enregistré tout de suite, valable pour Nxu1, Nxu2 et tous les plans : carte et alertes en tiennent compte dès aujourd’hui.",
     "s_s7_act_aus_haken_uebernehmen": "Reprendre des coches",
     "s_s7_act_alles_leeren": "Tout vider",
     "s_s7_act_karte_schliessen": "Fermer la carte",
@@ -895,8 +895,9 @@
     "s_s7_act_besitzer": "Toucher définit le propriétaire :",
     "s_s7_act_wir": "Nous",
     "s_s7_act_andere_allianz": "Autre alliance",
-    "s_s7_act_hint_fremd": "Cases d’autres alliances : choisir le nom en haut, puis toucher. Toucher à nouveau avec le même nom libère la case. Les cases étrangères valent pour toutes nos alliances sur la carte ; ce que tiennent Nxu1 ou Nxu2 vient automatiquement de leur état réel.",
-    "s_s7_act_name_allianz": "Nom de l’alliance (p. ex. un tag comme ZpA) :"
+    "s_s7_act_hint_fremd": "Choisir le nom en haut, puis toucher. Toucher à nouveau avec le même nom libère la case.",
+    "s_s7_act_name_allianz": "Nom de l’alliance (p. ex. un tag comme ZpA) :",
+    "s_s7_act_aus_haken_aendern": "Cette case vient des coches du plan (fait). La modifier là-bas."
   },
   "prefixes": {
     "Fehler beim Laden der Wocheneinträge: ": "Erreur lors du chargement des entrées hebdomadaires : ",

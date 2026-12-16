@@ -30,7 +30,7 @@ const LW_ACTIONS = new Set([
   'openGrantAdmin', 'openMemberMe', 'openMemberMeInApp', 'openTeamEditor', 'rejectAccessRequest', 'removeMember',
   'restorePlayer', 'revokeAdmin', 's7EdAddDay', 's7EdDeleteDay', 's7EdDragOver', 's7EdDragStart', 's7EdDrop', 's7EdPostpone', 's7EdShiftFrom', 's7EdToggleDone', 's7QuickDone', 's7EdMapClick', 's7EdRemove', 's7EdReset',
   's7EdSave', 's7EdSelectDay', 's7EdSetDate', 's7EdSetReleaseTo', 's7EdSetTitle', 's7EdUndo', 's7EditorClose', 's7EditorNewPlan',
-  's7EditorOpen', 's7ActualToggle', 's7ActualMapClick', 's7ActualFromDone', 's7ActualClear', 's7PickResiPlayer', 's7SaveResi', 's7SaveResiLevels', 's7ToggleImage', 'revokeApiToken', 'saveAllianceSettings', 'saveMeBeruf',
+  's7EditorOpen', 's7ActualToggle', 's7ActualMapClick', 's7ActualFromDone', 's7ActualClear', 's7ActualSetOwner', 's7ActualNewOwner', 's7PickResiPlayer', 's7SaveResi', 's7SaveResiLevels', 's7ToggleImage', 'revokeApiToken', 'saveAllianceSettings', 'saveMeBeruf',
   'saveTeams', 'selectEventView', 'setVerwaltungBeruf', 'showPage',
   'spendeImportFromScanner', 'spendeSet', 'spezialImportFromScanner', 'spezialSaveEvent', 'spezialSet', 'spezialSetNoEvent',
   'spezialToggleSkip', 'submitAccessRequest', 'submitCreate', 'submitCreateApiToken', 'submitEdit',

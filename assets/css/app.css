@@ -2299,6 +2299,22 @@ body.nav-compact .cs-mobile-only { display: flex !important; }
 .s7-act-tag { cursor: help; }
 .s7-act-bar { margin-top: 10px; }
 .s7-act-mapwrap { margin-top: 0; }
+.s7-act-label { font-size: 13px; color: var(--soft); }
+/* andere Allianzen im Ist-Stand, gleiche Reihenfolge wie S7_OWNER_COLORS in pages/s7.js */
+.s7-own { border-width: 2px; }
+.s7-own-0 { border-color: #ef6c00; }
+.s7-own-1 { border-color: #8e24aa; }
+.s7-own-2 { border-color: #1e88e5; }
+.s7-own-3 { border-color: #00897b; }
+.s7-own-4 { border-color: #d81b60; }
+.s7-own-5 { border-color: #6d4c41; }
+.s7-own.on { color: #fff; }
+.s7-own-0.on { background: #ef6c00; }
+.s7-own-1.on { background: #8e24aa; }
+.s7-own-2.on { background: #1e88e5; }
+.s7-own-3.on { background: #00897b; }
+.s7-own-4.on { background: #d81b60; }
+.s7-own-5.on { background: #6d4c41; }
 .s7-ed-grid { grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); }
 .s7-ed-day.is-today { box-shadow: none; }
 .s7-ed-day.is-active { border-color: var(--blue); box-shadow: 0 0 0 2px rgba(74,158,255,0.45); background: rgba(74,158,255,0.08); }

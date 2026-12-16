@@ -876,7 +876,7 @@
     "s_s7_act_ist_stand": "Estado real",
     "s_s7_act_passt_zum_plan": "coincide con el plan",
     "s_s7_act_gerechnet_ab_ist_stand": "Calculado desde el estado real",
-    "s_s7_act_caption": "Verde = estado real, borde naranja = fuera del plan, rojo discontinuo = según el plan debería ser nuestro pero falta, blanco = objetivos de este día · toca para ampliar",
+    "s_s7_act_caption": "Verde = estado real, borde naranja = fuera del plan, rojo discontinuo = según el plan debería ser nuestro pero falta, en color con nombre = otra alianza, blanco = objetivos de este día · toca para ampliar",
     "s_s7_act_stand_t_s_c": "Estado {t} · {s} fortalezas · {c} ciudades",
     "s_s7_act_noch_nicht_eingetragen": "Aún sin introducir – hasta entonces cuentan las marcas del plan.",
     "s_s7_act_hint": "Toca lo que realmente tenemos ahora (fortalezas y ciudades), también casillas fuera del plan. Se guarda al instante y vale para todos los planes y simulaciones: mapa y avisos se calculan desde hoy con este estado. Verde = nuestro, amarillo = ciudad, rojo discontinuo = nuestro según el plan válido pero no introducido.",
@@ -889,7 +889,14 @@
     "s_s7_act_ersetzen": "¿Sustituir el estado real por las marcas del plan válido?",
     "s_s7_act_aus_haken_uebernommen": "📍 Estado real tomado de las marcas",
     "s_s7_act_ganz_leeren": "¿Vaciar por completo el estado real?",
-    "s_s7_act_geleert": "📍 Estado real vaciado"
+    "s_s7_act_geleert": "📍 Estado real vaciado",
+    "s_s7_act_geplant_aber_besetzt": "planeado, pero ocupado",
+    "s_s7_act_n_fremde_kacheln": "{n} casillas ajenas",
+    "s_s7_act_besitzer": "Tocar asigna dueño:",
+    "s_s7_act_wir": "Nosotros",
+    "s_s7_act_andere_allianz": "Otra alianza",
+    "s_s7_act_hint_fremd": "Casillas de otras alianzas: elige el nombre arriba y toca. Tocar de nuevo con el mismo nombre la deja libre.",
+    "s_s7_act_name_allianz": "Nombre de la alianza (p. ej. una etiqueta como ZpA):"
   },
   "prefixes": {
     "Fehler beim Laden der Wocheneinträge: ": "Error al cargar entradas semanales: ",

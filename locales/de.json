@@ -885,7 +885,7 @@
     "s_s7_act_ist_stand": "Ist-Stand",
     "s_s7_act_passt_zum_plan": "passt zum Plan",
     "s_s7_act_gerechnet_ab_ist_stand": "Gerechnet ab dem Ist-Stand",
-    "s_s7_act_caption": "Grün = Ist-Stand, orange umrandet = nicht im Plan, rot gestrichelt = laut Plan da, fehlt aber, weiß = Ziele dieses Tages · antippen zum Vergrößern",
+    "s_s7_act_caption": "Grün = Ist-Stand, orange umrandet = nicht im Plan, rot gestrichelt = laut Plan da, fehlt aber, farbig mit Namen = andere Allianz, weiß = Ziele dieses Tages · antippen zum Vergrößern",
     "s_s7_act_stand_t_s_c": "Stand {t} · {s} Strongholds · {c} Städte",
     "s_s7_act_noch_nicht_eingetragen": "Noch nicht eingetragen – bis dahin zählen die Haken im Plan.",
     "s_s7_act_hint": "Antippen, was wir gerade wirklich halten (Strongholds und Städte), auch Kacheln außerhalb des Plans. Speichert sofort und gilt für alle Pläne und Planspiele: Karte und Warnungen rechnen ab heute mit diesem Stand. Grün = gehalten, gelb = Stadt, rot gestrichelt = laut gültigem Plan da, aber nicht eingetragen.",
@@ -898,7 +898,14 @@
     "s_s7_act_ersetzen": "Den Ist-Stand durch die Haken im gültigen Plan ersetzen?",
     "s_s7_act_aus_haken_uebernommen": "📍 Ist-Stand aus den Haken übernommen",
     "s_s7_act_ganz_leeren": "Ist-Stand ganz leeren?",
-    "s_s7_act_geleert": "📍 Ist-Stand geleert"
+    "s_s7_act_geleert": "📍 Ist-Stand geleert",
+    "s_s7_act_geplant_aber_besetzt": "geplant, aber besetzt",
+    "s_s7_act_n_fremde_kacheln": "{n} fremde Kacheln",
+    "s_s7_act_besitzer": "Antippen setzt Besitzer:",
+    "s_s7_act_wir": "Wir",
+    "s_s7_act_andere_allianz": "Andere Allianz",
+    "s_s7_act_hint_fremd": "Kacheln anderer Allianzen: oben den Namen wählen, dann antippen. Nochmal tippen mit demselben Namen macht die Kachel wieder frei.",
+    "s_s7_act_name_allianz": "Name der Allianz (z. B. Tag wie ZpA):"
   },
   "prefixes": {
     "Fehler beim Laden der Wocheneinträge: ": "Fehler beim Laden der Wocheneinträge: ",

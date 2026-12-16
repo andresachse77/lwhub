@@ -182,19 +182,35 @@ function s7CurrentHtml(plan, withMap = false) {
   </div>`;
 }
 
-// Ist-Stand gegen den Plan (plan.actual vom Server, je Kachel state ok/early/extra/missing): eine Zeile mit den
+// Farbe einer anderen Allianz im Ist-Stand (Karte und Knoepfe): feste fuer die bekannten, sonst nach dem Namen.
+// Index passt zu den Klassen .s7-own-0 … .s7-own-5 in app.css.
+const S7_OWNER_COLORS = ['#ef6c00', '#8e24aa', '#1e88e5', '#00897b', '#d81b60', '#6d4c41'];
+function s7OwnerIndex(by) {
+  const name = String(by || '').toLowerCase();
+  const known = { zpa: 0, wolf: 1, nxu1: 2, nxu2: 3 };
+  if (name in known) return known[name];
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  return h % S7_OWNER_COLORS.length;
+}
+function s7OwnerColor(by) { return S7_OWNER_COLORS[s7OwnerIndex(by)]; }
+
+// Ist-Stand gegen den Plan (plan.actual vom Server, je Kachel state ok/early/extra/missing/foreign): eine Zeile mit den
 // Abweichungen. early zaehlt nicht, wenn die Kachel ein Ziel des aktuellen Tages ist (dann ist sie nur schon erledigt).
 function s7ActualDiffHtml(plan) {
   if (!plan.actual) return '';
   const today = new Set([...(plan.current?.strongholds || []).map((s) => 's' + s.nr), ...(plan.current?.cities || []).map((c) => 'c' + c.nr)]);
-  const name = (x) => x.t === 's' ? `SH ${x.nr}` : `${tr('Stadt')} ${x.nr}`;
+  const name = (x) => (x.t === 's' ? `SH ${x.nr}` : `${tr('Stadt')} ${x.nr}`) + (x.by ? ` (${x.by})` : '');
   const list = (state, skip) => plan.actual.filter((x) => x.state === state && !(skip && today.has(x.t + x.nr))).map(name);
   const missing = list('missing'); const early = list('early', true);
   const extra = plan.actual.filter((x) => x.state === 'extra').length;
+  // andere Allianzen auf Kacheln, die wir heute oder spaeter nehmen wollen
+  const blocked = plan.actual.filter((x) => x.state === 'foreign' && x.nr).map(name);
   const parts = [];
   if (missing.length) parts.push(`<span class="s7-act-missing">${escHtml(tr('fehlt'))}: ${escHtml(missing.join(', '))}</span>`);
   if (early.length) parts.push(`<span class="s7-act-early">${escHtml(tr('vorgezogen'))}: ${escHtml(early.join(', '))}</span>`);
   if (extra) parts.push(`<span class="s7-act-extra">${escHtml(trf('nicht im Plan: {n}', { n: extra }))}</span>`);
+  if (blocked.length) parts.push(`<span class="s7-act-missing">${escHtml(tr('geplant, aber besetzt'))}: ${escHtml(blocked.join(', '))}</span>`);
   return `<div class="s7-act-diff${parts.length ? '' : ' is-ok'}">📍 ${escHtml(tr('Ist-Stand'))}: ${parts.length ? parts.join(' · ') : escHtml(tr('passt zum Plan'))}</div>`;
 }
 
@@ -386,13 +402,15 @@ async function s7DrawDayMap(plan) {
   const ownedLater = [];
   const inDay = new Set([...(day.strongholds || []).map((s) => 's' + s.nr), ...(day.cities || []).map((c) => 'c' + c.nr)]);
   const heldNow = new Set();
+  const blockedToday = []; // Ziele dieses Tages, die laut Ist-Stand eine andere Allianz haelt
   const owned = plan.actual || plan.owned || [];
   for (const o of owned) {
     if (o.x == null) continue;
-    if (o.state !== 'missing' && o.nr) heldNow.add(o.t + o.nr);
-    if (o.nr && inDay.has(o.t + o.nr)) continue;
+    if (o.state !== 'missing' && o.state !== 'foreign' && o.nr) heldNow.add(o.t + o.nr);
+    if (o.nr && inDay.has(o.t + o.nr)) { if (o.state === 'foreign') blockedToday.push(o); continue; }
     const w = (o.t === 's' ? m.sh_w : m.city) * W, h = (o.t === 's' ? m.sh_h : m.city) * W;
-    if (o.state === 'missing') box(o.x * W, o.y * H, w, h, 'rgba(198,40,40,0.18)', '#c62828', W * 0.005, [W * 0.008, W * 0.005]);
+    if (o.state === 'foreign') box(o.x * W, o.y * H, w, h, s7OwnerColor(o.by) + 'b0', s7OwnerColor(o.by), W * 0.004);
+    else if (o.state === 'missing') box(o.x * W, o.y * H, w, h, o.by ? s7OwnerColor(o.by) + '70' : 'rgba(198,40,40,0.18)', '#c62828', W * 0.005, [W * 0.008, W * 0.005]);
     else box(o.x * W, o.y * H, w, h, 'rgba(46,203,122,0.5)', o.state === 'extra' ? '#ef6c00' : '#1b8a4f', W * (o.state === 'extra' ? 0.006 : 0.004));
     ownedLater.push([o, w, h]);
   }
@@ -407,8 +425,13 @@ async function s7DrawDayMap(plan) {
     ctx.fillText(t, x, y);
   };
   for (const [o, w, h] of ownedLater) {
+    if (o.state === 'foreign') {
+      text(String(o.by).slice(0, 6), o.x * W, o.y * H - (o.nr ? h * 0.15 : 0), h * (o.t === 's' ? 0.42 : 0.3), s7OwnerColor(o.by));
+      if (o.nr) text(String(o.nr), o.x * W, o.y * H + h * 0.28, h * 0.3, '#333');
+      continue;
+    }
     const missing = o.state === 'missing';
-    const label = o.t === 's' ? (o.nr ? `${o.nr} ${missing ? '✗' : '✓'}` : '!') : `🏙${o.nr || '!'}`;
+    const label = (o.t === 's' ? (o.nr ? `${o.nr} ${missing ? '✗' : '✓'}` : '!') : `🏙${o.nr || '!'}`) + (missing && o.by ? ` ${String(o.by).slice(0, 6)}` : '');
     text(label, o.x * W, o.y * H, h * (o.t === 's' ? 0.55 : 0.4), missing ? '#c62828' : o.state === 'extra' ? '#a64300' : '#0d4d2b');
   }
   const lw = W * 0.006;
@@ -436,9 +459,14 @@ async function s7DrawDayMap(plan) {
     text('L' + s.level, x + w * 0.25, y - (st ? h * 0.2 : 0), h * 0.32, ok ? '#333' : '#eee');
     if (done) { box(x, y, w, h, 'rgba(46,203,122,0.35)', '#1b8a4f', lw * 1.5); text('✓', x + w * 0.25, y + h * 0.24, h * 0.42, '#1b8a4f'); } else if (st) text(st === 'ok' ? '✓' : st === 'soon' ? '~' : '✗', x + w * 0.25, y + h * 0.24, h * 0.3, st === 'ok' ? '#1b8a4f' : ok ? '#a66b00' : '#ffb3b3');
   }
+  for (const o of blockedToday) {
+    const w = (o.t === 's' ? m.sh_w : m.city) * W, h = (o.t === 's' ? m.sh_h : m.city) * W;
+    box(o.x * W, o.y * H, w * 1.08, h * 1.12, null, s7OwnerColor(o.by), lw * 1.6, [lw * 2, lw * 1.5]);
+    text(String(o.by).slice(0, 8), o.x * W, o.y * H - h * 0.62, h * 0.34, s7OwnerColor(o.by));
+  }
   if (cap) {
     cap.textContent = plan.actual
-      ? tr('Grün = Ist-Stand, orange umrandet = nicht im Plan, rot gestrichelt = laut Plan da, fehlt aber, weiß = Ziele dieses Tages · antippen zum Vergrößern')
+      ? tr('Grün = Ist-Stand, orange umrandet = nicht im Plan, rot gestrichelt = laut Plan da, fehlt aber, farbig mit Namen = andere Allianz, weiß = Ziele dieses Tages · antippen zum Vergrößern')
       : tr('Grün = schon gehalten, weiß = Ziele dieses Tages · antippen zum Vergrößern');
   }
 }

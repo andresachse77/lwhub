@@ -876,7 +876,7 @@
     "s_s7_act_ist_stand": "Stan faktyczny",
     "s_s7_act_passt_zum_plan": "zgodny z planem",
     "s_s7_act_gerechnet_ab_ist_stand": "Liczone od stanu faktycznego",
-    "s_s7_act_caption": "Zielony = stan faktyczny, pomarańczowa ramka = poza planem, czerwona przerywana = wg planu nasze, ale brakuje, biały = cele tego dnia · dotknij, aby powiększyć",
+    "s_s7_act_caption": "Zielony = stan faktyczny, pomarańczowa ramka = poza planem, czerwona przerywana = wg planu nasze, ale brakuje, kolor z nazwą = inny sojusz, biały = cele tego dnia · dotknij, aby powiększyć",
     "s_s7_act_stand_t_s_c": "Stan {t} · {s} twierdz · {c} miast",
     "s_s7_act_noch_nicht_eingetragen": "Jeszcze nie wpisano – do tego czasu liczą się odhaczenia w planie.",
     "s_s7_act_hint": "Dotknij tego, co faktycznie teraz trzymamy (twierdze i miasta), także pól poza planem. Zapisuje od razu i dotyczy wszystkich planów i symulacji: mapa i ostrzeżenia liczą od dziś od tego stanu. Zielony = nasze, żółty = miasto, czerwona przerywana = nasze wg obowiązującego planu, ale nie wpisane.",
@@ -889,7 +889,14 @@
     "s_s7_act_ersetzen": "Zastąpić stan faktyczny odhaczeniami z obowiązującego planu?",
     "s_s7_act_aus_haken_uebernommen": "📍 Stan faktyczny przejęty z odhaczeń",
     "s_s7_act_ganz_leeren": "Całkowicie wyczyścić stan faktyczny?",
-    "s_s7_act_geleert": "📍 Stan faktyczny wyczyszczony"
+    "s_s7_act_geleert": "📍 Stan faktyczny wyczyszczony",
+    "s_s7_act_geplant_aber_besetzt": "zaplanowane, ale zajęte",
+    "s_s7_act_n_fremde_kacheln": "{n} pól innych",
+    "s_s7_act_besitzer": "Dotknięcie ustawia właściciela:",
+    "s_s7_act_wir": "My",
+    "s_s7_act_andere_allianz": "Inny sojusz",
+    "s_s7_act_hint_fremd": "Pola innych sojuszy: wybierz nazwę u góry, potem dotknij. Ponowne dotknięcie z tą samą nazwą zwalnia pole.",
+    "s_s7_act_name_allianz": "Nazwa sojuszu (np. tag jak ZpA):"
   },
   "prefixes": {
     "Fehler beim Laden der Wocheneinträge: ": "Błąd podczas ładowania wpisów tygodniowych: ",

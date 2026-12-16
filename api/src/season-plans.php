@@ -139,6 +139,7 @@ function seasonCleanModel(mixed $model): array {
  * Bestand (held/max) und Warnungen nach den Spielregeln (angrenzend, max. Kacheln, max. 8 Staedte).
  * $actual + $from: ab Tag $from mit dem Ist-Stand ({sh, cities}) statt dem geplanten Bestand rechnen. An diesem
  * ersten Tag kann schon einiges erledigt sein, darum dort keine Warnung fuer „schon gehalten“/„nicht gehalten“.
+ * Kacheln, die laut Ist-Stand eine andere Allianz haelt ($actual['others']), warnen ab $from bei jeder Einnahme.
  */
 function seasonBuildDays(array $model, array $crop, ?array $actual = null, int $from = -1): array {
     $key = static fn(array $t) => $t[0] . ',' . $t[1];
@@ -146,6 +147,8 @@ function seasonBuildDays(array $model, array $crop, ?array $actual = null, int $
     $held = []; $cities = [];
     $firstMonth = null;
     $out = [];
+    $foreign = ['s' => [], 'c' => []];
+    foreach ($actual['others'] ?? [] as $o) $foreign[$o['t']][$o['a'] . ',' . $o['b']] = $o['by'];
     foreach ($model['days'] as $i => $d) {
         $firstMonth ??= substr($d['date'], 5, 2);
         $warn = [];
@@ -155,6 +158,7 @@ function seasonBuildDays(array $model, array $crop, ?array $actual = null, int $
             foreach ($actual['sh'] as $t) $held[$key($t)] = $t;
             foreach ($actual['cities'] as $c) $cities[$key($c)] = $c;
         }
+        $foreignNow = $actual !== null && $i >= $from;
         foreach ($d['release'] as $r) {
             if (!$fresh && !isset($held[$key($r['t'])])) $warn[] = 'Abgabe einer Kachel, die nicht gehalten wird';
             unset($held[$key($r['t'])]);
@@ -171,6 +175,7 @@ function seasonBuildDays(array $model, array $crop, ?array $actual = null, int $
             }
             if (!$adj) $warn[] = 'Stadt ' . ($cityNo[$key($c)] ?? count($cityNo) + 1) . ' grenzt an keinen eigenen Stronghold';
             $cityNo[$key($c)] ??= count($cityNo) + 1;
+            if ($foreignNow && isset($foreign['c'][$key($c)])) $warn[] = "Stadt {$cityNo[$key($c)]} gehört {$foreign['c'][$key($c)]} (Stand jetzt)";
             $cities[$key($c)] = $c;
         }
         if (count($cities) > SEASON_MAX_CITIES) $warn[] = 'Mehr als ' . SEASON_MAX_CITIES . ' Städte';
@@ -189,6 +194,7 @@ function seasonBuildDays(array $model, array $crop, ?array $actual = null, int $
         foreach ($d['takes'] as $t) {
             $order[$key($t)] ??= count($order) + 1;
             if (!$fresh && isset($held[$key($t)])) $warn[] = "Stronghold {$order[$key($t)]} wird schon gehalten";
+            if ($foreignNow && isset($foreign['s'][$key($t)])) $warn[] = "Stronghold {$order[$key($t)]} gehört {$foreign['s'][$key($t)]} (Stand jetzt)";
         }
         // Reihenfolge innerhalb des Tages egal: so lange nehmen, wie etwas angrenzt
         $open = array_values(array_filter($d['takes'], static fn($t) => !isset($held[$key($t)])));
@@ -422,7 +428,10 @@ function ensureSeasonActualTable(PDO $pdo): void {
     ");
 }
 
-/** Ist-Stand pruefen und saeubern: {sh: [[c,r]], cities: [[i,j]]}, doppelte weg, Hauptstadt/Tempel weg. */
+/**
+ * Ist-Stand pruefen und saeubern: {sh: [[c,r]], cities: [[i,j]], others: [{t: 's'|'c', a, b, by}]}; others = Kacheln
+ * anderer Allianzen (by = Name, frei waehlbar). Doppelte weg, Hauptstadt/Tempel weg; was wir halten, ist nicht fremd.
+ */
 function seasonCleanActual(mixed $in): array {
     if (!is_array($in)) throw new InvalidArgumentException('Ungültiger Ist-Stand');
     $cap = seasonMap()['capitol'] ?? [6, 6];
@@ -441,10 +450,28 @@ function seasonCleanActual(mixed $in): array {
         }
         if (count($out[$k]) > 200) throw new InvalidArgumentException('Zu viele Kacheln');
     }
+    $own = ['s' => array_flip(array_map(static fn($t) => "$t[0],$t[1]", $out['sh'])),
+            'c' => array_flip(array_map(static fn($t) => "$t[0],$t[1]", $out['cities']))];
+    $out['others'] = [];
+    $seen = [];
+    foreach (array_values((array)($in['others'] ?? [])) as $o) {
+        if (!is_array($o)) throw new InvalidArgumentException('Ungültige Kachel');
+        $t = ($o['t'] ?? '') === 'c' ? 'c' : 's';
+        $a = (int)($o['a'] ?? -1); $b = (int)($o['b'] ?? -1);
+        [$min, $max] = $t === 's' ? [0, 12] : [1, 12];
+        if ($a < $min || $a > $max || $b < $min || $b > $max) throw new InvalidArgumentException('Kachel außerhalb der Karte');
+        $by = seasonCut(trim(preg_replace('/\s+/u', ' ', (string)($o['by'] ?? '')) ?? ''), 0, 30);
+        if ($by === '' || isset($own[$t]["$a,$b"]) || isset($seen["$t$a,$b"])) continue;
+        if ($t === 's' && $a === (int)$cap[0] && $b === (int)$cap[1]) continue;
+        if ($t === 'c' && seasonIsSpecialCity($a, $b)) continue;
+        $seen["$t$a,$b"] = true;
+        $out['others'][] = ['t' => $t, 'a' => $a, 'b' => $b, 'by' => $by];
+    }
+    if (count($out['others']) > 300) throw new InvalidArgumentException('Zu viele Kacheln');
     return $out;
 }
 
-/** Neuester Ist-Stand der Allianz: {sh, cities, at, versions} oder null (noch nie eingetragen). */
+/** Neuester Ist-Stand der Allianz: {sh, cities, others, at, versions} oder null (noch nie eingetragen). */
 function seasonActualLoad(PDO $pdo, string $alliance): ?array {
     try {
         ensureSeasonActualTable($pdo);
@@ -481,7 +508,8 @@ function seasonPlannedBefore(array $model, int $idx): array {
 /**
  * Ist-Stand gegen den Plan am aktuellen Tag $idx. Je Kachel: state 'ok' (gehalten wie geplant), 'early' (gehalten,
  * im Plan erst heute oder spaeter), 'extra' (gehalten, steht in diesem Plan gar nicht), 'missing' (laut Plan schon
- * da, fehlt aber). Dazu Nummer im Plan, Stufe und Position; Rasterkoordinaten nur fuer R4/R5.
+ * da, fehlt aber; mit by, wenn laut Ist-Stand eine andere Allianz sie haelt), 'foreign' (haelt eine andere Allianz,
+ * by = Name). Dazu Nummer im Plan, Stufe und Position; Rasterkoordinaten nur fuer R4/R5.
  */
 function seasonActualCompare(array $plan, ?int $idx, array $actual, bool $withTiles): array {
     if (!$plan['crop'] || !$plan['model']) return [];
@@ -499,6 +527,8 @@ function seasonActualCompare(array $plan, ?int $idx, array $actual, bool $withTi
             + ($withTiles ? ['a' => $tile[0], 'b' => $tile[1]] : [])
             + ($sh ? seasonShPos($plan['crop'], $tile[0], $tile[1]) : seasonCityPos($plan['crop'], $tile[0], $tile[1]));
     };
+    $foreign = ['s' => [], 'c' => []];
+    foreach ($actual['others'] ?? [] as $o) $foreign[$o['t']][$o['a'] . ',' . $o['b']] = $o['by'];
     $out = [];
     foreach (['s' => ['sh', $nrSh], 'c' => ['cities', $nrCity]] as $t => [$k, $nr]) {
         $have = [];
@@ -508,7 +538,11 @@ function seasonActualCompare(array $plan, ?int $idx, array $actual, bool $withTi
             $out[] = $item($t, $tile, $state);
         }
         foreach ($planned[$k] as $kk => $tile) {
-            if (!isset($have[$kk])) $out[] = $item($t, $tile, 'missing');
+            if (!isset($have[$kk])) $out[] = $item($t, $tile, 'missing') + (isset($foreign[$t][$kk]) ? ['by' => $foreign[$t][$kk]] : []);
+        }
+        foreach ($actual['others'] ?? [] as $o) {
+            if ($o['t'] !== $t || isset($planned[$k][$o['a'] . ',' . $o['b']])) continue; // geplant: steht schon als missing da
+            $out[] = $item($t, [$o['a'], $o['b']], 'foreign') + ['by' => $o['by']];
         }
     }
     return $out;
@@ -527,7 +561,7 @@ function seasonApplyActual(array $plan, ?int $idx, array $actual): array {
     return $days;
 }
 
-/** POST /s7-actual {sh, cities} – neuer Ist-Stand der Allianz (R4/R5). */
+/** POST /s7-actual {sh, cities, others} – neuer Ist-Stand der Allianz (R4/R5). */
 function handleSeasonActualSave(PDO $pdo, string $alliance, array $body): never {
     $by = seasonPlanWriter($pdo, $alliance, $body);
     try {
@@ -617,7 +651,7 @@ function handleSeasonPlans(PDO $pdo, string $alliance): never {
     }
     // Ist-Stand selbst (Rasterkoordinaten) nur fuer R4/R5, Mitglieder sehen ihn ueber 'actual' je Plan
     $actualOut = $caller['full'] && $actual !== null
-        ? ['sh' => $actual['sh'], 'cities' => $actual['cities'], 'at' => $actual['at'], 'versions' => $actual['versions']] : null;
+        ? ['sh' => $actual['sh'], 'cities' => $actual['cities'], 'others' => $actual['others'], 'at' => $actual['at'], 'versions' => $actual['versions']] : null;
     jsonOut(200, ['ok' => true, 'today' => $today, 'full' => $caller['full'], 'plans' => $out, 'resi' => $resi, 'actual' => $actualOut]);
 }
 

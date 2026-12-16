@@ -895,7 +895,7 @@
     "s_s7_act_besitzer": "Dotknięcie ustawia właściciela:",
     "s_s7_act_wir": "My",
     "s_s7_act_andere_allianz": "Inny sojusz",
-    "s_s7_act_hint_fremd": "Pola innych sojuszy: wybierz nazwę u góry, potem dotknij. Ponowne dotknięcie z tą samą nazwą zwalnia pole.",
+    "s_s7_act_hint_fremd": "Pola innych sojuszy: wybierz nazwę u góry, potem dotknij. Ponowne dotknięcie z tą samą nazwą zwalnia pole. Obce pola obowiązują dla wszystkich naszych sojuszy na mapie; to, co trzyma Nxu1 lub Nxu2, pochodzi automatycznie z ich stanu faktycznego.",
     "s_s7_act_name_allianz": "Nazwa sojuszu (np. tag jak ZpA):"
   },
   "prefixes": {

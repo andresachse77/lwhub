@@ -904,7 +904,7 @@
     "s_s7_act_besitzer": "Tapping sets owner:",
     "s_s7_act_wir": "Us",
     "s_s7_act_andere_allianz": "Other alliance",
-    "s_s7_act_hint_fremd": "Tiles of other alliances: pick the name above, then tap. Tapping again with the same name frees the tile.",
+    "s_s7_act_hint_fremd": "Tiles of other alliances: pick the name above, then tap. Tapping again with the same name frees the tile. Other alliances' tiles apply to all our alliances on the map; what Nxu1 or Nxu2 holds comes automatically from their actual state.",
     "s_s7_act_name_allianz": "Alliance name (e.g. a tag like ZpA):"
   },
   "prefixes": {

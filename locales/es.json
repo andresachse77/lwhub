@@ -895,7 +895,7 @@
     "s_s7_act_besitzer": "Tocar asigna dueño:",
     "s_s7_act_wir": "Nosotros",
     "s_s7_act_andere_allianz": "Otra alianza",
-    "s_s7_act_hint_fremd": "Casillas de otras alianzas: elige el nombre arriba y toca. Tocar de nuevo con el mismo nombre la deja libre.",
+    "s_s7_act_hint_fremd": "Casillas de otras alianzas: elige el nombre arriba y toca. Tocar de nuevo con el mismo nombre la deja libre. Las casillas ajenas valen para todas nuestras alianzas del mapa; lo que tienen Nxu1 o Nxu2 viene automáticamente de su estado real.",
     "s_s7_act_name_allianz": "Nombre de la alianza (p. ej. una etiqueta como ZpA):"
   },
   "prefixes": {

@@ -904,7 +904,7 @@
     "s_s7_act_besitzer": "Antippen setzt Besitzer:",
     "s_s7_act_wir": "Wir",
     "s_s7_act_andere_allianz": "Andere Allianz",
-    "s_s7_act_hint_fremd": "Kacheln anderer Allianzen: oben den Namen wählen, dann antippen. Nochmal tippen mit demselben Namen macht die Kachel wieder frei.",
+    "s_s7_act_hint_fremd": "Kacheln anderer Allianzen: oben den Namen wählen, dann antippen. Nochmal tippen mit demselben Namen macht die Kachel wieder frei. Fremde Kacheln gelten für alle unsere Allianzen auf der Karte; was Nxu1 bzw. Nxu2 hält, kommt automatisch aus deren Ist-Stand.",
     "s_s7_act_name_allianz": "Name der Allianz (z. B. Tag wie ZpA):"
   },
   "prefixes": {

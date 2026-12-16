@@ -895,7 +895,7 @@
     "s_s7_act_besitzer": "点选设为所有者：",
     "s_s7_act_wir": "我方",
     "s_s7_act_andere_allianz": "其他联盟",
-    "s_s7_act_hint_fremd": "其他联盟的格子：先在上方选择名称，再点选。用同一名称再点一次即恢复为空。",
+    "s_s7_act_hint_fremd": "其他联盟的格子：先在上方选择名称，再点选。用同一名称再点一次即恢复为空。其他联盟的格子对我们在地图上的所有联盟通用；Nxu1 或 Nxu2 占领的格子自动取自其实际状态。",
     "s_s7_act_name_allianz": "联盟名称（例如 ZpA 这样的标签）："
   },
   "prefixes": {

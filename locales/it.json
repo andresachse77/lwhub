@@ -895,7 +895,7 @@
     "s_s7_act_besitzer": "Toccare imposta il proprietario:",
     "s_s7_act_wir": "Noi",
     "s_s7_act_andere_allianz": "Altra alleanza",
-    "s_s7_act_hint_fremd": "Caselle di altre alleanze: scegli il nome in alto, poi tocca. Toccare di nuovo con lo stesso nome libera la casella.",
+    "s_s7_act_hint_fremd": "Caselle di altre alleanze: scegli il nome in alto, poi tocca. Toccare di nuovo con lo stesso nome libera la casella. Le caselle altrui valgono per tutte le nostre alleanze sulla mappa; ciò che tengono Nxu1 o Nxu2 arriva automaticamente dal loro stato reale.",
     "s_s7_act_name_allianz": "Nome dell’alleanza (es. un tag come ZpA):"
   },
   "prefixes": {

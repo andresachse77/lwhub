@@ -895,7 +895,7 @@
     "s_s7_act_besitzer": "Toucher définit le propriétaire :",
     "s_s7_act_wir": "Nous",
     "s_s7_act_andere_allianz": "Autre alliance",
-    "s_s7_act_hint_fremd": "Cases d’autres alliances : choisir le nom en haut, puis toucher. Toucher à nouveau avec le même nom libère la case.",
+    "s_s7_act_hint_fremd": "Cases d’autres alliances : choisir le nom en haut, puis toucher. Toucher à nouveau avec le même nom libère la case. Les cases étrangères valent pour toutes nos alliances sur la carte ; ce que tiennent Nxu1 ou Nxu2 vient automatiquement de leur état réel.",
     "s_s7_act_name_allianz": "Nom de l’alliance (p. ex. un tag comme ZpA) :"
   },
   "prefixes": {

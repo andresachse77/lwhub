@@ -586,12 +586,13 @@ let s7ActPending = 0;
 let s7ActOwner = '';               // '' = wir, sonst Name der anderen Allianz
 const S7_ACT_OWNERS = ['ZpA', 'Wolf', 'Nxu1', 'Nxu2'];
 
-// Andere Allianzen zum Auswaehlen: feste Namen (ohne die eigene) und alle, die schon im Ist-Stand stehen
+// Andere Allianzen zum Auswaehlen: feste Namen (ohne die eigene) und alle, die schon im Ist-Stand stehen.
+// Ohne die Allianzen derselben Karte mit eigenem Ist-Stand (actual.linked): deren Kacheln kommen von dort.
 function s7ActualOwners() {
   const own = String(typeof getEffectiveAllianceForApi === 'function' ? getEffectiveAllianceForApi() || '' : '').toLowerCase();
   const names = [...S7_ACT_OWNERS, ...(s7Data?.actual?.others || []).map((o) => o.by)];
   if (s7ActOwner) names.push(s7ActOwner);
-  const seen = new Set();
+  const seen = new Set((s7Data?.actual?.linked || []).map((n) => String(n).toLowerCase()));
   return names.filter((n) => {
     const k = String(n).toLowerCase();
     if (!n || k === own || seen.has(k)) return false;
@@ -627,7 +628,7 @@ function s7ActualPanelHtml() {
     : tr('Noch nicht eingetragen – bis dahin zählen die Haken im Plan.');
   const body = s7ActOpen ? `
       <div class="s7-resi-hint">${escHtml(tr('Antippen, was wir gerade wirklich halten (Strongholds und Städte), auch Kacheln außerhalb des Plans. Speichert sofort und gilt für alle Pläne und Planspiele: Karte und Warnungen rechnen ab heute mit diesem Stand. Grün = gehalten, gelb = Stadt, rot gestrichelt = laut gültigem Plan da, aber nicht eingetragen.'))}</div>
-      <div class="s7-resi-hint">${escHtml(tr('Kacheln anderer Allianzen: oben den Namen wählen, dann antippen. Nochmal tippen mit demselben Namen macht die Kachel wieder frei.'))}</div>
+      <div class="s7-resi-hint">${escHtml(tr('Kacheln anderer Allianzen: oben den Namen wählen, dann antippen. Nochmal tippen mit demselben Namen macht die Kachel wieder frei. Fremde Kacheln gelten für alle unsere Allianzen auf der Karte; was Nxu1 bzw. Nxu2 hält, kommt automatisch aus deren Ist-Stand.'))}</div>
       <div class="s7-ed-bar s7-act-bar s7-act-owners">
         <span class="s7-act-label">${escHtml(tr('Antippen setzt Besitzer:'))}</span>
         <button class="flt${s7ActOwner ? '' : ' on'}" type="button" data-action="s7ActualSetOwner" data-args="${lwArgs('')}">✓ ${escHtml(tr('Wir'))}</button>

@@ -19,7 +19,7 @@ declare(strict_types=1);
 
 const SEASON_PLAN_DIR = __DIR__ . '/../data/s7';
 const SEASON_PLAN_TZ = 'Europe/Berlin';
-const SEASON_BASE_HOLD = 4;   // Strongholds ohne Staedte
+const SEASON_BASE_HOLD = 6;   // Strongholds ohne Staedte (im Spiel geprueft: 6 + 1 je Stadt)
 const SEASON_MAX_CITIES = 8;
 const SEASON_RESI_TOLERANCE = 500; // so weit unter dem benoetigten Wert gilt eine Stufe schon als machbar
 const SEASON_WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];

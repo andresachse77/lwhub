@@ -2,7 +2,7 @@
 // Alles im Browser: Tage anlegen/loeschen/umdatieren, Kacheln auf der Karte antippen, Kacheln zwischen Tagen
 // ziehen, Abgaben (an wen) und Stadt-Rueckgaben, Titel, neuer Plan, Rueckgaengig, Startstand. Dazu die Resi je Stufe.
 // Speichern: POST /s7-plan/save (jede Speicherung eine Version, api/src/season-plans.php). Die Spielregeln
-// (angrenzend, max. Kacheln = 4 + Staedte, max. 8 Staedte) prueft s7EdBuild hier live und der Server noch einmal.
+// (angrenzend, max. Kacheln = 6 + Staedte, max. 8 Staedte) prueft s7EdBuild hier live und der Server noch einmal.
 //
 // Antippen auf der Karte, bezogen auf den gewaehlten Tag:
 //   Stronghold: neu → an diesem Tag nehmen · heute genommen → wieder weg · gehalten → an diesem Tag abgeben
@@ -68,7 +68,7 @@ function s7EdBuild(model) {
       cities.set(s7EdKey(c), c);
     }
     if (cities.size > 8) warn.push(tr('Mehr als 8 Städte'));
-    const cap = 4 + cities.size;
+    const cap = 6 + cities.size; // wie SEASON_BASE_HOLD im Server
     const start = !held.size && !cities.size; // Einstieg: L1 am Rand
     const adjacent = (t) => (start && s7EdShLevel(t[0], t[1]) === 1)
       || [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => held.has(s7EdKey([t[0] + dx, t[1] + dy])))

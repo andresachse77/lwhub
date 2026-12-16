@@ -531,6 +531,17 @@ function seasonSharedOthers(PDO $pdo, array $rows): array {
     return array_values($out);
 }
 
+/** Laut Haken gehaltene Kacheln im gueltigen Plan der Allianz (bis heute, abzueglich Abgaben): [[t, [a, b]]]. */
+function seasonDoneTiles(PDO $pdo, string $alliance): array {
+    $today = seasonPlanToday();
+    foreach (seasonPlansForAlliance($pdo, $alliance) as $plan) {
+        if (($plan['variant'] ?? '') !== '' || !$plan['model']) continue;
+        $idx = seasonPlanCurrentIndex($plan['days'], $today, true);
+        return array_map(static fn($x) => [$x['t'], [$x['a'], $x['b']]], seasonPlanOwned($plan, $idx, $today, true));
+    }
+    return [];
+}
+
 /**
  * Neuester Ist-Stand der Allianz: {sh, cities, others, linked, at, versions} oder null (noch nie eingetragen).
  * others = gemeinsame fremde Kacheln + was die anderen Allianzen der Karte laut ihrem Ist-Stand halten;
@@ -548,12 +559,15 @@ function seasonActualLoad(PDO $pdo, string $alliance): ?array {
     if (!isset($rows[$me])) return null;
     $own = $rows[$me];
     $others = []; $linked = [];
-    foreach ($rows as $a => $r) {
+    foreach ($group as $a) {
         if ($a === $me) continue;
+        // was die andere Allianz haelt: ihr Ist-Stand plus die Haken (erledigt) in ihrem gueltigen Plan
+        $held = [];
+        foreach (['s' => 'sh', 'c' => 'cities'] as $t => $k) foreach ($rows[$a]['state'][$k] ?? [] as $tile) $held[$t . $tile[0] . ',' . $tile[1]] = [$t, $tile];
+        foreach (seasonDoneTiles($pdo, $a) as $x) $held[$x[0] . $x[1][0] . ',' . $x[1][1]] ??= $x;
+        if (!$held && !isset($rows[$a])) continue;
         $linked[] = seasonAllianceLabel($a);
-        foreach (['s' => 'sh', 'c' => 'cities'] as $t => $k) {
-            foreach ($r['state'][$k] as $tile) $others[] = ['t' => $t, 'a' => $tile[0], 'b' => $tile[1], 'by' => seasonAllianceLabel($a)];
-        }
+        foreach ($held as [$t, $tile]) $others[] = ['t' => $t, 'a' => $tile[0], 'b' => $tile[1], 'by' => seasonAllianceLabel($a)];
     }
     // von Hand eingetragene Kacheln einer Allianz der Karte gelten nicht, deren eigener Ist-Stand weiss es besser
     $skip = array_map('strtolower', [...$linked, seasonAllianceLabel($me)]);
@@ -654,12 +668,16 @@ function handleSeasonActualSave(PDO $pdo, string $alliance, array $body): never 
         $insert->execute([$me, json_encode($state), $by]);
         jsonOut(200, ['ok' => true]);
     }
-    $rows = [];
-    foreach (seasonMapAlliances() as $a) if ($a !== $me && ($r = seasonActualRow($pdo, $a)) !== null) $rows[$a] = $r;
+    $rows = []; $linked = [];
+    foreach (seasonMapAlliances() as $a) {
+        if ($a === $me) continue;
+        if (($r = seasonActualRow($pdo, $a)) !== null) $rows[$a] = $r;
+        if (isset($rows[$a]) || seasonDoneTiles($pdo, $a)) $linked[] = $a;
+    }
     $before = seasonSharedOthers($pdo, $rows);
     // Kacheln mit dem eigenen Namen oder dem einer Allianz der Karte mit eigenem Ist-Stand stehen nicht gemeinsam
     // (die kommen aus den Ist-Staenden); Hand-Eintraege fuer eine Allianz der Karte ohne Ist-Stand schon
-    $skip = array_map(static fn($a) => strtolower(seasonAllianceLabel($a)), [$me, ...array_keys($rows)]);
+    $skip = array_map(static fn($a) => strtolower(seasonAllianceLabel($a)), [$me, ...$linked]);
     $others = array_values(array_filter($state['others'], static fn($o) => !in_array(strtolower($o['by']), $skip, true)));
     $insert->execute([$me, json_encode(['sh' => $state['sh'], 'cities' => $state['cities'], 'others' => []]), $by]);
     $norm = static function (array $list): array {

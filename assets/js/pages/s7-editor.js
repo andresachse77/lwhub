@@ -399,14 +399,20 @@ window.s7EdDrop = s7EdDrop;
 // Antippen der Karte: naechste Kachel suchen und je nach Stand am gewaehlten Tag umschalten
 function s7EdMapClick(e) {
   const canvas = document.getElementById('s7-ed-map');
-  if (!canvas || !s7Ed?.img || !e) return;
+  if (!s7Ed?.img) return;
+  const hit = s7HitCell(canvas, e, s7Ed.cells, s7Ed.marker);
+  if (hit) s7EdToggle(hit);
+}
+
+// Kachel unter dem Tipp (cells/marker wie vom Server, Positionen als Anteil des Bilds) oder null
+function s7HitCell(canvas, e, cells, m) {
+  if (!canvas || !e || !canvas.width) return null;
   const rect = canvas.getBoundingClientRect();
   const fx = (e.clientX - rect.left) / rect.width;
   const fy = (e.clientY - rect.top) / rect.height;
   const ratio = canvas.height / canvas.width; // y-Anteile in Breiten-Einheiten umrechnen
-  const m = s7Ed.marker;
   let hit = null; let best = Infinity;
-  for (const c of s7Ed.cells) {
+  for (const c of cells) {
     const hw = (c.t === 's' ? m.sh_w : m.city) / 2;
     const hh = (c.t === 's' ? m.sh_h : m.city) / 2;
     const dx = Math.abs(fx - c.x); const dy = Math.abs(fy - c.y) * ratio;
@@ -414,8 +420,7 @@ function s7EdMapClick(e) {
     const dist = dx / hw + dy / hh;
     if (dist < best) { best = dist; hit = c; }
   }
-  if (!hit) return;
-  s7EdToggle(hit);
+  return hit;
 }
 window.s7EdMapClick = s7EdMapClick;
 
@@ -537,6 +542,14 @@ async function s7QuickDone(planId, date, kind, nr) {
   if (n >= 0) day[list].splice(n, 1); else day[list].push(entry.tile);
   try {
     await s7EdPost('/s7-plan/save', { plan: planId, title: plan.title, model });
+    // Haken fuellen den Ist-Stand mit (wenn es schon einen gibt)
+    if (s7Data.actual) {
+      const state = s7ActualState();
+      const k = kind === 'takes' ? 'sh' : 'cities';
+      state[k] = state[k].filter((x) => s7EdKey(x) !== s7EdKey(entry.tile));
+      if (n < 0) state[k].push(entry.tile);
+      await s7EdPost('/s7-actual', state);
+    }
     toast(n >= 0 ? tr('Zurückgenommen') : tr('✓ als erledigt bestätigt'), 'ok');
     if (s7Ed?.planId === planId) s7Ed = null;
     await s7LoadStatus();
@@ -555,3 +568,189 @@ async function s7SaveResiLevels() {
   } catch (e) { toast(tr('Speichern fehlgeschlagen') + ': ' + (e?.message || '')); }
 }
 window.s7SaveResiLevels = s7SaveResiLevels;
+
+// ── Ist-Stand (R4/R5) ──
+// Was die Allianz gerade wirklich haelt, unabhaengig vom Plan (z. B. eine Kachel, die jemand auf eigene Faust
+// genommen hat). Antippen auf der Karte schaltet Stronghold/Stadt um und speichert sofort (POST /s7-actual),
+// unten „Rückgängig“. Der Server rechnet damit alle Plaene ab dem aktuellen Tag neu (plan.actual, Warnungen).
+// Karte: Ausschnitt des gueltigen Plans (Raster ist bei allen Plaenen gleich).
+
+let s7ActOpen = false;            // Karte aufgeklappt
+let s7ActImg = null;              // { planId, img }
+let s7ActQueue = Promise.resolve();
+let s7ActPending = 0;
+
+function s7ActualPlan() {
+  const plans = (s7Data?.plans || []).filter((p) => p.has_base && p.cells?.length);
+  return plans.find((p) => !p.variant) || plans[0] || null;
+}
+
+function s7ActualState() {
+  const a = s7Data?.actual;
+  return { sh: (a?.sh || []).map((t) => [t[0], t[1]]), cities: (a?.cities || []).map((t) => [t[0], t[1]]) };
+}
+
+// „2026-12-16 07:12:03“ → „16.12. 07:12“ (Serverzeit, ohne Umrechnung)
+function s7ActualTime(at) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(String(at || ''));
+  return m ? `${m[3]}.${m[2]}. ${m[4]}:${m[5]}` : '';
+}
+
+function s7ActualPanelHtml() {
+  const plan = s7ActualPlan();
+  if (!plan) return '';
+  const a = s7Data.actual;
+  const info = a
+    ? trf('Stand {t} · {s} Strongholds · {c} Städte', { t: s7ActualTime(a.at), s: a.sh.length, c: a.cities.length })
+    : tr('Noch nicht eingetragen – bis dahin zählen die Haken im Plan.');
+  const body = s7ActOpen ? `
+      <div class="s7-resi-hint">${escHtml(tr('Antippen, was wir gerade wirklich halten (Strongholds und Städte), auch Kacheln außerhalb des Plans. Speichert sofort und gilt für alle Pläne und Planspiele: Karte und Warnungen rechnen ab heute mit diesem Stand. Grün = gehalten, gelb = Stadt, rot gestrichelt = laut gültigem Plan da, aber nicht eingetragen.'))}</div>
+      <div class="s7-ed-bar s7-act-bar">
+        <button class="flt" type="button" data-action="s7ActualFromDone">✓ ${escHtml(tr('Aus Haken übernehmen'))}</button>
+        ${a && (a.sh.length || a.cities.length) ? `<button class="flt" type="button" data-action="s7ActualClear">🗑 ${escHtml(tr('Alles leeren'))}</button>` : ''}
+      </div>
+      <div class="s7-daymap-wrap s7-act-mapwrap"><canvas id="s7-act-map" class="s7-daymap s7-ed-map" data-action="s7ActualMapClick" data-args="${lwArgs(LW_EVENT)}"></canvas></div>` : '';
+  return `<section class="panel s7-actual" id="s7-actual">
+      <div class="panel-head s7-plan-head">
+        <div class="s7-plan-title">📍 ${escHtml(tr('Ist-Stand'))}</div>
+        <span class="panel-sub">${escHtml(info)}</span>
+        <button class="flt${s7ActOpen ? ' on' : ''}" type="button" data-action="s7ActualToggle">${escHtml(s7ActOpen ? tr('Karte schließen') : tr('Ist-Stand eintragen'))}</button>
+      </div>${body}
+    </section>`;
+}
+window.s7ActualPanelHtml = s7ActualPanelHtml;
+
+function s7ActualRerender() {
+  const box = document.getElementById('s7-actual');
+  if (!box) return;
+  box.outerHTML = s7ActualPanelHtml();
+  s7ActualDraw();
+}
+
+function s7ActualToggle() {
+  s7ActOpen = !s7ActOpen;
+  s7ActualRerender();
+}
+window.s7ActualToggle = s7ActualToggle;
+
+async function s7ActualDraw() {
+  const canvas = document.getElementById('s7-act-map');
+  const plan = s7ActualPlan();
+  if (!canvas || !plan) return;
+  if (s7ActImg?.planId !== plan.id) {
+    try {
+      const img = new Image();
+      img.src = await s7ImageUrl(plan.id, 'base');
+      await img.decode();
+      s7ActImg = { planId: plan.id, img };
+    } catch (_) { toast(tr('Karte konnte nicht geladen werden.')); return; }
+  }
+  const img = s7ActImg.img;
+  const W = img.naturalWidth, H = img.naturalHeight;
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0);
+  const m = plan.marker || { sh_w: 0.09, sh_h: 0.046, city: 0.056 };
+  const state = s7ActualState();
+  const sh = new Set(state.sh.map(s7EdKey)); const cities = new Set(state.cities.map(s7EdKey));
+  // Nummern im gueltigen Plan und was dort laut Plan schon da sein muesste
+  const nr = new Map(); const missing = new Set();
+  for (const x of plan.actual || plan.owned || []) {
+    if (x.a == null) continue;
+    const k = x.t + s7EdKey([x.a, x.b]);
+    if (x.nr) nr.set(k, x.nr);
+    if (x.state === 'missing') missing.add(k);
+  }
+  for (const d of plan.days || []) {
+    for (const s of d.strongholds || []) if (s.tile && !nr.has('s' + s7EdKey(s.tile))) nr.set('s' + s7EdKey(s.tile), s.nr);
+    for (const c of d.cities || []) if (c.tile && !nr.has('c' + s7EdKey(c.tile))) nr.set('c' + s7EdKey(c.tile), c.nr);
+  }
+  const lw = W * 0.004;
+  const rect = (x, y, w, h, fill, stroke, width, dash) => {
+    ctx.save(); ctx.setLineDash(dash || []);
+    ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, Math.min(w, h) * 0.15);
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = width; ctx.stroke(); }
+    ctx.restore();
+  };
+  const text = (t, x, y, size, color) => {
+    ctx.font = `700 ${Math.round(size)}px Inter, Arial, sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = size * 0.2; ctx.strokeStyle = '#fff'; ctx.strokeText(t, x, y);
+    ctx.fillStyle = color; ctx.fillText(t, x, y);
+  };
+  for (const c of plan.cells) {
+    const k = s7EdKey([c.a, c.b]);
+    const x = c.x * W, y = c.y * H;
+    const n = nr.get(c.t + k);
+    if (c.t === 's') {
+      const w = m.sh_w * W, h = m.sh_h * W;
+      if (sh.has(k)) {
+        rect(x, y, w, h, 'rgba(46,203,122,0.6)', n ? '#1b8a4f' : '#ef6c00', lw * (n ? 1.8 : 2.4));
+        text(n ? `${n} ✓` : '✓', x, y, h * 0.6, '#0d4d2b');
+      } else if (missing.has('s' + k)) {
+        rect(x, y, w, h, 'rgba(198,40,40,0.15)', '#c62828', lw * 1.8, [lw * 3, lw * 2]);
+        text(`${n} ✗`, x, y, h * 0.55, '#c62828');
+      }
+    } else {
+      const s = m.city * W;
+      if (cities.has(k)) {
+        rect(x, y, s, s, 'rgba(255,214,64,0.75)', '#a05a00', lw * 1.8);
+        text(n ? `🏙${n}` : '🏙', x, y, s * 0.4, '#5a3300');
+      } else if (missing.has('c' + k)) {
+        rect(x, y, s, s, 'rgba(198,40,40,0.15)', '#c62828', lw * 1.8, [lw * 3, lw * 2]);
+        text(`🏙${n}`, x, y, s * 0.35, '#c62828');
+      }
+    }
+  }
+}
+window.s7ActualDraw = s7ActualDraw;
+
+// Speichern (der Reihe nach, damit schnelle Tipps nicht durcheinander ankommen); danach alle Plaene neu laden
+function s7ActualSave(state, undoState, text) {
+  s7Data.actual = { ...(s7Data.actual || { versions: 0 }), sh: state.sh, cities: state.cities };
+  s7ActualDraw();
+  s7ActPending++;
+  s7ActQueue = s7ActQueue
+    .then(() => s7EdPost('/s7-actual', state))
+    .then(() => {
+      if (undoState && typeof lwToastUndo === 'function') lwToastUndo(text, () => s7ActualSave(undoState, null, ''));
+      else toast(tr('✓ gespeichert'), 'ok');
+    })
+    .catch((e) => toast(tr('Speichern fehlgeschlagen') + ': ' + (e?.message || '')))
+    .finally(() => { if (--s7ActPending === 0) s7LoadStatus(); });
+}
+
+function s7ActualMapClick(e) {
+  const plan = s7ActualPlan();
+  if (!plan || !s7ActImg) return;
+  const hit = s7HitCell(document.getElementById('s7-act-map'), e, plan.cells, plan.marker || { sh_w: 0.09, sh_h: 0.046, city: 0.056 });
+  if (!hit) return;
+  const before = s7ActualState();
+  const state = s7ActualState();
+  const list = hit.t === 's' ? state.sh : state.cities;
+  const k = s7EdKey([hit.a, hit.b]);
+  const n = list.findIndex((x) => s7EdKey(x) === k);
+  if (n >= 0) list.splice(n, 1); else list.push([hit.a, hit.b]);
+  const what = hit.t === 's' ? `Stronghold L${hit.level}` : `${tr('Stadt')} Lv.${hit.level}`;
+  s7ActualSave(state, before, `📍 ${what}: ${n >= 0 ? tr('nicht mehr gehalten') : tr('gehalten')}`);
+}
+window.s7ActualMapClick = s7ActualMapClick;
+
+// Startwert aus den Haken des gueltigen Plans (plan.owned: bestaetigte Einnahmen abzueglich Abgaben)
+function s7ActualFromDone() {
+  const plan = (s7Data?.plans || []).find((p) => !p.variant);
+  if (!plan) return;
+  const a = s7Data.actual;
+  if (a && (a.sh.length || a.cities.length) && !window.confirm(tr('Den Ist-Stand durch die Haken im gültigen Plan ersetzen?'))) return;
+  const state = { sh: [], cities: [] };
+  for (const o of plan.owned || []) if (o.a != null) (o.t === 's' ? state.sh : state.cities).push([o.a, o.b]);
+  s7ActualSave(state, s7ActualState(), tr('📍 Ist-Stand aus den Haken übernommen'));
+}
+window.s7ActualFromDone = s7ActualFromDone;
+
+function s7ActualClear() {
+  if (!window.confirm(tr('Ist-Stand ganz leeren?'))) return;
+  s7ActualSave({ sh: [], cities: [] }, s7ActualState(), tr('📍 Ist-Stand geleert'));
+}
+window.s7ActualClear = s7ActualClear;

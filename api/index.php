@@ -173,6 +173,9 @@ try {
     if ($method === 'POST' && ($path === '/s7-plan/undo' || $path === '/s7-plan/reset')) {
         handleSeasonPlanUndoReset($pdo, $ALLIANCE, $body, $path === '/s7-plan/reset');
     }
+    if ($method === 'POST' && $path === '/s7-actual') {
+        handleSeasonActualSave($pdo, $ALLIANCE, $body);
+    }
 
     // POST /discord-profile-cache
     if ($method === 'POST' && $path === '/discord-profile-cache') {

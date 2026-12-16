@@ -2290,6 +2290,15 @@ body.nav-compact .cs-mobile-only { display: flex !important; }
 .s7-lv-details { margin-top: 12px; }
 .s7-lv-details summary { cursor: pointer; font-size: 13px; color: var(--soft); }
 @media (max-width: 900px) { .s7-ed-mapwrap { position: static; } }
+/* S7 Plan – Ist-Stand (pages/s7-editor.js tippt ihn ein, pages/s7.js zeigt die Abweichung je Plan) */
+.s7-act-diff { margin-top: 8px; font-size: 13px; color: var(--soft); }
+.s7-act-diff.is-ok { color: #9de6bd; }
+.s7-act-missing { color: #ff8a80; font-weight: 600; }
+.s7-act-early { color: #9de6bd; }
+.s7-act-extra { color: #ffb36b; font-weight: 600; }
+.s7-act-tag { cursor: help; }
+.s7-act-bar { margin-top: 10px; }
+.s7-act-mapwrap { margin-top: 0; }
 .s7-ed-grid { grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); }
 .s7-ed-day.is-today { box-shadow: none; }
 .s7-ed-day.is-active { border-color: var(--blue); box-shadow: 0 0 0 2px rgba(74,158,255,0.45); background: rgba(74,158,255,0.08); }

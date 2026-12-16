@@ -137,22 +137,30 @@ function seasonCleanModel(mixed $model): array {
 /**
  * Tage wie fruehe (export_plan.py) aus dem Modell: Nummern (Reihenfolge der Einnahme), Stufen, Positionen,
  * Bestand (held/max) und Warnungen nach den Spielregeln (angrenzend, max. Kacheln, max. 8 Staedte).
+ * $actual + $from: ab Tag $from mit dem Ist-Stand ({sh, cities}) statt dem geplanten Bestand rechnen. An diesem
+ * ersten Tag kann schon einiges erledigt sein, darum dort keine Warnung fuer „schon gehalten“/„nicht gehalten“.
  */
-function seasonBuildDays(array $model, array $crop): array {
+function seasonBuildDays(array $model, array $crop, ?array $actual = null, int $from = -1): array {
     $key = static fn(array $t) => $t[0] . ',' . $t[1];
     $order = []; $cityNo = [];
     $held = []; $cities = [];
     $firstMonth = null;
     $out = [];
-    foreach ($model['days'] as $d) {
+    foreach ($model['days'] as $i => $d) {
         $firstMonth ??= substr($d['date'], 5, 2);
         $warn = [];
+        $fresh = $actual !== null && $i === $from;
+        if ($fresh) {
+            $held = []; $cities = [];
+            foreach ($actual['sh'] as $t) $held[$key($t)] = $t;
+            foreach ($actual['cities'] as $c) $cities[$key($c)] = $c;
+        }
         foreach ($d['release'] as $r) {
-            if (!isset($held[$key($r['t'])])) $warn[] = 'Abgabe einer Kachel, die nicht gehalten wird';
+            if (!$fresh && !isset($held[$key($r['t'])])) $warn[] = 'Abgabe einer Kachel, die nicht gehalten wird';
             unset($held[$key($r['t'])]);
         }
         foreach ($d['drops'] as $c) {
-            if (!isset($cities[$key($c)])) $warn[] = 'Rückgabe einer Stadt, die nicht gehalten wird';
+            if (!$fresh && !isset($cities[$key($c)])) $warn[] = 'Rückgabe einer Stadt, die nicht gehalten wird';
             unset($cities[$key($c)]);
         }
         foreach ($d['cities'] as $c) {
@@ -180,7 +188,7 @@ function seasonBuildDays(array $model, array $crop): array {
         };
         foreach ($d['takes'] as $t) {
             $order[$key($t)] ??= count($order) + 1;
-            if (isset($held[$key($t)])) $warn[] = "Stronghold {$order[$key($t)]} wird schon gehalten";
+            if (!$fresh && isset($held[$key($t)])) $warn[] = "Stronghold {$order[$key($t)]} wird schon gehalten";
         }
         // Reihenfolge innerhalb des Tages egal: so lange nehmen, wie etwas angrenzt
         $open = array_values(array_filter($d['takes'], static fn($t) => !isset($held[$key($t)])));
@@ -369,7 +377,7 @@ function seasonPlanCurrentIndex(array $days, string $today, bool $backlog = true
  * Was wir laut Bestaetigung schon halten: bestaetigte Einnahmen bis heute, abzueglich der Abgaben und
  * Stadt-Rueckgaben der Tage vor dem aktuellen Tag. Fuer die Karte (auch Mitglieder): Nummer + Position.
  */
-function seasonPlanOwned(array $plan, ?int $idx, string $today): array {
+function seasonPlanOwned(array $plan, ?int $idx, string $today, bool $withTiles = false): array {
     $model = $plan['model'] ?? null;
     if (!$model || !$plan['crop']) return [];
     $key = static fn(array $t) => $t[0] . ',' . $t[1];
@@ -389,9 +397,148 @@ function seasonPlanOwned(array $plan, ?int $idx, string $today): array {
         foreach ($d['done_cities'] ?? [] as $t) $cities[$key($t)] = $t;
     }
     $out = [];
-    foreach ($sh as $k => $t) $out[] = ['t' => 's', 'nr' => $nrSh[$k] ?? 0, 'level' => seasonShLevel($t[0], $t[1])] + seasonShPos($plan['crop'], $t[0], $t[1]);
-    foreach ($cities as $k => $t) $out[] = ['t' => 'c', 'nr' => $nrCity[$k] ?? 0, 'level' => seasonCityLevel($t[0], $t[1])] + seasonCityPos($plan['crop'], $t[0], $t[1]);
+    $tile = static fn(array $t) => $withTiles ? ['a' => $t[0], 'b' => $t[1]] : [];
+    foreach ($sh as $k => $t) $out[] = ['t' => 's', 'nr' => $nrSh[$k] ?? 0, 'level' => seasonShLevel($t[0], $t[1])] + $tile($t) + seasonShPos($plan['crop'], $t[0], $t[1]);
+    foreach ($cities as $k => $t) $out[] = ['t' => 'c', 'nr' => $nrCity[$k] ?? 0, 'level' => seasonCityLevel($t[0], $t[1])] + $tile($t) + seasonCityPos($plan['crop'], $t[0], $t[1]);
     return $out;
+}
+
+// ── Ist-Stand ──
+// Was die Allianz gerade wirklich haelt (Strongholds + Staedte), unabhaengig von den Plaenen: R4/R5 tippen es
+// auf der Karte an (pages/s7-editor.js). Gilt fuer alle Plaene der Allianz (Hauptplan und Planspiele): Karte
+// und Warnungen rechnen ab dem aktuellen Tag mit diesem Stand. Jede Aenderung ist eine neue Zeile in
+// s7_actual_versions (Verlauf), die neueste gilt. „Rueckgaengig“ in der App speichert den Stand davor neu.
+
+function ensureSeasonActualTable(PDO $pdo): void {
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS s7_actual_versions (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            alliance VARCHAR(50) NOT NULL,
+            state TEXT NOT NULL,
+            created_by VARCHAR(64) NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_alliance (alliance, id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    ");
+}
+
+/** Ist-Stand pruefen und saeubern: {sh: [[c,r]], cities: [[i,j]]}, doppelte weg, Hauptstadt/Tempel weg. */
+function seasonCleanActual(mixed $in): array {
+    if (!is_array($in)) throw new InvalidArgumentException('Ungültiger Ist-Stand');
+    $cap = seasonMap()['capitol'] ?? [6, 6];
+    $out = ['sh' => [], 'cities' => []];
+    foreach (['sh' => [0, 12], 'cities' => [1, 12]] as $k => [$min, $max]) {
+        $seen = [];
+        foreach (array_values((array)($in[$k] ?? [])) as $t) {
+            if (!is_array($t) || count($t) !== 2) throw new InvalidArgumentException('Ungültige Kachel');
+            $a = (int)$t[0]; $b = (int)$t[1];
+            if ($a < $min || $a > $max || $b < $min || $b > $max) throw new InvalidArgumentException('Kachel außerhalb der Karte');
+            if ($k === 'sh' && $a === (int)$cap[0] && $b === (int)$cap[1]) continue;
+            if ($k === 'cities' && seasonIsSpecialCity($a, $b)) continue;
+            if (isset($seen["$a,$b"])) continue;
+            $seen["$a,$b"] = true;
+            $out[$k][] = [$a, $b];
+        }
+        if (count($out[$k]) > 200) throw new InvalidArgumentException('Zu viele Kacheln');
+    }
+    return $out;
+}
+
+/** Neuester Ist-Stand der Allianz: {sh, cities, at, versions} oder null (noch nie eingetragen). */
+function seasonActualLoad(PDO $pdo, string $alliance): ?array {
+    try {
+        ensureSeasonActualTable($pdo);
+        $stmt = $pdo->prepare('SELECT state, created_at, (SELECT COUNT(*) FROM s7_actual_versions WHERE alliance = ?) AS n
+                               FROM s7_actual_versions WHERE alliance = ? ORDER BY id DESC LIMIT 1');
+        $stmt->execute([$alliance, $alliance]);
+        $row = $stmt->fetch();
+    } catch (\PDOException) {
+        return null;
+    }
+    if (!$row) return null;
+    try {
+        $state = seasonCleanActual(json_decode((string)$row['state'], true));
+    } catch (InvalidArgumentException) {
+        return null;
+    }
+    return $state + ['at' => $row['created_at'], 'versions' => (int)$row['n']];
+}
+
+/** Geplanter Bestand vor Tag $idx (ohne Spielregeln): [sh => [key => tile], cities => [key => tile]]. */
+function seasonPlannedBefore(array $model, int $idx): array {
+    $key = static fn(array $t) => $t[0] . ',' . $t[1];
+    $sh = []; $cities = [];
+    foreach ($model['days'] as $i => $d) {
+        if ($i >= $idx) break;
+        foreach ($d['release'] as $r) unset($sh[$key($r['t'])]);
+        foreach ($d['drops'] as $c) unset($cities[$key($c)]);
+        foreach ($d['cities'] as $c) $cities[$key($c)] = $c;
+        foreach ($d['takes'] as $t) $sh[$key($t)] = $t;
+    }
+    return ['sh' => $sh, 'cities' => $cities];
+}
+
+/**
+ * Ist-Stand gegen den Plan am aktuellen Tag $idx. Je Kachel: state 'ok' (gehalten wie geplant), 'early' (gehalten,
+ * im Plan erst heute oder spaeter), 'extra' (gehalten, steht in diesem Plan gar nicht), 'missing' (laut Plan schon
+ * da, fehlt aber). Dazu Nummer im Plan, Stufe und Position; Rasterkoordinaten nur fuer R4/R5.
+ */
+function seasonActualCompare(array $plan, ?int $idx, array $actual, bool $withTiles): array {
+    if (!$plan['crop'] || !$plan['model']) return [];
+    $key = static fn(array $t) => $t[0] . ',' . $t[1];
+    $nrSh = []; $nrCity = [];
+    foreach ($plan['days'] as $d) {
+        foreach ($d['strongholds'] as $s) $nrSh[$key($s['tile'])] ??= $s['nr'];
+        foreach ($d['cities'] as $c) $nrCity[$key($c['tile'])] ??= $c['nr'];
+    }
+    $planned = seasonPlannedBefore($plan['model'], $idx ?? count($plan['model']['days']));
+    $item = static function (string $t, array $tile, string $state) use ($plan, $withTiles, $nrSh, $nrCity, $key): array {
+        $sh = $t === 's';
+        return ['t' => $t, 'nr' => ($sh ? $nrSh : $nrCity)[$key($tile)] ?? 0, 'state' => $state,
+                'level' => $sh ? seasonShLevel($tile[0], $tile[1]) : seasonCityLevel($tile[0], $tile[1])]
+            + ($withTiles ? ['a' => $tile[0], 'b' => $tile[1]] : [])
+            + ($sh ? seasonShPos($plan['crop'], $tile[0], $tile[1]) : seasonCityPos($plan['crop'], $tile[0], $tile[1]));
+    };
+    $out = [];
+    foreach (['s' => ['sh', $nrSh], 'c' => ['cities', $nrCity]] as $t => [$k, $nr]) {
+        $have = [];
+        foreach ($actual[$k] as $tile) {
+            $have[$key($tile)] = true;
+            $state = isset($planned[$k][$key($tile)]) ? 'ok' : (isset($nr[$key($tile)]) ? 'early' : 'extra');
+            $out[] = $item($t, $tile, $state);
+        }
+        foreach ($planned[$k] as $kk => $tile) {
+            if (!isset($have[$kk])) $out[] = $item($t, $tile, 'missing');
+        }
+    }
+    return $out;
+}
+
+/** Tage ab $idx mit dem Ist-Stand neu rechnen: Bestand und Warnungen von dort an, Tag bekommt from_actual. */
+function seasonApplyActual(array $plan, ?int $idx, array $actual): array {
+    if ($idx === null || !$plan['crop'] || !$plan['model']) return $plan['days'];
+    $re = seasonBuildDays($plan['model'], $plan['crop'], $actual, $idx);
+    $days = $plan['days'];
+    foreach ($days as $i => $d) {
+        if ($i < $idx || !isset($re[$i])) continue;
+        foreach (['held', 'max', 'city_count', 'warnings'] as $k) $days[$i][$k] = $re[$i][$k];
+        $days[$i]['from_actual'] = true;
+    }
+    return $days;
+}
+
+/** POST /s7-actual {sh, cities} – neuer Ist-Stand der Allianz (R4/R5). */
+function handleSeasonActualSave(PDO $pdo, string $alliance, array $body): never {
+    $by = seasonPlanWriter($pdo, $alliance, $body);
+    try {
+        $state = seasonCleanActual($body);
+    } catch (InvalidArgumentException $e) {
+        jsonOut(400, ['ok' => false, 'error' => $e->getMessage()]);
+    }
+    ensureSeasonActualTable($pdo);
+    $pdo->prepare('INSERT INTO s7_actual_versions (alliance, state, created_by) VALUES (?, ?, ?)')
+        ->execute([$alliance, json_encode($state), $by]);
+    jsonOut(200, ['ok' => true]);
 }
 
 /** Fuer Mitglieder nur, was der Tag braucht (keine Warnungen, keine Rasterkoordinaten). */
@@ -431,11 +578,13 @@ function seasonPlanWriter(PDO $pdo, string $alliance, array $body): ?string {
 function handleSeasonPlans(PDO $pdo, string $alliance): never {
     $caller = seasonPlanCaller($pdo, $alliance);
     $today = seasonPlanToday();
+    $actual = seasonActualLoad($pdo, $alliance);
     $out = [];
     foreach (seasonPlansForAlliance($pdo, $alliance) as $plan) {
         $variant = $plan['variant'] ?? '';
         if ($variant !== '' && !$caller['full']) continue; // Mitglieder sehen nur den gueltigen Plan
         $idx = seasonPlanCurrentIndex($plan['days'], $today, $variant === '');
+        if ($actual !== null) $plan['days'] = seasonApplyActual($plan, $idx, $actual);
         $current = $idx === null ? null : $plan['days'][$idx];
         $item = [
             'id'       => $plan['id'],
@@ -444,7 +593,8 @@ function handleSeasonPlans(PDO $pdo, string $alliance): never {
             'current'  => $caller['full'] ? $current : seasonPublicDay($current),
             'is_today' => $current !== null && $current['date'] === $today,
             'overdue'  => $current !== null && $current['date'] < $today,
-            'owned'    => seasonPlanOwned($plan, $idx, $today),
+            'owned'    => seasonPlanOwned($plan, $idx, $today, $caller['full']),
+            'actual'   => $actual !== null ? seasonActualCompare($plan, $idx, $actual, $caller['full']) : null,
             'has_base' => $plan['base_image'] !== '',
             'marker'   => $plan['crop'] ? seasonMarker($plan['crop']) : null,
         ];
@@ -465,7 +615,10 @@ function handleSeasonPlans(PDO $pdo, string $alliance): never {
     } catch (\PDOException) {
         $resi = null; // Resi-Log ist eine Zugabe: ohne Tabelle trotzdem den Plan zeigen
     }
-    jsonOut(200, ['ok' => true, 'today' => $today, 'full' => $caller['full'], 'plans' => $out, 'resi' => $resi]);
+    // Ist-Stand selbst (Rasterkoordinaten) nur fuer R4/R5, Mitglieder sehen ihn ueber 'actual' je Plan
+    $actualOut = $caller['full'] && $actual !== null
+        ? ['sh' => $actual['sh'], 'cities' => $actual['cities'], 'at' => $actual['at'], 'versions' => $actual['versions']] : null;
+    jsonOut(200, ['ok' => true, 'today' => $today, 'full' => $caller['full'], 'plans' => $out, 'resi' => $resi, 'actual' => $actualOut]);
 }
 
 /** Plan der Allianz mit dieser ID oder 404. */

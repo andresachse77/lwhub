@@ -175,10 +175,27 @@ function s7CurrentHtml(plan, withMap = false) {
   return `<div class="s7-now${plan.is_today ? ' is-today' : ''}${plan.overdue ? ' is-overdue' : ''}">
     <div class="s7-now-when">${escHtml(when)} · ${s7WeekdayLabel(day)} <span class="s7-date">${escHtml(s7FormatDate(day.date))}</span></div>
     ${plan.overdue ? `<div class="s7-overdue-hint">${escHtml(tr('Diese Ziele sind noch nicht geschafft. Erst wenn sie erledigt sind, geht es mit dem Plan weiter.'))}</div>` : ''}
+    ${s7Data?.full ? s7ActualDiffHtml(plan) : ''}
     ${chips ? `<div class="s7-chips">${chips}</div>` : `<div class="s7-summary">${escHtml(day.summary || '')}</div>`}
     ${withMap && plan.has_base ? `<div class="s7-daymap-wrap"><canvas class="s7-daymap" id="s7-daymap-${escHtml(plan.id)}" data-action="s7ToggleImage" data-args="${lwArgs(LW_EL)}"></canvas>
       <div class="s7-figcap" id="s7-daymapcap-${escHtml(plan.id)}">${escHtml(tr('Karte wird geladen …'))}</div></div>` : ''}
   </div>`;
+}
+
+// Ist-Stand gegen den Plan (plan.actual vom Server, je Kachel state ok/early/extra/missing): eine Zeile mit den
+// Abweichungen. early zaehlt nicht, wenn die Kachel ein Ziel des aktuellen Tages ist (dann ist sie nur schon erledigt).
+function s7ActualDiffHtml(plan) {
+  if (!plan.actual) return '';
+  const today = new Set([...(plan.current?.strongholds || []).map((s) => 's' + s.nr), ...(plan.current?.cities || []).map((c) => 'c' + c.nr)]);
+  const name = (x) => x.t === 's' ? `SH ${x.nr}` : `${tr('Stadt')} ${x.nr}`;
+  const list = (state, skip) => plan.actual.filter((x) => x.state === state && !(skip && today.has(x.t + x.nr))).map(name);
+  const missing = list('missing'); const early = list('early', true);
+  const extra = plan.actual.filter((x) => x.state === 'extra').length;
+  const parts = [];
+  if (missing.length) parts.push(`<span class="s7-act-missing">${escHtml(tr('fehlt'))}: ${escHtml(missing.join(', '))}</span>`);
+  if (early.length) parts.push(`<span class="s7-act-early">${escHtml(tr('vorgezogen'))}: ${escHtml(early.join(', '))}</span>`);
+  if (extra) parts.push(`<span class="s7-act-extra">${escHtml(trf('nicht im Plan: {n}', { n: extra }))}</span>`);
+  return `<div class="s7-act-diff${parts.length ? '' : ' is-ok'}">📍 ${escHtml(tr('Ist-Stand'))}: ${parts.length ? parts.join(' · ') : escHtml(tr('passt zum Plan'))}</div>`;
 }
 
 function s7DayRowHtml(day, today, planId) {
@@ -187,7 +204,7 @@ function s7DayRowHtml(day, today, planId) {
   return `<li class="s7-day${cls}">
     <div class="s7-day-head"><span class="s7-day-label">${s7WeekdayLabel(day)}</span> <span class="s7-date">${escHtml(s7FormatDate(day.date))}</span>${held}</div>
     <div class="s7-chips">${s7Chips(day, planId) || `<span class="s7-summary">${escHtml(day.summary || '')}</span>`}</div>
-    ${day.warnings?.length ? `<div class="s7-ed-warn">⚠ ${day.warnings.map(escHtml).join(' · ')}</div>` : ''}
+    ${day.warnings?.length ? `<div class="s7-ed-warn">⚠ ${day.from_actual ? `<span class="s7-act-tag" title="${escHtml(tr('Gerechnet ab dem Ist-Stand'))}">📍</span> ` : ''}${day.warnings.map(escHtml).join(' · ')}</div>` : ''}
   </li>`;
 }
 
@@ -209,11 +226,14 @@ function s7RenderPage() {
   // R4/R5: neuer Plan im Editor (pages/s7-editor.js, nur fuer R4/R5 geladen)
   const newBtn = s7Data.full && typeof window.s7EditorNewPlan === 'function'
     ? `<div class="s7-new-row"><button class="flt" type="button" data-action="s7EditorNewPlan">＋ ${escHtml(tr('Neuer Plan'))}</button></div>` : '';
-  box.innerHTML = s7ResiPanelHtml() + newBtn + s7Data.plans.map((plan) => s7Data.full ? s7FullPlanHtml(plan) : `
+  // R4/R5: Ist-Stand eintragen (pages/s7-editor.js)
+  const actual = s7Data.full && typeof window.s7ActualPanelHtml === 'function' ? window.s7ActualPanelHtml() : '';
+  box.innerHTML = s7ResiPanelHtml() + actual + newBtn + s7Data.plans.map((plan) => s7Data.full ? s7FullPlanHtml(plan) : `
     <section class="panel s7-plan" id="s7-plan-${escHtml(plan.id)}">
       <div class="panel-head"><div class="s7-plan-title">${escHtml(plan.title)}</div></div>
       ${s7CurrentHtml(plan, true)}
     </section>`).join('');
+  if (actual) window.s7ActualDraw?.();
   s7Data.plans.forEach((plan) => {
     if (s7Data.full && plan.has_image) s7LoadImage(plan.id);
     if (s7Data.full && !plan.has_image && plan.has_base && plan.days?.length) s7DrawOverview(plan);
@@ -361,13 +381,19 @@ async function s7DrawDayMap(plan) {
     ctx.stroke();
     ctx.restore();
   };
-  // schon gehalten (bestaetigt): gruen, damit man sieht, was schon steht
+  // schon gehalten: gruen, damit man sieht, was schon steht. Mit Ist-Stand (plan.actual) dieser, sonst die Haken.
+  // Ist-Stand: orange umrandet = steht nicht im Plan, rot gestrichelt = laut Plan schon da, fehlt aber.
   const ownedLater = [];
   const inDay = new Set([...(day.strongholds || []).map((s) => 's' + s.nr), ...(day.cities || []).map((c) => 'c' + c.nr)]);
-  for (const o of plan.owned || []) {
-    if (o.x == null || inDay.has(o.t + o.nr)) continue;
+  const heldNow = new Set();
+  const owned = plan.actual || plan.owned || [];
+  for (const o of owned) {
+    if (o.x == null) continue;
+    if (o.state !== 'missing' && o.nr) heldNow.add(o.t + o.nr);
+    if (o.nr && inDay.has(o.t + o.nr)) continue;
     const w = (o.t === 's' ? m.sh_w : m.city) * W, h = (o.t === 's' ? m.sh_h : m.city) * W;
-    box(o.x * W, o.y * H, w, h, 'rgba(46,203,122,0.5)', '#1b8a4f', W * 0.004);
+    if (o.state === 'missing') box(o.x * W, o.y * H, w, h, 'rgba(198,40,40,0.18)', '#c62828', W * 0.005, [W * 0.008, W * 0.005]);
+    else box(o.x * W, o.y * H, w, h, 'rgba(46,203,122,0.5)', o.state === 'extra' ? '#ef6c00' : '#1b8a4f', W * (o.state === 'extra' ? 0.006 : 0.004));
     ownedLater.push([o, w, h]);
   }
   const text = (t, x, y, size, color) => {
@@ -380,7 +406,11 @@ async function s7DrawDayMap(plan) {
     ctx.fillStyle = color;
     ctx.fillText(t, x, y);
   };
-  for (const [o, w, h] of ownedLater) text(o.t === 's' ? `${o.nr} ✓` : `🏙${o.nr}`, o.x * W, o.y * H, h * (o.t === 's' ? 0.55 : 0.4), '#0d4d2b');
+  for (const [o, w, h] of ownedLater) {
+    const missing = o.state === 'missing';
+    const label = o.t === 's' ? (o.nr ? `${o.nr} ${missing ? '✗' : '✓'}` : '!') : `🏙${o.nr || '!'}`;
+    text(label, o.x * W, o.y * H, h * (o.t === 's' ? 0.55 : 0.4), missing ? '#c62828' : o.state === 'extra' ? '#a64300' : '#0d4d2b');
+  }
   const lw = W * 0.006;
   for (const r of day.release || []) {
     if (r.x == null) continue;
@@ -398,14 +428,19 @@ async function s7DrawDayMap(plan) {
     if (s.x == null) continue;
     const x = s.x * W, y = s.y * H, w = m.sh_w * W, h = m.sh_h * W;
     // hell = machbar (bester Resi-Stand reicht), grau = noch nicht; ohne Resi-Daten wie bisher gold
-    const st = s.done ? 'ok' : s7LevelState(s.level, day.date)?.state;
+    const done = s.done || heldNow.has('s' + s.nr);
+    const st = done ? 'ok' : s7LevelState(s.level, day.date)?.state;
     const ok = !st || st === 'ok';
     box(x, y, w, h, ok ? '#ffffff' : 'rgba(90,90,90,0.85)', st === 'ok' ? '#2ecb7a' : ok ? '#f0a500' : '#222', lw * 1.5);
     text(String(s.nr), x - w * 0.18, y, h * 0.75, ok ? '#c62828' : '#ddd');
     text('L' + s.level, x + w * 0.25, y - (st ? h * 0.2 : 0), h * 0.32, ok ? '#333' : '#eee');
-    if (s.done) { box(x, y, w, h, 'rgba(46,203,122,0.35)', '#1b8a4f', lw * 1.5); text('✓', x + w * 0.25, y + h * 0.24, h * 0.42, '#1b8a4f'); } else if (st) text(st === 'ok' ? '✓' : st === 'soon' ? '~' : '✗', x + w * 0.25, y + h * 0.24, h * 0.3, st === 'ok' ? '#1b8a4f' : ok ? '#a66b00' : '#ffb3b3');
+    if (done) { box(x, y, w, h, 'rgba(46,203,122,0.35)', '#1b8a4f', lw * 1.5); text('✓', x + w * 0.25, y + h * 0.24, h * 0.42, '#1b8a4f'); } else if (st) text(st === 'ok' ? '✓' : st === 'soon' ? '~' : '✗', x + w * 0.25, y + h * 0.24, h * 0.3, st === 'ok' ? '#1b8a4f' : ok ? '#a66b00' : '#ffb3b3');
   }
-  if (cap) cap.textContent = tr('Grün = schon gehalten, weiß = Ziele dieses Tages · antippen zum Vergrößern');
+  if (cap) {
+    cap.textContent = plan.actual
+      ? tr('Grün = Ist-Stand, orange umrandet = nicht im Plan, rot gestrichelt = laut Plan da, fehlt aber, weiß = Ziele dieses Tages · antippen zum Vergrößern')
+      : tr('Grün = schon gehalten, weiß = Ziele dieses Tages · antippen zum Vergrößern');
+  }
 }
 
 // Bild antippen: in voller Groesse (seitlich scrollbar) bzw. wieder eingepasst

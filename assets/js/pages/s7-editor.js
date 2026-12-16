@@ -18,7 +18,7 @@ function s7EdShLevel(c, r) { return Math.min(c, r, 12 - c, 12 - r) + 1; }
 function s7EdCityLevel(i, j) { return Math.min(i, j, 13 - i, 13 - j); }
 function s7EdCitySh(c) { return [[c[0] - 1, c[1] - 1], [c[0], c[1] - 1], [c[0] - 1, c[1]], [c[0], c[1]]]; }
 
-function s7EdEmptyDay(date) { return { date, takes: [], cities: [], release: [], drops: [], done: [], done_cities: [] }; }
+function s7EdEmptyDay(date) { return { date, takes: [], cities: [], release: [], drops: [], done: [], done_cities: [], released: [], dropped: [] }; }
 
 // erledigt-Listen passend halten (nur Kacheln, die an dem Tag auch genommen werden)
 function s7EdNormalize(model) {
@@ -26,6 +26,10 @@ function s7EdNormalize(model) {
     const t = new Set(d.takes.map(s7EdKey)); const c = new Set(d.cities.map(s7EdKey));
     d.done = (d.done || []).filter((x) => t.has(s7EdKey(x)));
     d.done_cities = (d.done_cities || []).filter((x) => c.has(s7EdKey(x)));
+    // als abgegeben bestaetigt: nur, was an dem Tag auch abgegeben bzw. zurueckgegeben wird
+    const r = new Set((d.release || []).map((x) => s7EdKey(x.t))); const dr = new Set((d.drops || []).map(s7EdKey));
+    d.released = (d.released || []).filter((x) => r.has(s7EdKey(x)));
+    d.dropped = (d.dropped || []).filter((x) => dr.has(s7EdKey(x)));
   }
   return model;
 }
@@ -527,17 +531,22 @@ async function s7EditorNewPlan() {
 }
 window.s7EditorNewPlan = s7EditorNewPlan;
 
-// Schnell bestaetigen auf der Seite (ohne Editor): Kachel des Tages als erledigt markieren bzw. zuruecknehmen
+// Schnell bestaetigen auf der Seite (ohne Editor): Kachel des Tages als erledigt markieren bzw. zuruecknehmen.
+// kind: takes/cities = eingenommen, release/drops = abgegeben (Stronghold bzw. Stadt)
+const S7_QUICK_KINDS = {
+  takes: ['strongholds', 'done'], cities: ['cities', 'done_cities'],
+  release: ['release', 'released'], drops: ['cities_return_items', 'dropped'],
+};
 async function s7QuickDone(planId, date, kind, nr) {
   const plan = s7Data?.plans?.find((p) => p.id === planId);
   const built = plan?.days?.find((d) => d.date === date);
-  const entry = (kind === 'takes' ? built?.strongholds : built?.cities)?.find((x) => x.nr === nr);
+  const [items, list] = S7_QUICK_KINDS[kind] || [];
+  const entry = built?.[items]?.find((x) => x.nr === nr);
   if (!plan?.model || !entry?.tile) return;
   if (s7Ed?.planId === planId && s7Ed.dirty) { toast(tr('Erst die Änderungen im Editor speichern.')); return; }
   const model = s7EdNormalize(JSON.parse(JSON.stringify(plan.model)));
   const day = model.days.find((d) => d.date === date);
   if (!day) return;
-  const list = kind === 'takes' ? 'done' : 'done_cities';
   const n = day[list].findIndex((x) => s7EdKey(x) === s7EdKey(entry.tile));
   if (n >= 0) day[list].splice(n, 1); else day[list].push(entry.tile);
   try {

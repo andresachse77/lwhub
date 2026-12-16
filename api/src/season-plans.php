@@ -118,15 +118,20 @@ function seasonCleanModel(mixed $model): array {
         $done = static fn(string $k, array $in, int $min) => array_values(array_filter(
             array_map(static fn($t) => $pt($t, $min, 12), array_values((array)($d[$k] ?? []))),
             static fn($t) => in_array($t, $in, true)));
+        $release = array_map(static fn($r) => ['t' => $pt($r['t'] ?? null, 0, 12),
+            'to' => seasonCut(trim((string)($r['to'] ?? 'frei')), 0, 30) ?: 'frei'], array_values((array)($d['release'] ?? [])));
+        $drops = array_map(static fn($t) => $pt($t, 1, 12), array_values((array)($d['drops'] ?? [])));
         $days[] = [
             'date'    => $date,
             'done'    => $done('done', $takes, 0),
             'done_cities' => $done('done_cities', $cityTakes, 1),
+            // bestaetigte Abgaben: nur Kacheln, die an diesem Tag auch abgegeben bzw. zurueckgegeben werden
+            'released' => $done('released', array_map(static fn($r) => $r['t'], $release), 0),
+            'dropped' => $done('dropped', $drops, 1),
             'takes'   => array_map(static fn($t) => $pt($t, 0, 12), array_values((array)($d['takes'] ?? []))),
             'cities'  => array_map(static fn($t) => $pt($t, 1, 12), array_values((array)($d['cities'] ?? []))),
-            'release' => array_map(static fn($r) => ['t' => $pt($r['t'] ?? null, 0, 12),
-                'to' => seasonCut(trim((string)($r['to'] ?? 'frei')), 0, 30) ?: 'frei'], array_values((array)($d['release'] ?? []))),
-            'drops'   => array_map(static fn($t) => $pt($t, 1, 12), array_values((array)($d['drops'] ?? []))),
+            'release' => $release,
+            'drops'   => $drops,
         ];
         if (count($days) > 120) throw new InvalidArgumentException('Zu viele Tage');
     }
@@ -219,9 +224,12 @@ function seasonBuildDays(array $model, array $crop, ?array $actual = null, int $
             'cities' => array_map(static fn($c) => ['nr' => $cityNo[$key($c)], 'level' => seasonCityLevel($c[0], $c[1]),
                 'done' => in_array($c, $d['done_cities'] ?? [], true), 'tile' => $c]
                 + seasonCityPos($crop, $c[0], $c[1]), $d['cities']),
-            'release' => array_map(static fn($r) => ['nr' => $order[$key($r['t'])] ?? 0, 'to' => $r['to'], 'tile' => $r['t']]
-                + seasonShPos($crop, $r['t'][0], $r['t'][1]), $d['release']),
+            'release' => array_map(static fn($r) => ['nr' => $order[$key($r['t'])] ?? 0, 'to' => $r['to'], 'tile' => $r['t'],
+                'done' => in_array($r['t'], $d['released'] ?? [], true)] + seasonShPos($crop, $r['t'][0], $r['t'][1]), $d['release']),
             'cities_return' => array_map(static fn($c) => $cityNo[$key($c)] ?? 0, $d['drops']),
+            // dieselben Staedte mit Kachel und Bestaetigung (fuer den Knopf „abgegeben“)
+            'cities_return_items' => array_map(static fn($c) => ['nr' => $cityNo[$key($c)] ?? 0, 'tile' => $c,
+                'done' => in_array($c, $d['dropped'] ?? [], true)], $d['drops']),
             'held' => count($held), 'max' => $cap, 'city_count' => count($cities),
             'warnings' => array_values(array_unique($warn)),
         ];
@@ -381,7 +389,7 @@ function seasonPlanCurrentIndex(array $days, string $today, bool $backlog = true
 
 /**
  * Was wir laut Bestaetigung schon halten: bestaetigte Einnahmen bis heute, abzueglich der Abgaben und
- * Stadt-Rueckgaben der Tage vor dem aktuellen Tag. Fuer die Karte (auch Mitglieder): Nummer + Position.
+ * Stadt-Rueckgaben der Tage vor dem aktuellen Tag und der als abgegeben bestaetigten (released/dropped). Fuer die Karte (auch Mitglieder): Nummer + Position.
  */
 function seasonPlanOwned(array $plan, ?int $idx, string $today, bool $withTiles = false): array {
     $model = $plan['model'] ?? null;
@@ -401,6 +409,9 @@ function seasonPlanOwned(array $plan, ?int $idx, string $today, bool $withTiles 
         }
         foreach ($d['done'] ?? [] as $t) $sh[$key($t)] = $t;
         foreach ($d['done_cities'] ?? [] as $t) $cities[$key($t)] = $t;
+        // als abgegeben bestaetigt: ab sofort frei, auch am aktuellen Tag
+        foreach ($d['released'] ?? [] as $t) unset($sh[$key($t)]);
+        foreach ($d['dropped'] ?? [] as $t) unset($cities[$key($t)]);
     }
     $out = [];
     $tile = static fn(array $t) => $withTiles ? ['a' => $t[0], 'b' => $t[1]] : [];
@@ -672,7 +683,7 @@ function handleSeasonActualSave(PDO $pdo, string $alliance, array $body): never 
 function seasonPublicDay(?array $day): ?array {
     if ($day === null) return null;
     unset($day['warnings']);
-    foreach (['strongholds', 'cities', 'release'] as $k) {
+    foreach (['strongholds', 'cities', 'release', 'cities_return_items'] as $k) {
         foreach ($day[$k] ?? [] as $i => $x) unset($day[$k][$i]['tile']);
     }
     return $day;

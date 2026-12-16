@@ -62,12 +62,19 @@ function s7Chips(day, planId) {
     const tag = st ? ` <span class="s7-res-tag">${escHtml(st.text)}</span>` : '';
     chips.push(`<span class="s7-chip s7-chip-sh${cls}">🏯 Stronghold ${escHtml(s.nr)} · L${escHtml(s.level)}${s.done ? '' : help}${tag}${doneTag(s)}${doneBtn('takes', s)}</span>`);
   }
+  // Abgaben: R4/R5 bestaetigen mit „✓ abgegeben“, dann ist die Kachel sofort frei (sonst erst mit dem naechsten Tag)
+  const goneTag = (x) => x.done ? ` <span class="s7-done-tag">✓ ${escHtml(tr('abgegeben'))}</span>` : '';
+  const goneBtn = (kind, x) => quick && x.nr ? ` <button type="button" class="s7-done-btn" title="${escHtml(x.done ? tr('Doch nicht abgegeben') : tr('Als abgegeben bestätigen'))}"
+      data-action="s7QuickDone" data-args="${lwArgs(planId, day.date, kind, x.nr)}">${x.done ? '↺' : '✓'}</button>` : '';
   for (const r of day.release || []) {
     const to = String(r.to || '').toLowerCase() === 'frei' ? tr('freigeben') : `${tr('an')} ${escHtml(r.to)}`;
-    chips.push(`<span class="s7-chip s7-chip-release">↪ ${escHtml(tr('abgeben'))}: Stronghold ${escHtml(r.nr)} ${to}</span>`);
+    chips.push(`<span class="s7-chip s7-chip-release${r.done ? ' s7-chip-done' : ''}">↪ ${escHtml(tr('abgeben'))}: Stronghold ${escHtml(r.nr)} ${to}${goneTag(r)}${goneBtn('release', r)}</span>`);
   }
-  if ((day.cities_return || []).length) {
-    chips.push(`<span class="s7-chip s7-chip-release">↩ ${escHtml(tr('Städte zurückgeben'))}: ${day.cities_return.map(escHtml).join(' + ')}</span>`);
+  const drops = day.cities_return_items || (day.cities_return || []).map((nr) => ({ nr }));
+  if (drops.length && quick) {
+    for (const c of drops) chips.push(`<span class="s7-chip s7-chip-release${c.done ? ' s7-chip-done' : ''}">↩ ${escHtml(tr('Stadt zurückgeben'))}: ${escHtml(c.nr)}${goneTag(c)}${goneBtn('drops', c)}</span>`);
+  } else if (drops.length) {
+    chips.push(`<span class="s7-chip s7-chip-release">↩ ${escHtml(tr('Städte zurückgeben'))}: ${drops.map((c) => escHtml(c.nr)).join(' + ')}</span>`);
   }
   return chips.join('');
 }

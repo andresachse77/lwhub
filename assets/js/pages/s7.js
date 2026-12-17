@@ -198,11 +198,13 @@ function s7CurrentHtml(plan, withMap = false) {
 // Index passt zu .s7-own-0 … .s7-own-7 in app.css.
 // Fuellung fast deckend und dazu ein dunkler, kraeftiger Rahmen (S7_OWNER_DARK), damit sich die Kacheln vom
 // bunten Kartenbild abheben; zpa (rot-orange) und nxu2 (reines Gelb) bewusst weiter auseinander als im Spiel.
-const S7_OWNER_COLORS = ['#ff5a1f', '#a33cc4', '#ff3d8b', '#ffd600', '#1e88e5', '#00a693', '#8d6e63', '#78909c'];
-const S7_OWNER_DARK = ['#6e1a00', '#3d0a4f', '#5c0030', '#5e4800', '#0b3c73', '#00453d', '#3e2723', '#263238'];
+const S7_OWNER_COLORS = ['#ff5a1f', '#a33cc4', '#ff3d8b', '#ffd600', '#1e88e5', '#00a693', '#8d6e63', '#78909c', '#43a047', '#5e35b1'];
+const S7_OWNER_DARK = ['#6e1a00', '#3d0a4f', '#5c0030', '#5e4800', '#0b3c73', '#00453d', '#3e2723', '#263238', '#1b5e20', '#311b92'];
 function s7OwnerIndex(by) {
   const name = String(by || '').toLowerCase();
-  const known = { zpa: 0, wolf: 1, nxu1: 2, nxu2: 3 };
+  // weitere Allianzen der Karte fest, damit sich Nachbarn unterscheiden (Zx7 blau, FkD tuerkis, IvX braun,
+  // Mads gruen, 1DVA violett wie im Spiel, soweit frei); unbekannte nach dem Namen
+  const known = { zpa: 0, wolf: 1, nxu1: 2, nxu2: 3, zx7: 4, fkd: 5, ivx: 6, mads: 8, '1dva': 9 };
   if (name in known) return known[name];
   let h = 0;
   for (const ch of name) h = (h * 31 + ch.codePointAt(0)) >>> 0;
@@ -396,7 +398,7 @@ function s7WorldHtml() {
     if (o.claim) c.claim++; else c[o.t]++;
   }
   const legend = Object.entries(count).sort((a, b) => (b[1].s + b[1].c) - (a[1].s + a[1].c)).map(([by, c]) =>
-    `<span class="s7-chip s7-world-chip s7-own-${s7OwnerIndex(by)} on">${escHtml(by)}: ${escHtml(trf('{s} Festungen · {c} Städte', { s: c.s, c: c.c }))}${c.claim ? ' · ' + escHtml(trf('{n} beantragt', { n: c.claim })) : ''}</span>`).join('');
+    `<span class="s7-chip s7-world-chip s7-own s7-own-${s7OwnerIndex(by)} on">${escHtml(by)}: ${escHtml(trf('{s} Festungen · {c} Städte', { s: c.s, c: c.c }))}${c.claim ? ' · ' + escHtml(trf('{n} beantragt', { n: c.claim })) : ''}</span>`).join('');
   return `<section class="panel s7-world" id="s7-world">
       <div class="panel-head s7-plan-head">
         <div class="s7-plan-title">🗺 ${escHtml(tr('Gesamtkarte'))}</div>
@@ -454,6 +456,8 @@ async function s7DrawWorld() {
     ctx.lineWidth = size * 0.22; ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.strokeText(t, x, y);
     ctx.fillStyle = color; ctx.fillText(t, x, y);
   };
+  // Koordinaten zuerst: die Kacheln am Rand bleiben lesbar
+  s7DrawAxes(ctx, w, W, H);
   // erst Strongholds, dann Staedte darueber, beantragte zuletzt (gestrichelt)
   const tiles = [...(w.tiles || [])].sort((a, b) => (a.claim ? 2 : a.t === 's' ? 0 : 1) - (b.claim ? 2 : b.t === 's' ? 0 : 1));
   for (const o of tiles) {
@@ -467,7 +471,6 @@ async function s7DrawWorld() {
     ctx.strokeStyle = s7OwnerDark(o.by); ctx.lineWidth = lw * 2.2; ctx.stroke();
     text(String(o.by).slice(0, o.t === 's' ? 6 : 4), x, y, bh * (o.t === 's' ? 0.42 : 0.3), s7OwnerDark(o.by));
   }
-  s7DrawAxes(ctx, w, W, H);
   if (cap) {
     cap.textContent = (w.at ? tr('Stand') + ' ' + s7AtText(w.at) + ' · ' : '')
       + tr('Farben wie im Spiel, gestrichelt = beantragt · fehlt etwas, im Ist-Stand eintragen · antippen zum Vergrößern');

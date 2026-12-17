@@ -453,7 +453,7 @@ function s7DrawOverviewDay(ctx, plan, idx, W, H, m) {
   for (const c of ci.values()) {
     const sz = m.city * W;
     box(c.x * W, c.y * H, sz, sz, own + 'e6', ownDark, lw * 1.8);
-    text(`🏙${c.nr}`, c.x * W, c.y * H, sz * 0.38, '#222');
+    text(String(c.nr), c.x * W, c.y * H, sz * 0.5, '#222');
   }
   // Abgaben und Rueckgaben dieses Tages
   for (const r of day.release || []) {
@@ -474,9 +474,9 @@ function s7DrawOverviewDay(ctx, plan, idx, W, H, m) {
   for (const c of day.cities || []) {
     if (c.x == null) continue;
     const sz = m.city * W;
-    if (c.done) { box(c.x * W, c.y * H, sz, sz, own + 'e6', ownDark, lw * 2.4); text(`🏙${c.nr}✓`, c.x * W, c.y * H, sz * 0.34, '#222'); }
+    if (c.done) { box(c.x * W, c.y * H, sz, sz, own + 'e6', ownDark, lw * 2.4); text(`${c.nr}✓`, c.x * W, c.y * H, sz * 0.46, '#222'); }
     else {
-      box(c.x * W, c.y * H, sz * 1.06, sz * 1.06, '#fff3b0', '#f0a500', lw * 2.8); text(`🏙${c.nr}`, c.x * W, c.y * H, sz * 0.42, '#a05a00');
+      box(c.x * W, c.y * H, sz * 1.06, sz * 1.06, '#fff3b0', '#f0a500', lw * 2.8); text(String(c.nr), c.x * W, c.y * H, sz * 0.55, '#a05a00');
       const shield = s7CityShield(c.level, day.date);
       if (shield) shields.push([c.x * W, c.y * H, sz, shield]);
     }
@@ -645,7 +645,7 @@ async function s7DrawDayMap(plan) {
       continue;
     }
     const missing = o.state === 'missing';
-    const label = (o.t === 's' ? (o.nr ? `${o.nr} ${missing ? '✗' : '✓'}` : '!') : `🏙${o.nr || '!'}`) + (missing && o.by ? ` ${String(o.by).slice(0, 6)}` : '');
+    const label = (o.nr ? `${o.nr}${o.t === 's' ? ' ' : ''}${missing ? '✗' : '✓'}` : '!') + (missing && o.by ? ` ${String(o.by).slice(0, 6)}` : '');
     text(label, o.x * W, o.y * H, h * (o.t === 's' ? 0.55 : 0.4), missing ? '#c62828' : '#222');
   }
   const lw = W * 0.006;
@@ -658,9 +658,11 @@ async function s7DrawDayMap(plan) {
   for (const c of day.cities || []) {
     if (c.x == null) continue;
     const x = c.x * W, y = c.y * H, s = m.city * W;
+    // schon eingenommen: wie die anderen eigenen Staedte (Allianzfarbe, Nummer mit ✓)
+    if (c.done || heldNow.has('c' + c.nr)) { box(x, y, s, s, own + 'e6', ownDark, W * 0.007); text(`${c.nr}✓`, x, y, s * 0.46, '#222'); continue; }
     box(x, y, s, s, '#fff3b0', '#e09a00', lw * 1.3);
     text(String(c.nr), x, y, s * 0.55, '#a05a00');
-    const shield = c.done ? null : s7CityShield(c.level, day.date);
+    const shield = s7CityShield(c.level, day.date);
     if (shield) s7DrawShield(ctx, x, y, s, shield);
   }
   for (const s of day.strongholds || []) {

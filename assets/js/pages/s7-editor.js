@@ -280,7 +280,7 @@ function s7EdDrawMap() {
         rect(x, y, s, s, s7OwnColor() + 'e6', s7OwnDark(), lw * 2.2);
         text(String(no), x, y, s * 0.45, '#222');
       } else if (laterCity.has(k)) {
-        text(`🏙${no || ''}`, x, y + s * 0.3, s * 0.25, S7_ED_DAY_COLORS[laterCity.get(k) % S7_ED_DAY_COLORS.length]);
+        text(`${no || ''}`, x, y + s * 0.3, s * 0.3, S7_ED_DAY_COLORS[laterCity.get(k) % S7_ED_DAY_COLORS.length]);
       }
     }
   }
@@ -741,14 +741,14 @@ async function s7ActualDraw() {
       const s = m.city * W;
       if (cities.has(k)) {
         rect(x, y, s, s, s7OwnColor() + 'e6', s7OwnDark(), lw * 2.6);
-        text(n ? `🏙${n}` : '🏙', x, y, s * 0.4, '#222');
+        text(n ? `${n}✓` : '✓', x, y, s * 0.46, '#222');
       } else if (others.has('c' + k)) {
         const by = others.get('c' + k);
         rect(x, y, s, s, s7OwnerColor(by) + 'e6', s7OwnerDark(by), lw * 2.6);
         text(String(by).slice(0, 5), x, y, s * 0.3, s7OwnerDark(by));
       } else if (missing.has('c' + k)) {
         rect(x, y, s, s, 'rgba(198,40,40,0.15)', '#c62828', lw * 1.8, [lw * 3, lw * 2]);
-        text(`🏙${n}`, x, y, s * 0.35, '#c62828');
+        text(`${n}✗`, x, y, s * 0.42, '#c62828');
       }
     }
   }

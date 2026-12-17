@@ -22,6 +22,7 @@ const SEASON_PLAN_DIR = __DIR__ . '/../data/s7';
 const SEASON_PLAN_TZ = 'Europe/Berlin';
 const SEASON_BASE_HOLD = 6;   // Strongholds ohne Staedte (im Spiel geprueft: 6 + 1 je Stadt)
 const SEASON_MAX_CITIES = 8;
+const SEASON_RETAKE_DAYS = 3; // aufgegebene Kachel/Stadt erst nach 3 Tagen wieder einnehmbar (Spielregel)
 const SEASON_RESI_TOLERANCE = 500; // so weit unter dem benoetigten Wert gilt eine Stufe schon als machbar
 const SEASON_WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 
@@ -173,6 +174,14 @@ function seasonBuildDays(array $model, array $crop, ?array $actual = null, int $
     $held = []; $cities = [];
     $firstMonth = null;
     $out = [];
+    // aufgegeben am (Tag): eigene Kachel/Stadt erst SEASON_RETAKE_DAYS Tage danach wieder einnehmbar
+    $gone = ['s' => [], 'c' => []];
+    $retake = static function (string $kind, array $t, string $date, string $label) use (&$gone, $key): ?string {
+        $at = $gone[$kind][$key($t)] ?? null;
+        if ($at === null) return null;
+        $ok = gmdate('Y-m-d', (int)strtotime($at . ' UTC') + SEASON_RETAKE_DAYS * 86400);
+        return $date < $ok ? "$label erst ab " . gmdate('d.m.', (int)strtotime($ok . ' UTC')) . ' wieder einnehmbar (aufgegeben ' . gmdate('d.m.', (int)strtotime($at . ' UTC')) . ')' : null;
+    };
     $foreign = ['s' => [], 'c' => []]; $claimed = ['s' => [], 'c' => []];
     foreach ($actual['others'] ?? [] as $o) {
         if (!empty($o['claim'])) $claimed[$o['t']][$o['a'] . ',' . $o['b']] = $o['by'];
@@ -191,10 +200,12 @@ function seasonBuildDays(array $model, array $crop, ?array $actual = null, int $
         foreach ($d['release'] as $r) {
             if (!$fresh && !isset($held[$key($r['t'])])) $warn[] = 'Abgabe einer Kachel, die nicht gehalten wird';
             unset($held[$key($r['t'])]);
+            $gone['s'][$key($r['t'])] = $d['date'];
         }
         foreach ($d['drops'] as $c) {
             if (!$fresh && !isset($cities[$key($c)])) $warn[] = 'Rückgabe einer Stadt, die nicht gehalten wird';
             unset($cities[$key($c)]);
+            $gone['c'][$key($c)] = $d['date'];
         }
         foreach ($d['cities'] as $c) {
             if (seasonIsSpecialCity($c[0], $c[1])) $warn[] = 'Keine Stadt (Tempel/Handelsposten)';
@@ -210,6 +221,7 @@ function seasonBuildDays(array $model, array $crop, ?array $actual = null, int $
             if ($unlock !== null && $d['date'] < substr($unlock, 0, 10)) {
                 $warn[] = "Stadt {$cityNo[$key($c)]} hat noch Schutz bis " . gmdate('d.m. H:i', (int)strtotime($unlock . ' UTC'));
             }
+            if ($w = $retake('c', $c, $d['date'], "Stadt {$cityNo[$key($c)]}")) $warn[] = $w;
             $cities[$key($c)] = $c;
         }
         if (count($cities) > SEASON_MAX_CITIES) $warn[] = 'Mehr als ' . SEASON_MAX_CITIES . ' Städte';
@@ -230,6 +242,7 @@ function seasonBuildDays(array $model, array $crop, ?array $actual = null, int $
             if (!$fresh && isset($held[$key($t)])) $warn[] = "Stronghold {$order[$key($t)]} wird schon gehalten";
             if ($foreignNow && isset($foreign['s'][$key($t)])) $warn[] = "Stronghold {$order[$key($t)]} gehört {$foreign['s'][$key($t)]} (Stand jetzt)";
             if ($foreignNow && isset($claimed['s'][$key($t)])) $warn[] = "Stronghold {$order[$key($t)]} hat {$claimed['s'][$key($t)]} beantragt";
+            if ($w = $retake('s', $t, $d['date'], "Stronghold {$order[$key($t)]}")) $warn[] = $w;
         }
         // Reihenfolge innerhalb des Tages egal: so lange nehmen, wie etwas angrenzt
         $open = array_values(array_filter($d['takes'], static fn($t) => !isset($held[$key($t)])));

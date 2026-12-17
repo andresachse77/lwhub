@@ -53,7 +53,9 @@ function s7Chips(day, planId) {
   const doneBtn = (kind, x) => quick ? ` <button type="button" class="s7-done-btn" title="${escHtml(x.done ? tr('Doch nicht erledigt') : tr('Als erledigt bestätigen'))}"
       data-action="s7QuickDone" data-args="${lwArgs(planId, day.date, kind, x.nr)}">${x.done ? '↺' : '✓'}</button>` : '';
   for (const c of day.cities || []) {
-    chips.push(`<span class="s7-chip s7-chip-city${c.done ? ' s7-chip-done' : ''}">🏙 ${escHtml(tr('Stadt'))} ${escHtml(c.nr)} · Lv.${escHtml(c.level)}${doneTag(c)}${doneBtn('cities', c)}</span>`);
+    // Ersteinnahme durch eine andere Allianz (Bonus fuer den Server): wir bekommen die Stadt erst danach
+    const first = c.first_by && !c.done ? ` <span class="s7-help" title="${escHtml(tr('Ersteinnahme: wir bekommen die Stadt erst, wenn sie sie nicht mehr braucht'))}">⏳ ${escHtml(trf('erst {a}', { a: c.first_by }))}</span>` : '';
+    chips.push(`<span class="s7-chip s7-chip-city${c.done ? ' s7-chip-done' : ''}">🏙 ${escHtml(tr('Stadt'))} ${escHtml(c.nr)} · Lv.${escHtml(c.level)}${first}${doneTag(c)}${doneBtn('cities', c)}</span>`);
   }
   for (const s of day.strongholds || []) {
     // L2+ (im JSON needs_zpa_clear): zpa raeumt nur, was sie selbst belegt – Hilfe holen wir uns selbst
@@ -263,6 +265,23 @@ function s7DrawClaims(ctx, plan, W, H, m, lw) {
   }
 }
 
+// Ziel-Stadt, die zuerst eine andere Allianz einnimmt (city.first_by): gestrichelter Ring in deren Farbe, darueber
+// „ZpA zuerst“. Mitte x/y, Durchmesser s, lw = Strichstaerke.
+function s7DrawFirst(ctx, x, y, s, by, lw) {
+  ctx.save();
+  ctx.setLineDash([lw * 2, lw * 1.3]);
+  ctx.beginPath(); ctx.arc(x, y, s * 0.64, 0, Math.PI * 2);
+  ctx.lineWidth = lw * 1.6; ctx.strokeStyle = s7OwnerDark(by); ctx.stroke();
+  ctx.lineWidth = lw * 0.8; ctx.strokeStyle = s7OwnerColor(by); ctx.stroke();
+  const size = s * 0.24, label = trf('{a} zuerst', { a: by });
+  ctx.setLineDash([]);
+  ctx.font = `700 ${Math.round(size)}px Inter, Arial, sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.lineWidth = size * 0.25; ctx.strokeStyle = '#fff'; ctx.strokeText(label, x, y - s * 0.8);
+  ctx.fillStyle = s7OwnerDark(by); ctx.fillText(label, x, y - s * 0.8);
+  ctx.restore();
+}
+
 // eigene Kacheln: Farbe der eigenen Allianz, wenn sie eine feste hat, sonst gruen wie bisher
 function s7OwnKnown() { const me = String(getEffectiveAllianceForApi() || '').toLowerCase(); return ['zpa', 'wolf', 'nxu1', 'nxu2'].includes(me) ? me : ''; }
 function s7OwnColor() { return s7OwnKnown() ? s7OwnerColor(s7OwnKnown()) : '#2ecb7a'; }
@@ -390,6 +409,7 @@ async function s7DrawOverview(plan) {
       draw(c.x * W, c.y * H, sz, sz, 'rgba(255,248,214,0.95)', col, String(c.nr), '', col);
       const shield = s7CityShield(c.level, d.date);
       if (shield) s7DrawShield(ctx, c.x * W, c.y * H, sz, shield);
+      if (c.first_by && !c.done) s7DrawFirst(ctx, c.x * W, c.y * H, sz, c.first_by, lw * 1.5);
     }
   });
   s7DrawClaims(ctx, plan, W, H, m, lw * 1.5);
@@ -480,6 +500,7 @@ function s7DrawOverviewDay(ctx, plan, idx, W, H, m) {
       box(c.x * W, c.y * H, sz * 1.06, sz * 1.06, '#fff3b0', '#f0a500', lw * 2.8); text(String(c.nr), c.x * W, c.y * H, sz * 0.55, '#a05a00');
       const shield = s7CityShield(c.level, day.date);
       if (shield) shields.push([c.x * W, c.y * H, sz, shield]);
+      if (c.first_by) s7DrawFirst(ctx, c.x * W, c.y * H, sz, c.first_by, lw * 1.5);
     }
   }
   for (const s of day.strongholds || []) {
@@ -665,6 +686,7 @@ async function s7DrawDayMap(plan) {
     text(String(c.nr), x, y, s * 0.55, '#a05a00');
     const shield = s7CityShield(c.level, day.date);
     if (shield) s7DrawShield(ctx, x, y, s, shield);
+    if (c.first_by) s7DrawFirst(ctx, x, y, s, c.first_by, lw);
   }
   for (const s of day.strongholds || []) {
     if (s.x == null) continue;

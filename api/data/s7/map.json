@@ -248,5 +248,10 @@
   "5": "2026-12-30 15:00",
   "6": "2027-01-02 15:00",
   "7": "2027-01-10 15:00"
+ },
+ "first_capture": {
+  "_info": "Staedte ab dieser Stufe nimmt zuerst diese Allianz ein (Bonus der Ersteinnahme fuer den Server); wir bekommen sie erst, wenn sie sie nicht mehr braucht. Absprache 17.12.2026.",
+  "by": "ZpA",
+  "from_level": 3
  }
 }

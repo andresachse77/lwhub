@@ -45,6 +45,13 @@ function seasonCityUnlock(int $level): ?string {
     return is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/', $v) ? $v : null;
 }
 
+/** Wer Staedte dieser Stufe zuerst einnimmt (map.json first_capture, Ersteinnahme-Bonus), sonst null. */
+function seasonFirstBy(int $level): ?string {
+    $f = seasonMap()['first_capture'] ?? null;
+    if (!is_array($f) || !is_string($f['by'] ?? null) || $f['by'] === '') return null;
+    return $level >= (int)($f['from_level'] ?? 99) ? $f['by'] : null;
+}
+
 function seasonShLevel(int $c, int $r): int { return min($c, $r, 12 - $c, 12 - $r) + 1; }
 function seasonCityLevel(int $i, int $j): int { return min($i, $j, 13 - $i, 13 - $j); }
 
@@ -245,7 +252,9 @@ function seasonBuildDays(array $model, array $crop, ?array $actual = null, int $
             'strongholds' => array_map(static fn($t) => ['nr' => $order[$key($t)], 'level' => seasonShLevel($t[0], $t[1]),
                 'done' => in_array($t, $d['done'] ?? [], true), 'needs_zpa_clear' => seasonShLevel($t[0], $t[1]) >= 2, 'tile' => $t] + seasonShPos($crop, $t[0], $t[1]), $d['takes']),
             'cities' => array_map(static fn($c) => ['nr' => $cityNo[$key($c)], 'level' => seasonCityLevel($c[0], $c[1]),
-                'done' => in_array($c, $d['done_cities'] ?? [], true), 'tile' => $c]
+                'done' => in_array($c, $d['done_cities'] ?? [], true), 'tile' => $c,
+                // Ersteinnahme durch eine andere Allianz: wir bekommen die Stadt erst danach (Termin offen)
+                'first_by' => seasonFirstBy(seasonCityLevel($c[0], $c[1]))]
                 + seasonCityPos($crop, $c[0], $c[1]), $d['cities']),
             'release' => array_map(static fn($r) => ['nr' => $order[$key($r['t'])] ?? 0, 'to' => $r['to'], 'tile' => $r['t'],
                 'done' => in_array($r['t'], $d['released'] ?? [], true)] + seasonShPos($crop, $r['t'][0], $r['t'][1]), $d['release']),
@@ -257,7 +266,8 @@ function seasonBuildDays(array $model, array $crop, ?array $actual = null, int $
             'warnings' => array_values(array_unique($warn)),
         ];
         $parts = [];
-        if ($e['cities']) $parts[] = 'Städte ' . implode(' + ', array_map(static fn($c) => "{$c['nr']} (Lv.{$c['level']})", $e['cities']));
+        if ($e['cities']) $parts[] = 'Städte ' . implode(' + ', array_map(static fn($c) => "{$c['nr']} (Lv.{$c['level']}"
+            . ($c['first_by'] && !$c['done'] ? ", erst {$c['first_by']}" : '') . ')', $e['cities']));
         if ($e['strongholds']) $parts[] = 'Strongholds ' . implode(' + ', array_map(static fn($s) => "{$s['nr']} (L{$s['level']})", $e['strongholds']));
         if ($e['release']) $parts[] = 'abgeben: ' . implode(', ', array_map(static fn($r) => "{$r['nr']} an {$r['to']}", $e['release']));
         if ($e['cities_return']) $parts[] = 'Städte ' . implode(' + ', array_map(static fn($c) => $c['nr'] . ($c['to'] !== 'frei' ? " an {$c['to']}" : ''),

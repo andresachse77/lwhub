@@ -366,12 +366,13 @@ function s7RenderPage() {
     ? `<div class="s7-new-row"><button class="flt" type="button" data-action="s7EditorNewPlan">＋ ${escHtml(tr('Neuer Plan'))}</button></div>` : '';
   // R4/R5: Ist-Stand eintragen (pages/s7-editor.js)
   const actual = s7Data.full && typeof window.s7ActualPanelHtml === 'function' ? window.s7ActualPanelHtml() : '';
-  box.innerHTML = s7ResiPanelHtml() + actual + newBtn + s7Data.plans.map((plan) => s7Data.full ? s7FullPlanHtml(plan) : `
+  box.innerHTML = s7ResiPanelHtml() + s7WorldHtml() + actual + newBtn + s7Data.plans.map((plan) => s7Data.full ? s7FullPlanHtml(plan) : `
     <section class="panel s7-plan" id="s7-plan-${escHtml(plan.id)}">
       <div class="panel-head"><div class="s7-plan-title">${escHtml(plan.title)}</div></div>
       ${s7CurrentHtml(plan, true)}
     </section>`).join('');
   if (actual) window.s7ActualDraw?.();
+  if (s7WorldOpen) s7DrawWorld();
   s7Data.plans.forEach((plan) => {
     if (s7Data.full && plan.has_image) s7LoadImage(plan.id);
     if (s7Data.full && !plan.has_image && plan.has_base && plan.days?.length) s7DrawOverview(plan);
@@ -379,6 +380,98 @@ function s7RenderPage() {
   });
   // offener Editor bleibt offen (z. B. nach Neuladen der Daten)
   if (typeof s7Ed !== 'undefined' && s7Ed && document.getElementById('s7-plan-' + s7Ed.planId)) s7EdRender();
+}
+
+// ── Gesamtkarte: ganze Serverkarte mit allen eingetragenen Allianzen (s7Data.world vom Server) ──
+// Startet zu (das Bild ist gross); Inhalt: eigene Haken, die der verbundenen Allianz und der Ist-Stand.
+let s7WorldOpen = false;
+let s7WorldImg = null;
+
+function s7WorldHtml() {
+  const w = s7Data.world;
+  if (!w) return '';
+  const count = {};
+  for (const o of w.tiles || []) {
+    const c = count[o.by] || (count[o.by] = { s: 0, c: 0, claim: 0 });
+    if (o.claim) c.claim++; else c[o.t]++;
+  }
+  const legend = Object.entries(count).sort((a, b) => (b[1].s + b[1].c) - (a[1].s + a[1].c)).map(([by, c]) =>
+    `<span class="s7-chip s7-world-chip s7-own-${s7OwnerIndex(by)} on">${escHtml(by)}: ${escHtml(trf('{s} Festungen · {c} Städte', { s: c.s, c: c.c }))}${c.claim ? ' · ' + escHtml(trf('{n} beantragt', { n: c.claim })) : ''}</span>`).join('');
+  return `<section class="panel s7-world" id="s7-world">
+      <div class="panel-head s7-plan-head">
+        <div class="s7-plan-title">🗺 ${escHtml(tr('Gesamtkarte'))}</div>
+        <span class="panel-sub">${escHtml(tr('Alle Allianzen, soweit eingetragen'))}</span>
+        <button class="flt${s7WorldOpen ? ' on' : ''}" type="button" data-action="s7WorldToggle">${escHtml(s7WorldOpen ? tr('Karte schließen') : tr('Karte zeigen'))}</button>
+      </div>
+      ${s7WorldOpen ? `<div class="s7-chips s7-world-legend">${legend || escHtml(tr('Noch nichts eingetragen.'))}</div>
+      <figure class="s7-figure">
+        <canvas class="s7-img" id="s7-world-map" data-action="s7ToggleImage" data-args="${lwArgs(LW_EL)}"></canvas>
+        <figcaption class="s7-figcap" id="s7-world-cap">${escHtml(tr('Karte wird geladen …'))}</figcaption>
+      </figure>` : ''}
+    </section>`;
+}
+
+function s7WorldToggle() {
+  s7WorldOpen = !s7WorldOpen;
+  const box = document.getElementById('s7-world');
+  if (box) box.outerHTML = s7WorldHtml();
+  if (s7WorldOpen) s7DrawWorld();
+}
+window.s7WorldToggle = s7WorldToggle;
+
+// „2026-12-17 22:12:03“ → „17.12. 22:12“ (Serverzeit)
+function s7AtText(at) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(String(at || ''));
+  return m ? `${m[3]}.${m[2]}. ${m[4]}:${m[5]}` : '';
+}
+
+async function s7DrawWorld() {
+  const w = s7Data.world;
+  const canvas = document.getElementById('s7-world-map');
+  const cap = document.getElementById('s7-world-cap');
+  if (!w || !canvas) return;
+  if (!s7WorldImg) {
+    try {
+      const img = new Image();
+      img.src = await s7ImageUrl('full', 'full');
+      await img.decode();
+      s7WorldImg = img;
+    } catch (_) {
+      if (cap) cap.textContent = tr('Karte konnte nicht geladen werden.');
+      return;
+    }
+  }
+  const W = s7WorldImg.naturalWidth, H = s7WorldImg.naturalHeight;
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(s7WorldImg, 0, 0);
+  const m = w.marker || { sh_w: 0.05, sh_h: 0.026, city: 0.032 };
+  const lw = W * 0.0025;
+  const cellAt = new Map((w.cells || []).map((c) => [c.t + c.a + ',' + c.b, c]));
+  const text = (t, x, y, size, color) => {
+    ctx.font = `700 ${Math.round(size)}px Inter, Arial, sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = size * 0.22; ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.strokeText(t, x, y);
+    ctx.fillStyle = color; ctx.fillText(t, x, y);
+  };
+  // erst Strongholds, dann Staedte darueber, beantragte zuletzt (gestrichelt)
+  const tiles = [...(w.tiles || [])].sort((a, b) => (a.claim ? 2 : a.t === 's' ? 0 : 1) - (b.claim ? 2 : b.t === 's' ? 0 : 1));
+  for (const o of tiles) {
+    const c = cellAt.get(o.t + o.a + ',' + o.b);
+    if (!c) continue;
+    const x = c.x * W, y = c.y * H;
+    const bw = (o.t === 's' ? m.sh_w : m.city) * W, bh = (o.t === 's' ? m.sh_h : m.city) * W;
+    if (o.claim) { s7DrawClaim(ctx, x, y, bw, bh, o.by, lw * 1.5); continue; }
+    ctx.beginPath(); ctx.roundRect(x - bw / 2, y - bh / 2, bw, bh, bw === bh ? bw / 2 : Math.min(bw, bh) * 0.15);
+    ctx.fillStyle = s7OwnerColor(o.by) + 'e6'; ctx.fill();
+    ctx.strokeStyle = s7OwnerDark(o.by); ctx.lineWidth = lw * 2.2; ctx.stroke();
+    text(String(o.by).slice(0, o.t === 's' ? 6 : 4), x, y, bh * (o.t === 's' ? 0.42 : 0.3), s7OwnerDark(o.by));
+  }
+  s7DrawAxes(ctx, w, W, H);
+  if (cap) {
+    cap.textContent = (w.at ? tr('Stand') + ' ' + s7AtText(w.at) + ' · ' : '')
+      + tr('Farben wie im Spiel, gestrichelt = beantragt · fehlt etwas, im Ist-Stand eintragen · antippen zum Vergrößern');
+  }
 }
 
 // Uebersicht fuer R4/R5 aus den Daten: alle Kacheln des Plans mit Nummer und Tag (Farbe je Tag)

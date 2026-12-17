@@ -662,6 +662,25 @@ function seasonActualLoad(PDO $pdo, string $alliance): ?array {
     return $state + ['linked' => $linked, 'at' => $stored['at'], 'versions' => $stored['versions']];
 }
 
+/**
+ * Gesamtkarte (ganze Serverkarte map.json full) mit allem, was eingetragen bzw. abgehakt ist: eigene Allianz
+ * aus den Haken, die anderen Allianzen der Karte aus ihren Haken, alle weiteren aus dem Ist-Stand.
+ * {cells, marker, axes, tiles: [{t, a, b, by, claim?}], at} oder null ohne Gesamtkarte.
+ */
+function seasonWorld(PDO $pdo, string $alliance, ?array $actual): ?array {
+    $crop = seasonMap()['full']['crop'] ?? null;
+    if (!is_array($crop) || (string)(seasonMap()['full']['base_image'] ?? '') === '') return null;
+    $label = seasonAllianceLabel($alliance);
+    $tiles = [];
+    $own = $actual ?? ['sh' => [], 'cities' => []];
+    if ($actual === null) foreach (seasonDoneTiles($pdo, strtolower($alliance)) as [$t, $tile]) $own[$t === 's' ? 'sh' : 'cities'][] = $tile;
+    foreach ($own['sh'] as $t) $tiles[] = ['t' => 's', 'a' => $t[0], 'b' => $t[1], 'by' => $label];
+    foreach ($own['cities'] as $c) $tiles[] = ['t' => 'c', 'a' => $c[0], 'b' => $c[1], 'by' => $label];
+    foreach ($actual['others'] ?? [] as $o) $tiles[] = $o;
+    return ['cells' => seasonCells($crop), 'marker' => seasonMarker($crop), 'axes' => seasonAxes($crop),
+        'tiles' => $tiles, 'at' => $actual['at'] ?? null];
+}
+
 /** Geplanter Bestand vor Tag $idx (ohne Spielregeln): [sh => [key => tile], cities => [key => tile]]. */
 function seasonPlannedBefore(array $model, int $idx): array {
     $key = static fn(array $t) => $t[0] . ',' . $t[1];
@@ -842,7 +861,8 @@ function handleSeasonPlans(PDO $pdo, string $alliance): never {
     $unlock = [];
     for ($lv = 1; $lv <= 7; $lv++) if (($u = seasonCityUnlock($lv)) !== null) $unlock[$lv] = $u;
     jsonOut(200, ['ok' => true, 'today' => $today, 'full' => $caller['full'], 'plans' => $out, 'resi' => $resi, 'actual' => $actualOut,
-        'city_unlock' => (object)$unlock, 'hold_max' => seasonMap()['hold_max'] ?? null]);
+        'city_unlock' => (object)$unlock, 'hold_max' => seasonMap()['hold_max'] ?? null,
+        'world' => seasonWorld($pdo, $alliance, $actual)]);
 }
 
 /** Plan der Allianz mit dieser ID oder 404. */
@@ -902,14 +922,19 @@ function handleSeasonPlanUndoReset(PDO $pdo, string $alliance, array $body, bool
 
 /**
  * GET /s7-plan/image?plan=<id>[&kind=base] – Bild eines Plans. Gezeichneter Plan nur fuer R4/R5,
- * kind=base (Kartenausschnitt ohne Eintraege) fuer alle Mitglieder der Allianz.
+ * kind=base (Kartenausschnitt ohne Eintraege) fuer alle Mitglieder der Allianz, kind=full die ganze Serverkarte.
  */
 function handleSeasonPlanImage(PDO $pdo, string $alliance): never {
     $caller = seasonPlanCaller($pdo, $alliance);
     $base = ($_GET['kind'] ?? '') === 'base';
     if (!$base && !$caller['full']) jsonOut(403, ['ok' => false, 'error' => 'Nur R4/R5']);
     $want = (string)($_GET['plan'] ?? '');
-    foreach (seasonPlansForAlliance($pdo, $alliance) as $plan) {
+    $plans = seasonPlansForAlliance($pdo, $alliance);
+    if (($_GET['kind'] ?? '') === 'full') {
+        $base = true; $want = 'full';
+        $plans = [['id' => 'full', 'base_image' => basename((string)(seasonMap()['full']['base_image'] ?? '')), 'image' => '']];
+    }
+    foreach ($plans as $plan) {
         $name = $base ? $plan['base_image'] : $plan['image'];
         if ($plan['id'] !== $want || $name === '') continue;
         $file = SEASON_PLAN_DIR . '/' . $name;

@@ -22,6 +22,7 @@ const SEASON_PLAN_DIR = __DIR__ . '/../data/s7';
 const SEASON_PLAN_TZ = 'Europe/Berlin';
 const SEASON_BASE_HOLD = 6;   // Strongholds ohne Staedte (im Spiel geprueft: 6 + 1 je Stadt)
 const SEASON_MAX_CITIES = 8;
+const SEASON_MAX_TAKES = 2; // hoechstens 2 Strongholds am Tag einnehmen (Spielregel)
 const SEASON_RETAKE_DAYS = 3; // aufgegebene Kachel/Stadt erst nach 3 Tagen wieder einnehmbar (Spielregel)
 const SEASON_RESI_TOLERANCE = 500; // so weit unter dem benoetigten Wert gilt eine Stufe schon als machbar
 const SEASON_WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
@@ -237,6 +238,7 @@ function seasonBuildDays(array $model, array $crop, ?array $actual = null, int $
             }
             return false;
         };
+        if (count($d['takes']) > SEASON_MAX_TAKES) $warn[] = 'Mehr als ' . SEASON_MAX_TAKES . ' Strongholds an einem Tag';
         foreach ($d['takes'] as $t) {
             $order[$key($t)] ??= count($order) + 1;
             if (!$fresh && isset($held[$key($t)])) $warn[] = "Stronghold {$order[$key($t)]} wird schon gehalten";

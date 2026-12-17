@@ -38,6 +38,12 @@ function seasonMap(): array {
     return $map;
 }
 
+/** Ende der Schutz-Phase einer Stadtstufe ('YYYY-MM-DD HH:MM', Europe/Berlin) aus map.json, sonst null (L1: frei). */
+function seasonCityUnlock(int $level): ?string {
+    $v = seasonMap()['city_unlock'][(string)$level] ?? null;
+    return is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/', $v) ? $v : null;
+}
+
 function seasonShLevel(int $c, int $r): int { return min($c, $r, 12 - $c, 12 - $r) + 1; }
 function seasonCityLevel(int $i, int $j): int { return min($i, $j, 13 - $i, 13 - $j); }
 
@@ -152,8 +158,11 @@ function seasonBuildDays(array $model, array $crop, ?array $actual = null, int $
     $held = []; $cities = [];
     $firstMonth = null;
     $out = [];
-    $foreign = ['s' => [], 'c' => []];
-    foreach ($actual['others'] ?? [] as $o) $foreign[$o['t']][$o['a'] . ',' . $o['b']] = $o['by'];
+    $foreign = ['s' => [], 'c' => []]; $claimed = ['s' => [], 'c' => []];
+    foreach ($actual['others'] ?? [] as $o) {
+        if (!empty($o['claim'])) $claimed[$o['t']][$o['a'] . ',' . $o['b']] = $o['by'];
+        else $foreign[$o['t']][$o['a'] . ',' . $o['b']] = $o['by'];
+    }
     foreach ($model['days'] as $i => $d) {
         $firstMonth ??= substr($d['date'], 5, 2);
         $warn = [];
@@ -181,6 +190,11 @@ function seasonBuildDays(array $model, array $crop, ?array $actual = null, int $
             if (!$adj) $warn[] = 'Stadt ' . ($cityNo[$key($c)] ?? count($cityNo) + 1) . ' grenzt an keinen eigenen Stronghold';
             $cityNo[$key($c)] ??= count($cityNo) + 1;
             if ($foreignNow && isset($foreign['c'][$key($c)])) $warn[] = "Stadt {$cityNo[$key($c)]} gehört {$foreign['c'][$key($c)]} (Stand jetzt)";
+            if ($foreignNow && isset($claimed['c'][$key($c)])) $warn[] = "Stadt {$cityNo[$key($c)]} hat {$claimed['c'][$key($c)]} beantragt";
+            $unlock = seasonCityUnlock(seasonCityLevel($c[0], $c[1]));
+            if ($unlock !== null && $d['date'] < substr($unlock, 0, 10)) {
+                $warn[] = "Stadt {$cityNo[$key($c)]} hat noch Schutz bis " . gmdate('d.m. H:i', (int)strtotime($unlock . ' UTC'));
+            }
             $cities[$key($c)] = $c;
         }
         if (count($cities) > SEASON_MAX_CITIES) $warn[] = 'Mehr als ' . SEASON_MAX_CITIES . ' Städte';
@@ -200,6 +214,7 @@ function seasonBuildDays(array $model, array $crop, ?array $actual = null, int $
             $order[$key($t)] ??= count($order) + 1;
             if (!$fresh && isset($held[$key($t)])) $warn[] = "Stronghold {$order[$key($t)]} wird schon gehalten";
             if ($foreignNow && isset($foreign['s'][$key($t)])) $warn[] = "Stronghold {$order[$key($t)]} gehört {$foreign['s'][$key($t)]} (Stand jetzt)";
+            if ($foreignNow && isset($claimed['s'][$key($t)])) $warn[] = "Stronghold {$order[$key($t)]} hat {$claimed['s'][$key($t)]} beantragt";
         }
         // Reihenfolge innerhalb des Tages egal: so lange nehmen, wie etwas angrenzt
         $open = array_values(array_filter($d['takes'], static fn($t) => !isset($held[$key($t)])));
@@ -443,7 +458,7 @@ function ensureSeasonActualTable(PDO $pdo): void {
 
 /**
  * Ist-Stand pruefen und saeubern: {sh: [[c,r]], cities: [[i,j]], others: [{t: 's'|'c', a, b, by}]}; others = Kacheln
- * anderer Allianzen (by = Name, frei waehlbar). Doppelte weg, Hauptstadt/Tempel weg; was wir halten, ist nicht fremd.
+ * anderer Allianzen (by = Name, frei waehlbar; claim = nur beantragt, noch nicht eingenommen). Doppelte weg, Hauptstadt/Tempel weg; was wir halten, ist nicht fremd.
  */
 function seasonCleanActual(mixed $in): array {
     if (!is_array($in)) throw new InvalidArgumentException('Ungültiger Ist-Stand');
@@ -478,7 +493,7 @@ function seasonCleanActual(mixed $in): array {
         if ($t === 's' && $a === (int)$cap[0] && $b === (int)$cap[1]) continue;
         if ($t === 'c' && seasonIsSpecialCity($a, $b)) continue;
         $seen["$t$a,$b"] = true;
-        $out['others'][] = ['t' => $t, 'a' => $a, 'b' => $b, 'by' => $by];
+        $out['others'][] = ['t' => $t, 'a' => $a, 'b' => $b, 'by' => $by] + (!empty($o['claim']) ? ['claim' => true] : []);
     }
     if (count($out['others']) > 300) throw new InvalidArgumentException('Zu viele Kacheln');
     return $out;
@@ -603,7 +618,7 @@ function seasonPlannedBefore(array $model, int $idx): array {
  * Ist-Stand gegen den Plan am aktuellen Tag $idx. Je Kachel: state 'ok' (gehalten wie geplant), 'early' (gehalten,
  * im Plan erst heute oder spaeter), 'extra' (gehalten, steht in diesem Plan gar nicht), 'missing' (laut Plan schon
  * da, fehlt aber; mit by, wenn laut Ist-Stand eine andere Allianz sie haelt), 'foreign' (haelt eine andere Allianz,
- * by = Name). Dazu Nummer im Plan, Stufe und Position; Rasterkoordinaten nur fuer R4/R5.
+ * by = Name), 'claim' (eine andere Allianz hat sie nur beantragt, by = Name). Dazu Nummer im Plan, Stufe und Position; Rasterkoordinaten nur fuer R4/R5.
  */
 function seasonActualCompare(array $plan, ?int $idx, array $actual, bool $withTiles): array {
     if (!$plan['crop'] || !$plan['model']) return [];
@@ -622,7 +637,7 @@ function seasonActualCompare(array $plan, ?int $idx, array $actual, bool $withTi
             + ($sh ? seasonShPos($plan['crop'], $tile[0], $tile[1]) : seasonCityPos($plan['crop'], $tile[0], $tile[1]));
     };
     $foreign = ['s' => [], 'c' => []];
-    foreach ($actual['others'] ?? [] as $o) $foreign[$o['t']][$o['a'] . ',' . $o['b']] = $o['by'];
+    foreach ($actual['others'] ?? [] as $o) if (empty($o['claim'])) $foreign[$o['t']][$o['a'] . ',' . $o['b']] = $o['by'];
     $out = [];
     foreach (['s' => ['sh', $nrSh], 'c' => ['cities', $nrCity]] as $t => [$k, $nr]) {
         $have = [];
@@ -635,7 +650,10 @@ function seasonActualCompare(array $plan, ?int $idx, array $actual, bool $withTi
             if (!isset($have[$kk])) $out[] = $item($t, $tile, 'missing') + (isset($foreign[$t][$kk]) ? ['by' => $foreign[$t][$kk]] : []);
         }
         foreach ($actual['others'] ?? [] as $o) {
-            if ($o['t'] !== $t || isset($planned[$k][$o['a'] . ',' . $o['b']])) continue; // geplant: steht schon als missing da
+            if ($o['t'] !== $t) continue;
+            // beantragt (claim): immer zeigen; besetzt: geplant steht schon als missing da
+            if (!empty($o['claim'])) { $out[] = $item($t, [$o['a'], $o['b']], 'claim') + ['by' => $o['by']]; continue; }
+            if (isset($planned[$k][$o['a'] . ',' . $o['b']])) continue;
             $out[] = $item($t, [$o['a'], $o['b']], 'foreign') + ['by' => $o['by']];
         }
     }
@@ -757,7 +775,11 @@ function handleSeasonPlans(PDO $pdo, string $alliance): never {
     $actualOut = $caller['full'] && $actual !== null
         ? ['sh' => $actual['sh'], 'cities' => $actual['cities'], 'others' => $actual['others'], 'linked' => $actual['linked'],
            'at' => $actual['at'], 'versions' => $actual['versions']] : null;
-    jsonOut(200, ['ok' => true, 'today' => $today, 'full' => $caller['full'], 'plans' => $out, 'resi' => $resi, 'actual' => $actualOut]);
+    // Schutz-Phase je Stadtstufe (Schild auf der Karte)
+    $unlock = [];
+    for ($lv = 1; $lv <= 7; $lv++) if (($u = seasonCityUnlock($lv)) !== null) $unlock[$lv] = $u;
+    jsonOut(200, ['ok' => true, 'today' => $today, 'full' => $caller['full'], 'plans' => $out, 'resi' => $resi, 'actual' => $actualOut,
+        'city_unlock' => (object)$unlock]);
 }
 
 /** Plan der Allianz mit dieser ID oder 404. */

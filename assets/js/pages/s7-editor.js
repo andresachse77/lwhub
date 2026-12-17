@@ -191,7 +191,7 @@ function s7EdRender() {
           ? `<button class="flt" type="button" data-action="s7EdReset">🗑 ${escHtml(tr('Plan löschen'))}</button>`
           : plan?.versions ? `<button class="flt" type="button" data-action="s7EdReset">⟲ ${escHtml(tr('Startstand wiederherstellen'))}</button>` : ''}
       </div>
-      <div class="s7-resi-hint">${escHtml(tr('Tag rechts wählen, dann auf der Karte antippen: neue Kachel nehmen, gehaltene abgeben, nochmal tippen nimmt es zurück. Kacheln lassen sich zwischen Tagen ziehen. Grün = gehalten, Gold = an diesem Tag, grau = wird abgegeben, dunkel = mit der besten Resi noch nicht machbar.'))}</div>
+      <div class="s7-resi-hint">${escHtml(tr('Tag rechts wählen, dann auf der Karte antippen: neue Kachel nehmen, gehaltene abgeben, nochmal tippen nimmt es zurück. Kacheln lassen sich zwischen Tagen ziehen. Eigene Farbe (wie im Spiel) = gehalten, weiß mit Goldrand = an diesem Tag, grau = wird abgegeben, dunkel = mit der besten Resi noch nicht machbar.'))}</div>
       <datalist id="s7-ed-to-list"><option value="frei"></option><option value="zpa"></option><option value="Wolf"></option><option value="Nxu2"></option></datalist>
       <div class="s7-full-grid s7-ed-grid">
         <div class="s7-daymap-wrap s7-ed-mapwrap"><canvas id="s7-ed-map" class="s7-daymap s7-ed-map" data-action="s7EdMapClick" data-args="${lwArgs(LW_EVENT)}"></canvas></div>
@@ -233,7 +233,7 @@ function s7EdDrawMap() {
   const lw = W * 0.004;
   const rect = (x, y, w, h, fill, stroke, width, dash) => {
     ctx.save(); ctx.setLineDash(dash || []);
-    ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, Math.min(w, h) * 0.15);
+    ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, w === h ? w / 2 : Math.min(w, h) * 0.15);
     if (fill) { ctx.fillStyle = fill; ctx.fill(); }
     if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = width; ctx.stroke(); }
     ctx.restore();
@@ -259,8 +259,8 @@ function s7EdDrawMap() {
         rect(x, y, w, h, 'rgba(200,200,200,0.85)', '#444', lw * 1.5, [lw * 3, lw * 2]);
         text(`${nr} ↪`, x, y, h * 0.55, '#333');
       } else if (b.held.has(k)) {
-        rect(x, y, w, h, 'rgba(46,203,122,0.55)', '#1b8a4f', lw * 1.5);
-        text(String(nr), x, y, h * 0.6, '#0d4d2b');
+        rect(x, y, w, h, s7OwnColor() + 'e6', s7OwnDark(), lw * 2.2);
+        text(String(nr), x, y, h * 0.6, '#222');
       } else {
         if (st?.state === 'no') rect(x, y, w, h, 'rgba(0,0,0,0.35)', null);
         if (laterSh.has(k)) text(`${nr} · ${s7EdLabel(s7Ed.model.days[laterSh.get(k)].date).split(' ')[1]}`, x, y + h * 0.3, h * 0.32, S7_ED_DAY_COLORS[laterSh.get(k) % S7_ED_DAY_COLORS.length]);
@@ -271,12 +271,14 @@ function s7EdDrawMap() {
       if (citiesToday.has(k)) {
         rect(x, y, s, s, 'rgba(255,243,176,0.95)', '#e09a00', lw * 2.2);
         text(String(no), x, y, s * 0.5, '#a05a00');
+        const shield = typeof s7CityShield === 'function' ? s7CityShield(c.level, day.date) : null;
+        if (shield) s7DrawShield(ctx, x, y, s, shield);
       } else if (dropsToday.has(k)) {
         rect(x, y, s, s, 'rgba(200,200,200,0.85)', '#444', lw * 1.5, [lw * 3, lw * 2]);
         text(`${no} ↩`, x, y, s * 0.35, '#333');
       } else if (b.cities.has(k)) {
-        rect(x, y, s, s, 'rgba(255,214,64,0.6)', '#a05a00', lw * 1.5);
-        text(String(no), x, y, s * 0.45, '#5a3300');
+        rect(x, y, s, s, s7OwnColor() + 'e6', s7OwnDark(), lw * 2.2);
+        text(String(no), x, y, s * 0.45, '#222');
       } else if (laterCity.has(k)) {
         text(`🏙${no || ''}`, x, y + s * 0.3, s * 0.25, S7_ED_DAY_COLORS[laterCity.get(k) % S7_ED_DAY_COLORS.length]);
       }
@@ -583,6 +585,7 @@ let s7ActImg = null;              // { planId, img }
 let s7ActQueue = Promise.resolve();
 let s7ActPending = 0;
 let s7ActOwner = '';               // gewaehlte andere Allianz ('' = die erste der Liste)
+let s7ActClaim = false;            // an: Antippen setzt „beantragt“ (gestrichelt) statt „eingenommen“
 const S7_ACT_OWNERS = ['ZpA', 'Wolf', 'Nxu1', 'Nxu2'];
 
 // Andere Allianzen zum Auswaehlen: feste Namen (ohne die eigene) und alle, die schon im Ist-Stand stehen.
@@ -613,7 +616,7 @@ function s7ActualPlan() {
 function s7ActualState() {
   const a = s7Data?.actual;
   return { sh: (a?.sh || []).map((t) => [t[0], t[1]]), cities: (a?.cities || []).map((t) => [t[0], t[1]]),
-    others: (a?.others || []).map((o) => ({ t: o.t, a: o.a, b: o.b, by: o.by })) };
+    others: (a?.others || []).map((o) => ({ t: o.t, a: o.a, b: o.b, by: o.by, ...(o.claim ? { claim: true } : {}) })) };
 }
 
 // „2026-12-16 07:12:03“ → „16.12. 07:12“ (Serverzeit, ohne Umrechnung)
@@ -639,6 +642,7 @@ function s7ActualPanelHtml() {
         <span class="s7-act-label">${escHtml(tr('Antippen setzt Besitzer:'))}</span>
         ${s7ActualOwners().map((n) => `<button class="flt s7-own s7-own-${s7OwnerIndex(n)}${owner.toLowerCase() === n.toLowerCase() ? ' on' : ''}" type="button" data-action="s7ActualSetOwner" data-args="${lwArgs(n)}">${escHtml(n)}</button>`).join('')}
         <button class="flt" type="button" data-action="s7ActualNewOwner">＋ ${escHtml(tr('Andere Allianz'))}</button>
+        <button class="flt${s7ActClaim ? ' on' : ''}" type="button" data-action="s7ActualToggleClaim">┅ ${escHtml(tr('nur beantragt (gestrichelt)'))}</button>
       </div>
       ${entered.length ? `<div class="s7-ed-bar s7-act-bar">
         <button class="flt" type="button" data-action="s7ActualClear">🗑 ${escHtml(tr('Alles leeren'))}</button>
@@ -687,7 +691,8 @@ async function s7ActualDraw() {
   const m = plan.marker || { sh_w: 0.09, sh_h: 0.046, city: 0.056 };
   const state = s7ActualState();
   const sh = new Set(state.sh.map(s7EdKey)); const cities = new Set(state.cities.map(s7EdKey));
-  const others = new Map(state.others.map((o) => [o.t + s7EdKey([o.a, o.b]), o.by]));
+  const others = new Map(state.others.filter((o) => !o.claim).map((o) => [o.t + s7EdKey([o.a, o.b]), o.by]));
+  const claims = state.others.filter((o) => o.claim);
   // Nummern im gueltigen Plan und was dort laut Plan schon da sein muesste
   const nr = new Map(); const missing = new Set();
   for (const x of plan.actual || plan.owned || []) {
@@ -703,7 +708,7 @@ async function s7ActualDraw() {
   const lw = W * 0.004;
   const rect = (x, y, w, h, fill, stroke, width, dash) => {
     ctx.save(); ctx.setLineDash(dash || []);
-    ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, Math.min(w, h) * 0.15);
+    ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, w === h ? w / 2 : Math.min(w, h) * 0.15);
     if (fill) { ctx.fillStyle = fill; ctx.fill(); }
     if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = width; ctx.stroke(); }
     ctx.restore();
@@ -721,12 +726,12 @@ async function s7ActualDraw() {
     if (c.t === 's') {
       const w = m.sh_w * W, h = m.sh_h * W;
       if (sh.has(k)) {
-        rect(x, y, w, h, 'rgba(46,203,122,0.6)', n ? '#1b8a4f' : '#ef6c00', lw * (n ? 1.8 : 2.4));
-        text(n ? `${n} ✓` : '✓', x, y, h * 0.6, '#0d4d2b');
+        rect(x, y, w, h, s7OwnColor() + 'e6', n ? s7OwnDark() : '#000', lw * 2.6, n ? null : [lw * 3, lw * 2]);
+        text(n ? `${n} ✓` : '✓', x, y, h * 0.6, '#222');
       } else if (others.has('s' + k)) {
         const by = others.get('s' + k);
-        rect(x, y, w, h, s7OwnerColor(by) + 'b0', missing.has('s' + k) ? '#c62828' : s7OwnerColor(by), lw * 1.8, missing.has('s' + k) ? [lw * 3, lw * 2] : null);
-        text(String(by).slice(0, 6), x, y - (n ? h * 0.15 : 0), h * 0.42, s7OwnerColor(by));
+        rect(x, y, w, h, s7OwnerColor(by) + 'e6', missing.has('s' + k) ? '#c62828' : s7OwnerDark(by), lw * 2.6, missing.has('s' + k) ? [lw * 3, lw * 2] : null);
+        text(String(by).slice(0, 6), x, y - (n ? h * 0.15 : 0), h * 0.42, s7OwnerDark(by));
         if (n) text(String(n), x, y + h * 0.28, h * 0.3, '#333');
       } else if (missing.has('s' + k)) {
         rect(x, y, w, h, 'rgba(198,40,40,0.15)', '#c62828', lw * 1.8, [lw * 3, lw * 2]);
@@ -735,17 +740,22 @@ async function s7ActualDraw() {
     } else {
       const s = m.city * W;
       if (cities.has(k)) {
-        rect(x, y, s, s, 'rgba(255,214,64,0.75)', '#a05a00', lw * 1.8);
-        text(n ? `🏙${n}` : '🏙', x, y, s * 0.4, '#5a3300');
+        rect(x, y, s, s, s7OwnColor() + 'e6', s7OwnDark(), lw * 2.6);
+        text(n ? `🏙${n}` : '🏙', x, y, s * 0.4, '#222');
       } else if (others.has('c' + k)) {
         const by = others.get('c' + k);
-        rect(x, y, s, s, s7OwnerColor(by) + 'b0', s7OwnerColor(by), lw * 1.8);
-        text(String(by).slice(0, 5), x, y, s * 0.3, s7OwnerColor(by));
+        rect(x, y, s, s, s7OwnerColor(by) + 'e6', s7OwnerDark(by), lw * 2.6);
+        text(String(by).slice(0, 5), x, y, s * 0.3, s7OwnerDark(by));
       } else if (missing.has('c' + k)) {
         rect(x, y, s, s, 'rgba(198,40,40,0.15)', '#c62828', lw * 1.8, [lw * 3, lw * 2]);
         text(`🏙${n}`, x, y, s * 0.35, '#c62828');
       }
     }
+  }
+  const cellAt = new Map(plan.cells.map((c) => [c.t + s7EdKey([c.a, c.b]), c]));
+  for (const o of claims) {
+    const c = cellAt.get(o.t + s7EdKey([o.a, o.b]));
+    if (c) s7DrawClaim(ctx, c.x * W, c.y * H, (o.t === 's' ? m.sh_w : m.city) * W, (o.t === 's' ? m.sh_h : m.city) * W, o.by, lw * 1.5);
   }
 }
 window.s7ActualDraw = s7ActualDraw;
@@ -775,6 +785,7 @@ function s7ActualMapClick(e) {
   const k = s7EdKey([hit.a, hit.b]);
   const o = state.others.findIndex((x) => x.t === hit.t && s7EdKey([x.a, x.b]) === k);
   const prevBy = o >= 0 ? state.others[o].by : '';
+  const prevClaim = o >= 0 && !!state.others[o].claim;
   // Eigene und die der Allianzen derselben Karte kommen aus den Haken im Plan, hier nicht aenderbar
   const linked = (s7Data?.actual?.linked || []).map((n) => String(n).toLowerCase());
   if ((hit.t === 's' ? state.sh : state.cities).some((x) => s7EdKey(x) === k) || linked.includes(prevBy.toLowerCase())) {
@@ -787,11 +798,11 @@ function s7ActualMapClick(e) {
   if (o >= 0) state.others.splice(o, 1);
   const what = hit.t === 's' ? `Stronghold L${hit.level}` : `${tr('Stadt')} Lv.${hit.level}`;
   let msg;
-  if (prevBy.toLowerCase() === owner.toLowerCase()) {
+  if (prevBy.toLowerCase() === owner.toLowerCase() && prevClaim === s7ActClaim) {
     msg = tr('frei');
   } else {
-    state.others.push({ t: hit.t, a: hit.a, b: hit.b, by: owner });
-    msg = owner;
+    state.others.push({ t: hit.t, a: hit.a, b: hit.b, by: owner, ...(s7ActClaim ? { claim: true } : {}) });
+    msg = s7ActClaim ? `${owner} (${tr('beantragt')})` : owner;
   }
   s7ActualSave(state, before, `📍 ${what}: ${msg}`);
 }
@@ -804,6 +815,12 @@ function s7ActualClear() {
   s7ActualSave({ ...state, others: state.others.filter((o) => linked.has(String(o.by).toLowerCase())) }, s7ActualState(), tr('📍 Ist-Stand geleert'));
 }
 window.s7ActualClear = s7ActualClear;
+
+function s7ActualToggleClaim() {
+  s7ActClaim = !s7ActClaim;
+  s7ActualRerender();
+}
+window.s7ActualToggleClaim = s7ActualToggleClaim;
 
 function s7ActualSetOwner(name) {
   s7ActOwner = String(name || '');

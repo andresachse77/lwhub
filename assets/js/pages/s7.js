@@ -6,6 +6,7 @@
 
 let s7Data = null;            // Antwort von /s7-plan oder null
 const s7ImageUrls = {};       // Plan-ID → blob:-Adresse (einmal je Seitenaufruf laden)
+const s7PickedDay = {};       // Plan-ID → in der Tagesliste gewaehlter Tag (Index): Uebersicht zeigt nur diesen
 
 function s7HasPlan() {
   return !!s7Data?.plans?.length;
@@ -189,18 +190,82 @@ function s7CurrentHtml(plan, withMap = false) {
   </div>`;
 }
 
-// Farbe einer anderen Allianz im Ist-Stand (Karte und Knoepfe): feste fuer die bekannten, sonst nach dem Namen.
-// Index passt zu den Klassen .s7-own-0 … .s7-own-5 in app.css.
-const S7_OWNER_COLORS = ['#ef6c00', '#8e24aa', '#1e88e5', '#00897b', '#d81b60', '#6d4c41'];
+// Farbe einer Allianz auf der Karte (Ist-Stand, Knoepfe, eigene Kacheln): fuer die bekannten wie im Spiel
+// (zpa orange, nxu1 pink, nxu2 gelb), sonst nach dem Namen aus den uebrigen (nie eine der Spielfarben).
+// Index passt zu .s7-own-0 … .s7-own-7 in app.css.
+// Fuellung fast deckend und dazu ein dunkler, kraeftiger Rahmen (S7_OWNER_DARK), damit sich die Kacheln vom
+// bunten Kartenbild abheben; zpa (rot-orange) und nxu2 (reines Gelb) bewusst weiter auseinander als im Spiel.
+const S7_OWNER_COLORS = ['#ff5a1f', '#a33cc4', '#ff3d8b', '#ffd600', '#1e88e5', '#00a693', '#8d6e63', '#78909c'];
+const S7_OWNER_DARK = ['#6e1a00', '#3d0a4f', '#5c0030', '#5e4800', '#0b3c73', '#00453d', '#3e2723', '#263238'];
 function s7OwnerIndex(by) {
   const name = String(by || '').toLowerCase();
   const known = { zpa: 0, wolf: 1, nxu1: 2, nxu2: 3 };
   if (name in known) return known[name];
   let h = 0;
   for (const ch of name) h = (h * 31 + ch.codePointAt(0)) >>> 0;
-  return h % S7_OWNER_COLORS.length;
+  return 4 + h % (S7_OWNER_COLORS.length - 4);
 }
 function s7OwnerColor(by) { return S7_OWNER_COLORS[s7OwnerIndex(by)]; }
+function s7OwnerDark(by) { return S7_OWNER_DARK[s7OwnerIndex(by)]; }
+// Schutz-Phase einer Stadt (s7Data.city_unlock: Stufe → 'YYYY-MM-DD HH:MM', aus api/data/s7/map.json): ist sie am
+// Tag date noch geschuetzt? null = frei, sonst Text fuers Schild („ab 19.12.“, am letzten Schutz-Tag „ab 15:00“).
+function s7CityShield(level, date) {
+  const u = s7Data?.city_unlock?.[level];
+  if (!u || !date || date > u.slice(0, 10)) return null;
+  return trf('ab {d}', { d: date === u.slice(0, 10) ? u.slice(11, 16) : `${u.slice(8, 10)}.${u.slice(5, 7)}.` });
+}
+// Schild wie im Spiel (tuerkis) links oben an der Stadt (Mitte x/y, Durchmesser s), darunter ab wann sie frei ist
+function s7DrawShield(ctx, x, y, s, label) {
+  const r = s * 0.2, cx = x - s * 0.42, cy = y - s * 0.36;
+  ctx.save();
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.moveTo(cx - r, cy - r);
+  ctx.lineTo(cx + r, cy - r);
+  ctx.lineTo(cx + r, cy);
+  ctx.quadraticCurveTo(cx + r, cy + r * 0.9, cx, cy + r * 1.35);
+  ctx.quadraticCurveTo(cx - r, cy + r * 0.9, cx - r, cy);
+  ctx.closePath();
+  ctx.fillStyle = '#2fe0d8'; ctx.fill();
+  ctx.lineWidth = s * 0.05; ctx.strokeStyle = '#0a3d3a'; ctx.stroke();
+  if (label) {
+    const size = s * 0.24;
+    ctx.font = `700 ${Math.round(size)}px Inter, Arial, sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = size * 0.3; ctx.strokeStyle = '#0a3d3a'; ctx.strokeText(label, x, y + s * 0.66);
+    ctx.fillStyle = '#2fe0d8'; ctx.fillText(label, x, y + s * 0.66);
+  }
+  ctx.restore();
+}
+
+// Von einer anderen Allianz nur beantragt (Ist-Stand state 'claim'): kraeftig gestrichelt in ihrer Farbe, leicht
+// gefuellt, Name mit „?“. Mitte x/y, Groesse w/h (quadratisch = Stadt = rund), lw = Strichstaerke.
+function s7DrawClaim(ctx, x, y, w, h, by, lw) {
+  ctx.save();
+  ctx.setLineDash([lw * 2.2, lw * 1.4]);
+  ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, w === h ? w / 2 : Math.min(w, h) * 0.15);
+  ctx.fillStyle = s7OwnerColor(by) + '55'; ctx.fill();
+  ctx.lineWidth = lw * 1.6; ctx.strokeStyle = s7OwnerDark(by); ctx.stroke();
+  ctx.lineWidth = lw * 0.8; ctx.strokeStyle = s7OwnerColor(by); ctx.stroke();
+  const size = h * (w === h ? 0.3 : 0.4);
+  ctx.setLineDash([]);
+  ctx.font = `700 ${Math.round(size)}px Inter, Arial, sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.lineWidth = size * 0.2; ctx.strokeStyle = '#fff'; ctx.strokeText(`${String(by).slice(0, 6)}?`, x, y);
+  ctx.fillStyle = s7OwnerDark(by); ctx.fillText(`${String(by).slice(0, 6)}?`, x, y);
+  ctx.restore();
+}
+function s7DrawClaims(ctx, plan, W, H, m, lw) {
+  for (const o of plan.actual || []) {
+    if (o.state !== 'claim' || o.x == null) continue;
+    s7DrawClaim(ctx, o.x * W, o.y * H, (o.t === 's' ? m.sh_w : m.city) * W, (o.t === 's' ? m.sh_h : m.city) * W, o.by, lw);
+  }
+}
+
+// eigene Kacheln: Farbe der eigenen Allianz, wenn sie eine feste hat, sonst gruen wie bisher
+function s7OwnKnown() { const me = String(getEffectiveAllianceForApi() || '').toLowerCase(); return ['zpa', 'wolf', 'nxu1', 'nxu2'].includes(me) ? me : ''; }
+function s7OwnColor() { return s7OwnKnown() ? s7OwnerColor(s7OwnKnown()) : '#2ecb7a'; }
+function s7OwnDark() { return s7OwnKnown() ? s7OwnerDark(s7OwnKnown()) : '#0d4d2b'; }
 
 // Ist-Stand gegen den Plan (plan.actual vom Server, je Kachel state ok/early/extra/missing/foreign): eine Zeile mit den
 // Abweichungen. early zaehlt nicht, wenn die Kachel ein Ziel des aktuellen Tages ist (dann ist sie nur schon erledigt).
@@ -213,18 +278,23 @@ function s7ActualDiffHtml(plan) {
   const extra = plan.actual.filter((x) => x.state === 'extra').length;
   // andere Allianzen auf Kacheln, die wir heute oder spaeter nehmen wollen
   const blocked = plan.actual.filter((x) => x.state === 'foreign' && x.nr).map(name);
+  const claimed = plan.actual.filter((x) => x.state === 'claim' && x.nr).map(name);
   const parts = [];
   if (missing.length) parts.push(`<span class="s7-act-missing">${escHtml(tr('fehlt'))}: ${escHtml(missing.join(', '))}</span>`);
   if (early.length) parts.push(`<span class="s7-act-early">${escHtml(tr('vorgezogen'))}: ${escHtml(early.join(', '))}</span>`);
   if (extra) parts.push(`<span class="s7-act-extra">${escHtml(trf('nicht im Plan: {n}', { n: extra }))}</span>`);
   if (blocked.length) parts.push(`<span class="s7-act-missing">${escHtml(tr('geplant, aber besetzt'))}: ${escHtml(blocked.join(', '))}</span>`);
+  if (claimed.length) parts.push(`<span class="s7-act-extra">${escHtml(tr('geplant, aber beantragt'))}: ${escHtml(claimed.join(', '))}</span>`);
   return `<div class="s7-act-diff${parts.length ? '' : ' is-ok'}">📍 ${escHtml(tr('Ist-Stand'))}: ${parts.length ? parts.join(' · ') : escHtml(tr('passt zum Plan'))}</div>`;
 }
 
-function s7DayRowHtml(day, today, planId) {
-  const cls = day.date === today ? ' is-today' : day.date < today ? ' is-past' : '';
+// pick = { plan, idx }: Zeile antippen zeigt den Tag auf der Uebersichtskarte (wie der aktive Tag im Editor)
+function s7DayRowHtml(day, today, planId, pick) {
+  const picked = pick && s7PickedDay[pick.plan] === pick.idx;
+  const cls = (day.date === today ? ' is-today' : day.date < today ? ' is-past' : '') + (pick ? ' is-pickable' : '') + (picked ? ' is-active' : '');
+  const act = pick ? ` data-action="s7PickDay" data-args="${lwArgs(pick.plan, pick.idx, LW_EVENT)}" title="${escHtml(tr('Antippen: diesen Tag auf der Karte zeigen'))}"` : '';
   const held = day.held != null && day.max != null ? `<span class="s7-held" title="${escHtml(tr('Strongholds gehalten / maximal'))}">${escHtml(day.held)}/${escHtml(day.max)}</span>` : '';
-  return `<li class="s7-day${cls}">
+  return `<li class="s7-day${cls}"${act}>
     <div class="s7-day-head"><span class="s7-day-label">${s7WeekdayLabel(day)}</span> <span class="s7-date">${escHtml(s7FormatDate(day.date))}</span>${held}</div>
     <div class="s7-chips">${s7Chips(day, planId) || `<span class="s7-summary">${escHtml(day.summary || '')}</span>`}</div>
     ${day.warnings?.length ? `<div class="s7-ed-warn">⚠ ${day.from_actual ? `<span class="s7-act-tag" title="${escHtml(tr('Gerechnet ab dem Ist-Stand'))}">📍</span> ` : ''}${day.warnings.map(escHtml).join(' · ')}</div>` : ''}
@@ -267,28 +337,39 @@ function s7RenderPage() {
 }
 
 // Uebersicht fuer R4/R5 aus den Daten: alle Kacheln des Plans mit Nummer und Tag (Farbe je Tag)
+// Mit gewaehltem Tag (s7PickedDay) stattdessen nur dieser Tag: s7DrawOverviewDay.
+const s7BaseImgs = {};
 async function s7DrawOverview(plan) {
   const canvas = document.getElementById('s7-overview-' + plan.id);
   const cap = document.getElementById('s7-overviewcap-' + plan.id);
   if (!canvas) return;
-  let img;
-  try {
-    img = new Image();
-    img.src = await s7ImageUrl(plan.id, 'base');
-    await img.decode();
-  } catch (_) {
-    if (cap) cap.textContent = tr('Karte konnte nicht geladen werden.');
-    return;
+  let img = s7BaseImgs[plan.id];
+  if (!img) {
+    try {
+      img = new Image();
+      img.src = await s7ImageUrl(plan.id, 'base');
+      await img.decode();
+      s7BaseImgs[plan.id] = img;
+    } catch (_) {
+      if (cap) cap.textContent = tr('Karte konnte nicht geladen werden.');
+      return;
+    }
   }
   const W = img.naturalWidth, H = img.naturalHeight;
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d');
   ctx.drawImage(img, 0, 0);
   const m = plan.marker || { sh_w: 0.09, sh_h: 0.046, city: 0.056 };
+  const picked = s7PickedDay[plan.id];
+  if (picked != null && plan.days[picked]) {
+    s7DrawOverviewDay(ctx, plan, picked, W, H, m);
+    if (cap) cap.textContent = tr('Eigene Farbe = gehalten, weiß/gold = Ziele dieses Tages, grau gestrichelt = wird abgegeben, mit Namen = andere Allianz, gestrichelt mit ? = beantragt · Tag nochmal antippen = ganzer Plan');
+    return;
+  }
   const colors = ['#1565c0', '#c62828', '#2e7d32', '#6a1b9a', '#00838f', '#ef6c00', '#ad1457', '#5d4037'];
   const lw = W * 0.004;
   const draw = (x, y, w, h, fill, stroke, big, small, color) => {
-    ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, Math.min(w, h) * 0.15);
+    ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, w === h ? w / 2 : Math.min(w, h) * 0.15);
     ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = stroke; ctx.lineWidth = lw * 1.8; ctx.stroke();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = `700 ${Math.round(h * 0.55)}px Inter, Arial, sans-serif`; ctx.fillStyle = color;
@@ -306,13 +387,138 @@ async function s7DrawOverview(plan) {
       if (c.x == null) continue;
       const sz = m.city * W;
       draw(c.x * W, c.y * H, sz, sz, 'rgba(255,248,214,0.95)', col, String(c.nr), '', col);
+      const shield = s7CityShield(c.level, d.date);
+      if (shield) s7DrawShield(ctx, c.x * W, c.y * H, sz, shield);
     }
   });
-  if (cap) cap.textContent = tr('Ganzer Plan aus den aktuellen Daten · antippen zum Vergrößern');
+  s7DrawClaims(ctx, plan, W, H, m, lw * 1.5);
+  if (cap) cap.textContent = tr('Ganzer Plan aus den aktuellen Daten · Tag in der Liste antippen, um nur ihn zu zeigen · Karte antippen zum Vergrößern');
 }
 
+// Ein Tag auf der Uebersicht, wie der aktive Tag im Editor: Karte abgedunkelt, Bestand davor in der eigenen Farbe,
+// Ziele des Tages hell (weiss/gold, erledigt mit ✓), Abgaben grau gestrichelt, spaetere Ziele klein, oben das Datum.
+function s7DrawOverviewDay(ctx, plan, idx, W, H, m) {
+  const own = s7OwnColor(), ownDark = s7OwnDark();
+  const lw = W * 0.004;
+  const key = (t) => t[0] + ',' + t[1];
+  const box = (x, y, w, h, fill, stroke, width, dash) => {
+    ctx.save(); ctx.setLineDash(dash || []);
+    ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, w === h ? w / 2 : Math.min(w, h) * 0.15);
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = width; ctx.stroke(); }
+    ctx.restore();
+  };
+  const text = (t, x, y, size, color, stroke = '#fff') => {
+    ctx.font = `700 ${Math.round(size)}px Inter, Arial, sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = size * 0.18; ctx.strokeStyle = stroke; ctx.strokeText(t, x, y);
+    ctx.fillStyle = color; ctx.fillText(t, x, y);
+  };
+  ctx.fillStyle = 'rgba(0,0,0,0.38)';
+  ctx.fillRect(0, 0, W, H);
+  // Bestand vor dem Tag laut Plan
+  const sh = new Map(), ci = new Map();
+  plan.days.slice(0, idx).forEach((d) => {
+    for (const r of d.release || []) sh.delete(key(r.tile || []));
+    for (const c of d.cities_return_items || []) ci.delete(key(c.tile || []));
+    for (const c of d.cities || []) if (c.tile && c.x != null) ci.set(key(c.tile), c);
+    for (const s of d.strongholds || []) if (s.tile && s.x != null) sh.set(key(s.tile), s);
+  });
+  const day = plan.days[idx];
+  const mine = new Set([...sh.keys()].map((k) => 's' + k).concat([...ci.keys()].map((k) => 'c' + k),
+    (day.strongholds || []).map((s) => 's' + key(s.tile || [])), (day.cities || []).map((c) => 'c' + key(c.tile || []))));
+  // andere Allianzen (Ist-Stand jetzt), soweit nicht laut Plan unsere
+  for (const o of plan.actual || []) {
+    if (o.state !== 'foreign' || o.x == null || (o.tile && mine.has(o.t + key(o.tile)))) continue;
+    const w = (o.t === 's' ? m.sh_w : m.city) * W, h = (o.t === 's' ? m.sh_h : m.city) * W;
+    box(o.x * W, o.y * H, w, h, s7OwnerColor(o.by) + 'e6', s7OwnerDark(o.by), lw * 1.8);
+    text(String(o.by).slice(0, 6), o.x * W, o.y * H, h * (o.t === 's' ? 0.42 : 0.3), s7OwnerDark(o.by));
+  }
+  // spaetere Ziele: klein mit Nummer und Tag
+  const seen = new Set();
+  plan.days.slice(idx + 1).forEach((d) => {
+    const tag = `${Number(d.date.slice(8))}.`;
+    for (const s of d.strongholds || []) {
+      if (s.x == null || seen.has('s' + s.nr) || sh.has(key(s.tile || []))) continue;
+      seen.add('s' + s.nr);
+      text(`${s.nr} · ${tag}`, s.x * W, s.y * H, m.sh_h * W * 0.34, '#fff', 'rgba(0,0,0,0.85)');
+    }
+  });
+  // Bestand
+  for (const s of sh.values()) {
+    const w = m.sh_w * W, h = m.sh_h * W;
+    box(s.x * W, s.y * H, w, h, own + 'e6', ownDark, lw * 1.8);
+    text(String(s.nr), s.x * W, s.y * H, h * 0.55, '#222');
+  }
+  for (const c of ci.values()) {
+    const sz = m.city * W;
+    box(c.x * W, c.y * H, sz, sz, own + 'e6', ownDark, lw * 1.8);
+    text(`🏙${c.nr}`, c.x * W, c.y * H, sz * 0.38, '#222');
+  }
+  // Abgaben und Rueckgaben dieses Tages
+  for (const r of day.release || []) {
+    if (r.x == null) continue;
+    const w = m.sh_w * W, h = m.sh_h * W;
+    box(r.x * W, r.y * H, w, h, 'rgba(220,220,220,0.95)', '#333', lw * 1.8, [lw * 2, lw * 1.5]);
+    text(`${r.nr} ↪ ${String(r.to || '').toLowerCase() === 'frei' ? tr('frei') : r.to}${r.done ? ' ✓' : ''}`, r.x * W, r.y * H, h * 0.4, '#333');
+  }
+  for (const c of day.cities_return_items || []) {
+    const at = ci.get(key(c.tile || []));
+    if (!at) continue;
+    const sz = m.city * W;
+    box(at.x * W, at.y * H, sz, sz, 'rgba(220,220,220,0.95)', '#333', lw * 1.8, [lw * 2, lw * 1.5]);
+    text(`${c.nr} ↩${c.done ? '✓' : ''}`, at.x * W, at.y * H, sz * 0.32, '#333');
+  }
+  // Ziele des Tages (Schilde zuletzt, damit ihr Text nicht unter einer Kachel verschwindet)
+  const shields = [];
+  for (const c of day.cities || []) {
+    if (c.x == null) continue;
+    const sz = m.city * W;
+    if (c.done) { box(c.x * W, c.y * H, sz, sz, own + 'e6', ownDark, lw * 2.4); text(`🏙${c.nr}✓`, c.x * W, c.y * H, sz * 0.34, '#222'); }
+    else {
+      box(c.x * W, c.y * H, sz * 1.06, sz * 1.06, '#fff3b0', '#f0a500', lw * 2.8); text(`🏙${c.nr}`, c.x * W, c.y * H, sz * 0.42, '#a05a00');
+      const shield = s7CityShield(c.level, day.date);
+      if (shield) shields.push([c.x * W, c.y * H, sz, shield]);
+    }
+  }
+  for (const s of day.strongholds || []) {
+    if (s.x == null) continue;
+    const x = s.x * W, y = s.y * H, w = m.sh_w * W, h = m.sh_h * W;
+    if (s.done) {
+      box(x, y, w, h, own + 'e6', ownDark, lw * 2.4);
+      text(String(s.nr), x - w * 0.18, y, h * 0.7, '#222'); text('✓', x + w * 0.25, y, h * 0.5, '#222');
+    } else {
+      box(x, y, w * 1.06, h * 1.1, '#ffffff', '#f0a500', lw * 2.8);
+      text(String(s.nr), x - w * 0.18, y, h * 0.72, '#c62828'); text('L' + s.level, x + w * 0.25, y, h * 0.36, '#333');
+    }
+  }
+  s7DrawClaims(ctx, plan, W, H, m, lw * 1.5);
+  for (const [x, y, sz, shield] of shields) s7DrawShield(ctx, x, y, sz, shield);
+  // Datum oben links (fuer Screenshots)
+  const label = `${plan.title.split(/[–-]/)[0].trim()} · ${s7WeekdayLabel(day).replace(/&[^;]+;/g, '').split(' ')[0]} ${s7FormatDate(day.date)}`;
+  ctx.font = `700 ${Math.round(W * 0.03)}px Inter, Arial, sans-serif`;
+  const tw = ctx.measureText(label).width;
+  box(W * 0.015 + (tw + W * 0.03) / 2, W * 0.035, tw + W * 0.03, W * 0.05, 'rgba(0,0,0,0.8)', '#f0a500', lw);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff';
+  ctx.fillText(label, W * 0.015 + (tw + W * 0.03) / 2, W * 0.035);
+}
+
+// Tag in der Liste antippen: Uebersicht zeigt nur ihn, nochmal antippen = wieder der ganze Plan
+function s7PickDay(planId, idx, e) {
+  if (e?.target?.closest?.('button, a, input')) return; // Haken-Knoepfe in der Zeile nicht abfangen
+  s7PickedDay[planId] = s7PickedDay[planId] === idx ? null : idx;
+  const plan = s7Data?.plans?.find((p) => p.id === planId);
+  if (!plan) return;
+  document.querySelectorAll(`#s7-plan-${CSS.escape(planId)} .s7-day.is-pickable`).forEach((li, k) => li.classList.toggle('is-active', s7PickedDay[planId] === k));
+  s7DrawOverview(plan);
+  // auf schmalen Bildschirmen steht die Karte ueber der Liste: hinscrollen
+  if (s7PickedDay[planId] != null && window.innerWidth < 900) document.getElementById('s7-overview-' + planId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+window.s7PickDay = s7PickDay;
+
 function s7FullPlanHtml(plan) {
-  const days = (plan.days || []).map((d) => s7DayRowHtml(d, s7Data.today, plan.variant ? null : plan.id)).join('');
+  const pickable = !plan.has_image && plan.has_base;
+  const days = (plan.days || []).map((d, k) => s7DayRowHtml(d, s7Data.today, plan.variant ? null : plan.id, pickable ? { plan: plan.id, idx: k } : null)).join('');
   const image = plan.has_image ? `
       <figure class="s7-figure">
         <img class="s7-img" id="s7-img-${escHtml(plan.id)}" alt="${escHtml(plan.title)}" data-action="s7ToggleImage" data-args="${lwArgs(LW_EL)}">
@@ -399,7 +605,7 @@ async function s7DrawDayMap(plan) {
     ctx.strokeStyle = stroke;
     ctx.lineWidth = lw;
     ctx.beginPath();
-    ctx.roundRect(x - w / 2, y - h / 2, w, h, Math.min(w, h) * 0.15);
+    ctx.roundRect(x - w / 2, y - h / 2, w, h, w === h ? w / 2 : Math.min(w, h) * 0.15);
     if (fill) ctx.fill();
     ctx.stroke();
     ctx.restore();
@@ -411,14 +617,15 @@ async function s7DrawDayMap(plan) {
   const heldNow = new Set();
   const blockedToday = []; // Ziele dieses Tages, die laut Ist-Stand eine andere Allianz haelt
   const owned = plan.actual || plan.owned || [];
+  const own = s7OwnColor(), ownDark = s7OwnDark();
   for (const o of owned) {
-    if (o.x == null) continue;
+    if (o.x == null || o.state === 'claim') continue; // beantragt: zuletzt (s7DrawClaims)
     if (o.state !== 'missing' && o.state !== 'foreign' && o.nr) heldNow.add(o.t + o.nr);
     if (o.nr && inDay.has(o.t + o.nr)) { if (o.state === 'foreign') blockedToday.push(o); continue; }
     const w = (o.t === 's' ? m.sh_w : m.city) * W, h = (o.t === 's' ? m.sh_h : m.city) * W;
-    if (o.state === 'foreign') box(o.x * W, o.y * H, w, h, s7OwnerColor(o.by) + 'b0', s7OwnerColor(o.by), W * 0.004);
+    if (o.state === 'foreign') box(o.x * W, o.y * H, w, h, s7OwnerColor(o.by) + 'e6', s7OwnerDark(o.by), W * 0.007);
     else if (o.state === 'missing') box(o.x * W, o.y * H, w, h, o.by ? s7OwnerColor(o.by) + '70' : 'rgba(198,40,40,0.18)', '#c62828', W * 0.005, [W * 0.008, W * 0.005]);
-    else box(o.x * W, o.y * H, w, h, 'rgba(46,203,122,0.5)', o.state === 'extra' ? '#ef6c00' : '#1b8a4f', W * (o.state === 'extra' ? 0.006 : 0.004));
+    else box(o.x * W, o.y * H, w, h, own + 'e6', o.state === 'extra' ? '#000' : ownDark, W * (o.state === 'extra' ? 0.009 : 0.007), o.state === 'extra' ? [W * 0.01, W * 0.005] : null);
     ownedLater.push([o, w, h]);
   }
   const text = (t, x, y, size, color) => {
@@ -433,13 +640,13 @@ async function s7DrawDayMap(plan) {
   };
   for (const [o, w, h] of ownedLater) {
     if (o.state === 'foreign') {
-      text(String(o.by).slice(0, 6), o.x * W, o.y * H - (o.nr ? h * 0.15 : 0), h * (o.t === 's' ? 0.42 : 0.3), s7OwnerColor(o.by));
+      text(String(o.by).slice(0, 6), o.x * W, o.y * H - (o.nr ? h * 0.15 : 0), h * (o.t === 's' ? 0.42 : 0.3), s7OwnerDark(o.by));
       if (o.nr) text(String(o.nr), o.x * W, o.y * H + h * 0.28, h * 0.3, '#333');
       continue;
     }
     const missing = o.state === 'missing';
     const label = (o.t === 's' ? (o.nr ? `${o.nr} ${missing ? '✗' : '✓'}` : '!') : `🏙${o.nr || '!'}`) + (missing && o.by ? ` ${String(o.by).slice(0, 6)}` : '');
-    text(label, o.x * W, o.y * H, h * (o.t === 's' ? 0.55 : 0.4), missing ? '#c62828' : o.state === 'extra' ? '#a64300' : '#0d4d2b');
+    text(label, o.x * W, o.y * H, h * (o.t === 's' ? 0.55 : 0.4), missing ? '#c62828' : '#222');
   }
   const lw = W * 0.006;
   for (const r of day.release || []) {
@@ -453,6 +660,8 @@ async function s7DrawDayMap(plan) {
     const x = c.x * W, y = c.y * H, s = m.city * W;
     box(x, y, s, s, '#fff3b0', '#e09a00', lw * 1.3);
     text(String(c.nr), x, y, s * 0.55, '#a05a00');
+    const shield = c.done ? null : s7CityShield(c.level, day.date);
+    if (shield) s7DrawShield(ctx, x, y, s, shield);
   }
   for (const s of day.strongholds || []) {
     if (s.x == null) continue;
@@ -464,17 +673,18 @@ async function s7DrawDayMap(plan) {
     box(x, y, w, h, ok ? '#ffffff' : 'rgba(90,90,90,0.85)', st === 'ok' ? '#2ecb7a' : ok ? '#f0a500' : '#222', lw * 1.5);
     text(String(s.nr), x - w * 0.18, y, h * 0.75, ok ? '#c62828' : '#ddd');
     text('L' + s.level, x + w * 0.25, y - (st ? h * 0.2 : 0), h * 0.32, ok ? '#333' : '#eee');
-    if (done) { box(x, y, w, h, 'rgba(46,203,122,0.35)', '#1b8a4f', lw * 1.5); text('✓', x + w * 0.25, y + h * 0.24, h * 0.42, '#1b8a4f'); } else if (st) text(st === 'ok' ? '✓' : st === 'soon' ? '~' : '✗', x + w * 0.25, y + h * 0.24, h * 0.3, st === 'ok' ? '#1b8a4f' : ok ? '#a66b00' : '#ffb3b3');
+    if (done) { box(x, y, w, h, own + 'e6', ownDark, lw * 1.8); text(String(s.nr), x - w * 0.18, y, h * 0.75, '#222'); text('✓', x + w * 0.25, y, h * 0.5, '#222'); } else if (st) text(st === 'ok' ? '✓' : st === 'soon' ? '~' : '✗', x + w * 0.25, y + h * 0.24, h * 0.3, st === 'ok' ? '#1b8a4f' : ok ? '#a66b00' : '#ffb3b3');
   }
+  s7DrawClaims(ctx, plan, W, H, m, lw);
   for (const o of blockedToday) {
     const w = (o.t === 's' ? m.sh_w : m.city) * W, h = (o.t === 's' ? m.sh_h : m.city) * W;
-    box(o.x * W, o.y * H, w * 1.08, h * 1.12, null, s7OwnerColor(o.by), lw * 1.6, [lw * 2, lw * 1.5]);
-    text(String(o.by).slice(0, 8), o.x * W, o.y * H - h * 0.62, h * 0.34, s7OwnerColor(o.by));
+    box(o.x * W, o.y * H, w * 1.08, h * (o.t === 'c' ? 1.08 : 1.12), null, s7OwnerDark(o.by), lw * 1.8, [lw * 2, lw * 1.5]);
+    text(String(o.by).slice(0, 8), o.x * W, o.y * H - h * 0.62, h * 0.34, s7OwnerDark(o.by));
   }
   if (cap) {
     cap.textContent = plan.actual
-      ? tr('Grün = Ist-Stand, orange umrandet = nicht im Plan, rot gestrichelt = laut Plan da, fehlt aber, farbig mit Namen = andere Allianz, weiß = Ziele dieses Tages · antippen zum Vergrößern')
-      : tr('Grün = schon gehalten, weiß = Ziele dieses Tages · antippen zum Vergrößern');
+      ? tr('Farben wie im Spiel: eigene Farbe = Ist-Stand, schwarz gestrichelt = nicht im Plan, rot gestrichelt = laut Plan da, fehlt aber, mit Namen = andere Allianz, gestrichelt mit ? = beantragt, weiß = Ziele dieses Tages · antippen zum Vergrößern')
+      : tr('Eigene Farbe (wie im Spiel) = schon gehalten, weiß = Ziele dieses Tages · antippen zum Vergrößern');
   }
 }
 

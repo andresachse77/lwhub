@@ -239,5 +239,14 @@
    4670,
    4657
   ]
+ },
+ "city_unlock": {
+  "_info": "Ende der Schutz-Phase je Stadtstufe (Europe/Berlin). Aus den Spiel-Timern vom 17.12.2026 21:39 zurueckgerechnet; L4 geschaetzt (zwischen L3 und L5).",
+  "2": "2026-12-19 15:00",
+  "3": "2026-12-23 15:00",
+  "4": "2026-12-26 15:00",
+  "5": "2026-12-30 15:00",
+  "6": "2027-01-02 15:00",
+  "7": "2027-01-10 15:00"
  }
 }

@@ -10,7 +10,8 @@ declare(strict_types=1);
 // s7_plan_versions; die neueste gilt, „Rueckgaengig“ loescht sie wieder. Neue Plaene aus der App ("app-…")
 // liegen nur in der Datenbank und nutzen die Gesamtkarte.
 //
-// Modell eines Tages: { date, takes: [[c,r]], cities: [[i,j]], release: [{ t: [c,r], to }], drops: [[i,j]] }
+// Modell eines Tages: { date, takes: [[c,r]], cities: [[i,j]], release: [{ t: [c,r], to }], drops: [[i,j]],
+//   drops_to: { "i,j": Name } (optional: wer eine zurueckgegebene Stadt bekommt, fehlt = frei) }
 //   c/r = Stronghold-Raster 0..12, i/j = Stadt-Raster 1..12 (zwischen den Strongholds).
 // Daraus rechnet der Server Nummern, Stufen (Ring: Rand = L1), Positionen, Zusammenfassung und Warnungen.
 //
@@ -127,6 +128,13 @@ function seasonCleanModel(mixed $model): array {
         $release = array_map(static fn($r) => ['t' => $pt($r['t'] ?? null, 0, 12),
             'to' => seasonCut(trim((string)($r['to'] ?? 'frei')), 0, 30) ?: 'frei'], array_values((array)($d['release'] ?? [])));
         $drops = array_map(static fn($t) => $pt($t, 1, 12), array_values((array)($d['drops'] ?? [])));
+        // Empfaenger zurueckgegebener Staedte: nur fuer Staedte, die an diesem Tag zurueckgegeben werden
+        $dropsTo = [];
+        foreach ((array)($d['drops_to'] ?? []) as $k => $v) {
+            $v = seasonCut(trim((string)$v), 0, 30);
+            $t = array_map('intval', explode(',', (string)$k));
+            if ($v !== '' && strcasecmp($v, 'frei') !== 0 && count($t) === 2 && in_array($t, $drops, true)) $dropsTo[$t[0] . ',' . $t[1]] = $v;
+        }
         $days[] = [
             'date'    => $date,
             'done'    => $done('done', $takes, 0),
@@ -138,7 +146,7 @@ function seasonCleanModel(mixed $model): array {
             'cities'  => array_map(static fn($t) => $pt($t, 1, 12), array_values((array)($d['cities'] ?? []))),
             'release' => $release,
             'drops'   => $drops,
-        ];
+        ] + ($dropsTo ? ['drops_to' => $dropsTo] : []);
         if (count($days) > 120) throw new InvalidArgumentException('Zu viele Tage');
     }
     usort($days, static fn($a, $b) => strcmp($a['date'], $b['date']));
@@ -244,7 +252,7 @@ function seasonBuildDays(array $model, array $crop, ?array $actual = null, int $
             'cities_return' => array_map(static fn($c) => $cityNo[$key($c)] ?? 0, $d['drops']),
             // dieselben Staedte mit Kachel und Bestaetigung (fuer den Knopf „abgegeben“)
             'cities_return_items' => array_map(static fn($c) => ['nr' => $cityNo[$key($c)] ?? 0, 'tile' => $c,
-                'done' => in_array($c, $d['dropped'] ?? [], true)], $d['drops']),
+                'to' => $d['drops_to'][$key($c)] ?? 'frei', 'done' => in_array($c, $d['dropped'] ?? [], true)], $d['drops']),
             'held' => count($held), 'max' => $cap, 'city_count' => count($cities),
             'warnings' => array_values(array_unique($warn)),
         ];
@@ -252,7 +260,8 @@ function seasonBuildDays(array $model, array $crop, ?array $actual = null, int $
         if ($e['cities']) $parts[] = 'Städte ' . implode(' + ', array_map(static fn($c) => "{$c['nr']} (Lv.{$c['level']})", $e['cities']));
         if ($e['strongholds']) $parts[] = 'Strongholds ' . implode(' + ', array_map(static fn($s) => "{$s['nr']} (L{$s['level']})", $e['strongholds']));
         if ($e['release']) $parts[] = 'abgeben: ' . implode(', ', array_map(static fn($r) => "{$r['nr']} an {$r['to']}", $e['release']));
-        if ($e['cities_return']) $parts[] = 'Städte ' . implode(' + ', $e['cities_return']) . ' zurückgeben';
+        if ($e['cities_return']) $parts[] = 'Städte ' . implode(' + ', array_map(static fn($c) => $c['nr'] . ($c['to'] !== 'frei' ? " an {$c['to']}" : ''),
+            $e['cities_return_items'])) . ' zurückgeben';
         $e['summary'] = implode(' · ', $parts);
         $out[] = $e;
     }

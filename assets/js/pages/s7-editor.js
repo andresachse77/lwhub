@@ -30,6 +30,10 @@ function s7EdNormalize(model) {
     const r = new Set((d.release || []).map((x) => s7EdKey(x.t))); const dr = new Set((d.drops || []).map(s7EdKey));
     d.released = (d.released || []).filter((x) => r.has(s7EdKey(x)));
     d.dropped = (d.dropped || []).filter((x) => dr.has(s7EdKey(x)));
+    // Empfaenger zurueckgegebener Staedte ({ "i,j": Name }): nur fuer Staedte, die an dem Tag zurueckgehen
+    const to = {};
+    for (const [k, v] of Object.entries(d.drops_to && !Array.isArray(d.drops_to) ? d.drops_to : {})) if (dr.has(k) && v && String(v).toLowerCase() !== 'frei') to[k] = v;
+    if (Object.keys(to).length) d.drops_to = to; else delete d.drops_to;
   }
   return model;
 }
@@ -158,7 +162,10 @@ function s7EdRender() {
           ↪ SH ${nrOf(r.t)} ${escHtml(tr('an'))}
           <input class="s7-ed-to" list="s7-ed-to-list" value="${escHtml(r.to)}" data-on-change="s7EdSetReleaseTo" data-args-change="${lwArgs(i, k, LW_VALUE)}" data-stop="click">
           <button type="button" class="s7-ed-x" data-action="s7EdRemove" data-args="${lwArgs(i, 'release', k)}" data-stop="click">✕</button></span>`),
-      ...d.drops.map((c, k) => chip(i, 'drops', k, `↩ ${escHtml(tr('Stadt'))} ${cityOf(c)} ${escHtml(tr('zurück'))}`, 's7-chip-release')),
+      ...d.drops.map((c, k) => `<span class="s7-chip s7-chip-release" draggable="true" data-on-dragstart="s7EdDragStart" data-args-dragstart="${lwArgs(i, 'drops', k)}">
+          ↩ ${escHtml(tr('Stadt'))} ${cityOf(c)} ${escHtml(tr('zurück'))} ${escHtml(tr('an'))}
+          <input class="s7-ed-to" list="s7-ed-to-list" value="${escHtml(d.drops_to?.[s7EdKey(c)] || 'frei')}" data-on-change="s7EdSetDropTo" data-args-change="${lwArgs(i, k, LW_VALUE)}" data-stop="click">
+          <button type="button" class="s7-ed-x" data-action="s7EdRemove" data-args="${lwArgs(i, 'drops', k)}" data-stop="click">✕</button></span>`),
     ].join('');
     const warn = b.warnings.length ? `<div class="s7-ed-warn">⚠ ${b.warnings.map(escHtml).join(' · ')}</div>` : '';
     return `<li class="s7-day s7-ed-day${i === s7Ed.active ? ' is-active' : ''}${d.date === s7Data.today ? ' is-today' : ''}"
@@ -382,6 +389,15 @@ function s7EdSetReleaseTo(i, k, value) {
   s7EdChanged();
 }
 window.s7EdSetReleaseTo = s7EdSetReleaseTo;
+
+// Wer eine zurueckgegebene Stadt bekommt (leer/frei = niemand bestimmtes)
+function s7EdSetDropTo(i, k, value) {
+  const d = s7Ed.model.days[i];
+  if (!d.drops_to || Array.isArray(d.drops_to)) d.drops_to = {};
+  d.drops_to[s7EdKey(d.drops[k])] = String(value || '').trim() || 'frei';
+  s7EdChanged();
+}
+window.s7EdSetDropTo = s7EdSetDropTo;
 
 // Ziehen: Eintrag (Kachel, Stadt, Abgabe, Rueckgabe) auf einen anderen Tag
 function s7EdDragStart(i, kind, k) { if (s7Ed) s7Ed.drag = { i, kind, k }; }

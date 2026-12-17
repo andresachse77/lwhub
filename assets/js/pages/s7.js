@@ -72,10 +72,11 @@ function s7Chips(day, planId) {
     chips.push(`<span class="s7-chip s7-chip-release${r.done ? ' s7-chip-done' : ''}">↪ ${escHtml(tr('abgeben'))}: Stronghold ${escHtml(r.nr)} ${to}${goneTag(r)}${goneBtn('release', r)}</span>`);
   }
   const drops = day.cities_return_items || (day.cities_return || []).map((nr) => ({ nr }));
+  const dropTo = (c) => c.to && String(c.to).toLowerCase() !== 'frei' ? ` ${escHtml(tr('an'))} ${escHtml(c.to)}` : '';
   if (drops.length && quick) {
-    for (const c of drops) chips.push(`<span class="s7-chip s7-chip-release${c.done ? ' s7-chip-done' : ''}">↩ ${escHtml(tr('Stadt zurückgeben'))}: ${escHtml(c.nr)}${goneTag(c)}${goneBtn('drops', c)}</span>`);
+    for (const c of drops) chips.push(`<span class="s7-chip s7-chip-release${c.done ? ' s7-chip-done' : ''}">↩ ${escHtml(tr('Stadt zurückgeben'))}: ${escHtml(c.nr)}${dropTo(c)}${goneTag(c)}${goneBtn('drops', c)}</span>`);
   } else if (drops.length) {
-    chips.push(`<span class="s7-chip s7-chip-release">↩ ${escHtml(tr('Städte zurückgeben'))}: ${drops.map((c) => escHtml(c.nr)).join(' + ')}</span>`);
+    chips.push(`<span class="s7-chip s7-chip-release">↩ ${escHtml(tr('Städte zurückgeben'))}: ${drops.map((c) => escHtml(c.nr) + dropTo(c)).join(' + ')}</span>`);
   }
   return chips.join('');
 }
@@ -467,7 +468,7 @@ function s7DrawOverviewDay(ctx, plan, idx, W, H, m) {
     if (!at) continue;
     const sz = m.city * W;
     box(at.x * W, at.y * H, sz, sz, 'rgba(220,220,220,0.95)', '#333', lw * 1.8, [lw * 2, lw * 1.5]);
-    text(`${c.nr} ↩${c.done ? '✓' : ''}`, at.x * W, at.y * H, sz * 0.32, '#333');
+    text(`${c.nr} ↩${c.to && String(c.to).toLowerCase() !== 'frei' ? ' ' + c.to : ''}${c.done ? ' ✓' : ''}`, at.x * W, at.y * H, sz * 0.3, '#333');
   }
   // Ziele des Tages (Schilde zuletzt, damit ihr Text nicht unter einer Kachel verschwindet)
   const shields = [];

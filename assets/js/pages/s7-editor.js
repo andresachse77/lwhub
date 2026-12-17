@@ -72,7 +72,9 @@ function s7EdBuild(model) {
       cities.set(s7EdKey(c), c);
     }
     if (cities.size > 8) warn.push(tr('Mehr als 8 Städte'));
-    const cap = 6 + cities.size; // wie SEASON_BASE_HOLD im Server
+    // wie seasonHoldCap im Server: 6 + 1 je Stadt, vor hold_max.until hoechstens hold_max.max
+    const hm = s7Data?.hold_max;
+    const cap = hm && d.date < hm.until ? Math.min(6 + cities.size, hm.max) : 6 + cities.size;
     const start = !held.size && !cities.size; // Einstieg: L1 am Rand
     const adjacent = (t) => (start && s7EdShLevel(t[0], t[1]) === 1)
       || [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => held.has(s7EdKey([t[0] + dx, t[1] + dy])))

@@ -253,5 +253,10 @@
   "_info": "Staedte ab dieser Stufe nimmt zuerst diese Allianz ein (Bonus der Ersteinnahme fuer den Server); wir bekommen sie erst, wenn sie sie nicht mehr braucht. Absprache 17.12.2026.",
   "by": "ZpA",
   "from_level": 3
+ },
+ "hold_max": {
+  "_info": "Hoechstens so viele Strongholds bis zu diesem Tag (im Spiel 17.12.2026: 8/8 trotz 3 Staedten). Danach 6 + 1 je Stadt (noch nicht geprueft).",
+  "until": "2026-12-19",
+  "max": 8
  }
 }

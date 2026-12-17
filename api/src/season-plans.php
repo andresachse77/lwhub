@@ -47,6 +47,14 @@ function seasonCityUnlock(int $level): ?string {
     return is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/', $v) ? $v : null;
 }
 
+/** Hoechstzahl Strongholds an einem Tag: 6 + 1 je Stadt, vor map.json hold_max.until hoechstens hold_max.max. */
+function seasonHoldCap(string $date, int $cities): int {
+    $cap = SEASON_BASE_HOLD + $cities;
+    $h = seasonMap()['hold_max'] ?? null;
+    if (is_array($h) && is_string($h['until'] ?? null) && $date < $h['until']) $cap = min($cap, (int)($h['max'] ?? $cap));
+    return $cap;
+}
+
 /** Wer Staedte dieser Stufe zuerst einnimmt (map.json first_capture, Ersteinnahme-Bonus), sonst null. */
 function seasonFirstBy(int $level): ?string {
     $f = seasonMap()['first_capture'] ?? null;
@@ -226,7 +234,7 @@ function seasonBuildDays(array $model, array $crop, ?array $actual = null, int $
             $cities[$key($c)] = $c;
         }
         if (count($cities) > SEASON_MAX_CITIES) $warn[] = 'Mehr als ' . SEASON_MAX_CITIES . ' Städte';
-        $cap = SEASON_BASE_HOLD + count($cities);
+        $cap = seasonHoldCap($d['date'], count($cities));
         $start = !$held && !$cities; // Einstieg: L1 am Rand
         $adjacent = static function (array $t) use (&$held, &$cities, $key, $start): bool {
             if ($start && seasonShLevel($t[0], $t[1]) === 1) return true;
@@ -814,7 +822,7 @@ function handleSeasonPlans(PDO $pdo, string $alliance): never {
     $unlock = [];
     for ($lv = 1; $lv <= 7; $lv++) if (($u = seasonCityUnlock($lv)) !== null) $unlock[$lv] = $u;
     jsonOut(200, ['ok' => true, 'today' => $today, 'full' => $caller['full'], 'plans' => $out, 'resi' => $resi, 'actual' => $actualOut,
-        'city_unlock' => (object)$unlock]);
+        'city_unlock' => (object)$unlock, 'hold_max' => seasonMap()['hold_max'] ?? null]);
 }
 
 /** Plan der Allianz mit dieser ID oder 404. */

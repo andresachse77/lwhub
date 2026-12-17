@@ -2256,6 +2256,7 @@ body.nav-compact .cs-mobile-only { display: flex !important; }
 .s7-res-ok { border-color: rgba(46,203,122,0.75); background: rgba(46,203,122,0.12); }
 .s7-res-soon { border-color: rgba(240,165,0,0.6); }
 .s7-res-no { opacity: 0.55; }
+.s7-xy { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: rgba(255,255,255,0.08); color: var(--soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .s7-res-tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: rgba(255,255,255,0.08); color: var(--soft); }
 .s7-res-ok .s7-res-tag { color: #9de6bd; }
 .s7-resi-best { margin-bottom: 8px; font-size: 14px; }

@@ -258,5 +258,16 @@
   "_info": "Hoechstens so viele Strongholds bis zu diesem Tag (im Spiel 17.12.2026: 8/8 trotz 3 Staedten). Danach 6 + 1 je Stadt (noch nicht geprueft).",
   "until": "2026-12-19",
   "max": 8
+ },
+ "game_xy": {
+  "_info": "Spielkoordinaten der Serverkarte (rechts unten X:998 Y:0) aus Raster: X = x[0] + x[1]*Spalte, Y = y[0] + y[1]*Zeile (Strongholds; Stadt = Mitte ihrer 4 Strongholds). Angepasst an Staedteliste 17.12.2026, ca. +-5.",
+  "x": [
+   52.8,
+   76.0
+  ],
+  "y": [
+   944.2,
+   -75.9
+  ]
  }
 }

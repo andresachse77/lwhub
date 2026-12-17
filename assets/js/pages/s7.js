@@ -55,7 +55,7 @@ function s7Chips(day, planId) {
   for (const c of day.cities || []) {
     // Ersteinnahme durch eine andere Allianz (Bonus fuer den Server): wir bekommen die Stadt erst danach
     const first = c.first_by && !c.done ? ` <span class="s7-help" title="${escHtml(tr('Ersteinnahme: wir bekommen die Stadt erst, wenn sie sie nicht mehr braucht'))}">⏳ ${escHtml(trf('erst {a}', { a: c.first_by }))}</span>` : '';
-    chips.push(`<span class="s7-chip s7-chip-city${c.done ? ' s7-chip-done' : ''}">🏙 ${escHtml(tr('Stadt'))} ${escHtml(c.nr)} · Lv.${escHtml(c.level)}${first}${doneTag(c)}${doneBtn('cities', c)}</span>`);
+    chips.push(`<span class="s7-chip s7-chip-city${c.done ? ' s7-chip-done' : ''}">🏙 ${escHtml(tr('Stadt'))} ${escHtml(c.nr)} · Lv.${escHtml(c.level)}${s7XyTag(c)}${first}${doneTag(c)}${doneBtn('cities', c)}</span>`);
   }
   for (const s of day.strongholds || []) {
     // L2+ (im JSON needs_zpa_clear): zpa raeumt nur, was sie selbst belegt – Hilfe holen wir uns selbst
@@ -63,7 +63,7 @@ function s7Chips(day, planId) {
     const st = s.done ? null : s7LevelState(s.level, day.date);
     const cls = s.done ? ' s7-chip-done' : st ? ' s7-res-' + st.state : '';
     const tag = st ? ` <span class="s7-res-tag">${escHtml(st.text)}</span>` : '';
-    chips.push(`<span class="s7-chip s7-chip-sh${cls}">🏯 Stronghold ${escHtml(s.nr)} · L${escHtml(s.level)}${s.done ? '' : help}${tag}${doneTag(s)}${doneBtn('takes', s)}</span>`);
+    chips.push(`<span class="s7-chip s7-chip-sh${cls}">🏯 Stronghold ${escHtml(s.nr)} · L${escHtml(s.level)}${s7XyTag(s)}${s.done ? '' : help}${tag}${doneTag(s)}${doneBtn('takes', s)}</span>`);
   }
   // Abgaben: R4/R5 bestaetigen mit „✓ abgegeben“, dann ist die Kachel sofort frei (sonst erst mit dem naechsten Tag)
   const goneTag = (x) => x.done ? ` <span class="s7-done-tag">✓ ${escHtml(tr('abgegeben'))}</span>` : '';
@@ -265,6 +265,31 @@ function s7DrawClaims(ctx, plan, W, H, m, lw) {
   }
 }
 
+// Spielkoordinaten einer Kachel im Chip (x.xy vom Server), z. B. „X:547 Y:147“
+function s7XyTag(x) {
+  return Array.isArray(x.xy) ? ` <span class="s7-xy">X:${escHtml(x.xy[0])} Y:${escHtml(x.xy[1])}</span>` : '';
+}
+
+// Spielkoordinaten am Kartenrand (plan.axes vom Server): oben X je Stronghold-Spalte, links Y je Zeile.
+// Staedte liegen zwischen vier Strongholds, ihre Koordinate also zwischen zwei Werten.
+function s7DrawAxes(ctx, plan, W, H) {
+  const ax = plan.axes;
+  if (!ax) return;
+  const size = Math.round(W * 0.017);
+  ctx.save();
+  ctx.font = `700 ${size}px Inter, Arial, sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const pill = (label, x, y) => {
+    const w = ctx.measureText(label).width + size * 0.7, h = size * 1.35;
+    ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, h / 2);
+    ctx.fillStyle = 'rgba(20,20,28,0.78)'; ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.fillText(label, x, y);
+  };
+  for (const [p, v] of ax.x || []) if (p > 0.03 && p < 0.97) pill('X:' + v, p * W, size * 0.9);
+  for (const [p, v] of ax.y || []) if (p > 0.05 && p < 0.97) pill('Y:' + v, size * 2.1, p * H);
+  ctx.restore();
+}
+
 // Ziel-Stadt, die zuerst eine andere Allianz einnimmt (city.first_by): gestrichelter Ring in deren Farbe, darueber
 // „ZpA zuerst“. Mitte x/y, Durchmesser s, lw = Strichstaerke.
 function s7DrawFirst(ctx, x, y, s, by, lw) {
@@ -383,6 +408,7 @@ async function s7DrawOverview(plan) {
   const picked = s7PickedDay[plan.id];
   if (picked != null && plan.days[picked]) {
     s7DrawOverviewDay(ctx, plan, picked, W, H, m);
+    s7DrawAxes(ctx, plan, W, H);
     if (cap) cap.textContent = tr('Eigene Farbe = gehalten, weiß/gold = Ziele dieses Tages, grau gestrichelt = wird abgegeben, mit Namen = andere Allianz, gestrichelt mit ? = beantragt · Tag nochmal antippen = ganzer Plan');
     return;
   }
@@ -413,6 +439,7 @@ async function s7DrawOverview(plan) {
     }
   });
   s7DrawClaims(ctx, plan, W, H, m, lw * 1.5);
+  s7DrawAxes(ctx, plan, W, H);
   if (cap) cap.textContent = tr('Ganzer Plan aus den aktuellen Daten · Tag in der Liste antippen, um nur ihn zu zeigen · Karte antippen zum Vergrößern');
 }
 
@@ -706,6 +733,7 @@ async function s7DrawDayMap(plan) {
     box(o.x * W, o.y * H, w * 1.08, h * (o.t === 'c' ? 1.08 : 1.12), null, s7OwnerDark(o.by), lw * 1.8, [lw * 2, lw * 1.5]);
     text(String(o.by).slice(0, 8), o.x * W, o.y * H - h * 0.62, h * 0.34, s7OwnerDark(o.by));
   }
+  s7DrawAxes(ctx, plan, W, H);
   if (cap) {
     cap.textContent = plan.actual
       ? tr('Farben wie im Spiel: eigene Farbe = Ist-Stand, schwarz gestrichelt = nicht im Plan, rot gestrichelt = laut Plan da, fehlt aber, mit Namen = andere Allianz, gestrichelt mit ? = beantragt, weiß = Ziele dieses Tages · antippen zum Vergrößern')

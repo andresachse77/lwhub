@@ -88,6 +88,24 @@ function seasonCityPos(array $crop, int $i, int $j): array {
     return seasonPos($crop, (float)$m['cx'][$i - 1], (float)$m['cx'][$j - 1]);
 }
 
+/** Spielkoordinaten (map.json game_xy) eines Stronghold-Rasterpunkts; Stadt (i,j) = (i - 0.5, j - 0.5). */
+function seasonGameXY(float $c, float $r): ?array {
+    $g = seasonMap()['game_xy'] ?? null;
+    if (!is_array($g['x'] ?? null) || !is_array($g['y'] ?? null)) return null;
+    return [(int)round($g['x'][0] + $g['x'][1] * $c), (int)round($g['y'][0] + $g['y'][1] * $r)];
+}
+
+/** Achsen fuer die Karte: Position (0..1 im Ausschnitt) und Spielkoordinate jeder Stronghold-Spalte und -Zeile. */
+function seasonAxes(array $crop): ?array {
+    if (seasonGameXY(0, 0) === null) return null;
+    $x = []; $y = [];
+    for ($n = 0; $n <= 12; $n++) {
+        $x[] = [seasonShPos($crop, $n, 0)['x'], seasonGameXY($n, 0)[0]];
+        $y[] = [seasonShPos($crop, 0, $n)['y'], seasonGameXY(0, $n)[1]];
+    }
+    return ['x' => $x, 'y' => $y];
+}
+
 /** Groesse der Markierungen als Anteil der Bildbreite (Stronghold 304x156, Stadt 184 Pixel im Original). */
 function seasonMarker(array $crop): array {
     $cw = max(1, $crop[2] - $crop[0]);
@@ -274,11 +292,12 @@ function seasonBuildDays(array $model, array $crop, ?array $actual = null, int $
             'date' => $d['date'],
             'label' => seasonDayLabel($d['date'], $firstMonth),
             'strongholds' => array_map(static fn($t) => ['nr' => $order[$key($t)], 'level' => seasonShLevel($t[0], $t[1]),
-                'done' => in_array($t, $d['done'] ?? [], true), 'needs_zpa_clear' => seasonShLevel($t[0], $t[1]) >= 2, 'tile' => $t] + seasonShPos($crop, $t[0], $t[1]), $d['takes']),
+                'done' => in_array($t, $d['done'] ?? [], true), 'needs_zpa_clear' => seasonShLevel($t[0], $t[1]) >= 2, 'tile' => $t,
+                'xy' => seasonGameXY($t[0], $t[1])] + seasonShPos($crop, $t[0], $t[1]), $d['takes']),
             'cities' => array_map(static fn($c) => ['nr' => $cityNo[$key($c)], 'level' => seasonCityLevel($c[0], $c[1]),
                 'done' => in_array($c, $d['done_cities'] ?? [], true), 'tile' => $c,
                 // Ersteinnahme durch eine andere Allianz: wir bekommen die Stadt erst danach (Termin offen)
-                'first_by' => seasonFirstBy(seasonCityLevel($c[0], $c[1]))]
+                'first_by' => seasonFirstBy(seasonCityLevel($c[0], $c[1])), 'xy' => seasonGameXY($c[0] - 0.5, $c[1] - 0.5)]
                 + seasonCityPos($crop, $c[0], $c[1]), $d['cities']),
             'release' => array_map(static fn($r) => ['nr' => $order[$key($r['t'])] ?? 0, 'to' => $r['to'], 'tile' => $r['t'],
                 'done' => in_array($r['t'], $d['released'] ?? [], true)] + seasonShPos($crop, $r['t'][0], $r['t'][1]), $d['release']),
@@ -796,6 +815,7 @@ function handleSeasonPlans(PDO $pdo, string $alliance): never {
             'actual'   => $actual !== null ? seasonActualCompare($plan, $idx, $actual, $caller['full']) : null,
             'has_base' => $plan['base_image'] !== '',
             'marker'   => $plan['crop'] ? seasonMarker($plan['crop']) : null,
+            'axes'     => $plan['crop'] ? seasonAxes($plan['crop']) : null,
         ];
         if ($caller['full']) {
             $item['days'] = $plan['days'];

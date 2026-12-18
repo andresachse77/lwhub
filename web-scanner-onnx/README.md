@@ -138,8 +138,8 @@ Last-War-Tracker (`ParserConfig.VS_RANG`).
 - **Sync:** Gespeichert wird in `player_metrics` als `VS_DAY` (`game_day` 1 = Mo … 6 = Sa) bzw.
   `VS_WEEK`, je Spieler, Woche (`year_week`, z. B. 2642) und Tag genau ein Wert; ein höherer Wert
   ersetzt einen niedrigeren.
-- **Kills- und Spenden-Rangliste:** werden erkannt, aber noch nicht übernommen. Vorher wären ihre
-  Werte als Kampfkraft gezählt worden.
+- **Kills- und Spenden-Rangliste:** werden erkannt und übertragen (`KILLS`, `DONATION_DAY`/`_WEEK`), die
+  Spenden-Häkchen setzt der Hub beim Upload (`api/src/scan-flags.php`).
 
 Test gegen Thomas' Sollwerte: `node tests/vs-test.js [Pfad zu Last-War-Tracker/testdaten]`.
 Stand 17.10.2026 über 17 Seiten:
@@ -150,6 +150,21 @@ Stand 17.10.2026 über 17 Seiten:
 | Punkte | 119/119 |
 | Namen | 98/103 (I/l, 0/O, ß) |
 | Kürzel | 116/117 |
+
+### VS aus Text (`text.html`, iOS-Kurzbefehl, Versuch seit 07.12.2026)
+
+Für unterwegs ohne PC: Ein Kurzbefehl auf dem iPhone liest die Screenshots mit „Text aus Bild extrahieren“
+(Apple Vision, auf dem Gerät) und öffnet `text.html#text=…`. Die Seite wertet den Text mit `js/text-vs.js`
+aus, ordnet wie das Cockpit zu (`MatchingEngine`) und überträgt nach Prüfung über `POST /scans/sync`
+(`source: ios_shortcut`, eigene `scan_id`). Die Bilder verlassen das iPhone nicht. Die Anleitung für den
+Kurzbefehl steht in der Seite.
+
+- Ohne Positionen zählt nur die Reihenfolge der Zeilen: Name, Punkte, Allianz-Zeile je Platz. Kommen die
+  Punkte als Block hinter allen Namen, ordnet die Seite sie der Reihe nach zu und lässt jede Zeile prüfen.
+- Welcher Tag beim Tagesrang gewählt war, steht nicht im Text: Vorauswahl ist heute (Serverzeit).
+- Test: `node tests/text-vs-test.js [Pfad zu testdaten]` macht aus Thomas' OCR-Dumps reinen Text
+  (zeilen- und spaltenweise). Stand 07.12. auf den ML-Kit-Bildern zeilenweise 69 von 81 richtig,
+  0 falsch (der Rest fehlt schon in der OCR, z. B. chinesische Namen).
 
 ## Wüstensturm (angemeldet, aber nicht erschienen)
 

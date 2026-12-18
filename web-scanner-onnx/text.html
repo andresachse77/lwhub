@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LWHub VS aus Text</title>
+<link rel="stylesheet" href="css/cockpit.css?v=20261017h">
+<style>
+  /* VS aus Text: fuers Handy gebaut (Tippflaechen 44 px, Felder 16 px gegen das Zoomen in iOS) */
+  body { overflow: auto; }
+  .app-container { height: auto; min-height: 100vh; }
+  .tx-main { position: relative; padding: 12px; flex: 1; }
+  .tx-wrap { max-width: 900px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  .panel { background: var(--bg-pane); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+  .panel h2 { font-size: 15px; margin-bottom: 8px; }
+  .muted { color: var(--text-muted); font-size: 13px; line-height: 1.5; }
+  .tx-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+  .tx-actions .btn, .tx-row select, .tx-row input, .tx-settings select { min-height: 44px; font-size: 16px; }
+  #textInput { width: 100%; min-height: 120px; background: var(--bg-main); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px; font: 14px/1.4 var(--font-mono); }
+  .tx-settings { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+  .tx-settings label { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--text-muted); }
+  .tx-settings select, .tx-row select, .tx-row input { background: var(--bg-main); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; }
+  .tx-summary { display: flex; flex-wrap: wrap; gap: 6px; font-size: 13px; }
+  .tx-chip { padding: 3px 9px; border-radius: 12px; border: 1px solid var(--border); color: var(--text-muted); }
+  .tx-chip.ok { border-color: var(--success); color: var(--success); }
+  .tx-chip.warn { border-color: var(--warning); color: var(--warning); }
+  .tx-warn { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--warning); background: var(--warning-soft); border-radius: 6px; font-size: 13px; }
+  .tx-warn[hidden], .tx-result[hidden], .tx-settings label[hidden], .badge-stat[hidden] { display: none; }
+  .tx-list { display: flex; flex-direction: column; gap: 6px; }
+  .tx-row { display: grid; grid-template-columns: 44px 1fr; gap: 4px 8px; align-items: center; padding: 8px; border: 1px solid var(--border); border-left: 3px solid var(--success); border-radius: 6px; background: var(--bg-card); }
+  .tx-row.unsure { border-left-color: var(--warning); }
+  .tx-row.off { opacity: 0.55; }
+  .tx-row input[type=checkbox] { width: 26px; height: 26px; min-height: 0; justify-self: center; grid-row: span 2; }
+  .tx-read { font-size: 14px; overflow-wrap: anywhere; }
+  .tx-read small { display: block; color: var(--warning); font-size: 12px; }
+  .tx-read small.ok { color: var(--text-dim); }
+  .tx-fields { display: grid; grid-template-columns: 1fr 130px; gap: 6px; }
+  .tx-fields input { text-align: right; font-variant-numeric: tabular-nums; width: 100%; }
+  .tx-fields select { width: 100%; min-width: 0; }
+  .tx-other { font-size: 13px; color: var(--text-muted); }
+  .tx-other summary { cursor: pointer; min-height: 32px; }
+  .tx-result { font-size: 14px; line-height: 1.6; }
+  .tx-result.ok { color: var(--success); }
+  .tx-result.err { color: var(--danger); }
+  .tx-help ol { margin: 6px 0 6px 20px; font-size: 14px; line-height: 1.6; }
+  .tx-help code { font-family: var(--font-mono); font-size: 12px; background: var(--bg-card); padding: 1px 4px; border-radius: 4px; overflow-wrap: anywhere; }
+  .tx-help summary { cursor: pointer; font-weight: 600; min-height: 32px; }
+  .access-gate { position: absolute; inset: 0; z-index: 50; display: flex; align-items: flex-start; justify-content: center; background: var(--bg-main); padding-top: 40px; }
+  .access-gate[hidden] { display: none; }
+  .access-gate-box { max-width: 460px; margin: 16px; padding: 24px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card); text-align: center; }
+  .access-gate-box h2 { margin: 0 0 8px; font-size: 18px; }
+  .access-gate-box p { margin: 0 0 16px; font-size: 14px; color: var(--text-muted); line-height: 1.5; }
+  .access-gate-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  @media (max-width: 760px) {
+    .top-bar { height: auto; flex-wrap: wrap; gap: 8px; padding: 8px 12px; }
+    .brand-section { flex-wrap: wrap; gap: 8px; }
+    .tx-fields { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="app-container">
+
+  <header class="top-bar">
+    <div class="brand-section">
+      <div class="brand-title"><span>📱</span> <span>VS aus Text</span></div>
+      <select id="allianceSelect" class="alliance-selector" aria-label="Allianz"><option value="NxU1">NxU1</option></select>
+    </div>
+    <div class="status-section">
+      <div id="userBadge" class="badge-stat" hidden></div>
+      <a id="linkScanner" class="btn btn-secondary" href="./">📸 Scanner</a>
+    </div>
+  </header>
+
+  <main class="tx-main">
+    <div id="accessGate" class="access-gate">
+      <div class="access-gate-box">
+        <h2 id="accessGateTitle">Zugang wird geprüft…</h2>
+        <p id="accessGateText">Die Texterfassung ist nur für R4 und R5 der Allianz.</p>
+        <div class="access-gate-actions">
+          <a id="accessGateLogin" class="btn btn-primary" href="/" hidden>Bei lwhub anmelden</a>
+          <button id="accessGateRetry" class="btn btn-secondary" hidden>Erneut prüfen</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="tx-wrap">
+      <section class="panel">
+        <h2>1. Text der Screenshots</h2>
+        <p class="muted">Kommt vom iOS-Kurzbefehl (Anleitung unten). Mehrere Bilder trennt eine Zeile <code>---</code>.</p>
+        <textarea id="textInput" spellcheck="false" autocomplete="off" placeholder="Text hier einfügen …"></textarea>
+        <div class="tx-actions">
+          <button id="btnPaste" class="btn btn-secondary">📋 Einfügen</button>
+          <button id="btnEvaluate" class="btn btn-primary">Auswerten</button>
+          <button id="btnClear" class="btn btn-secondary">🗑 Leeren</button>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>2. Welche Rangliste?</h2>
+        <div class="tx-settings">
+          <label>Art
+            <select id="typeSelect">
+              <option value="VS_DAY">Tagesrang</option>
+              <option value="VS_WEEK">Wochen-Rang</option>
+            </select>
+          </label>
+          <label id="dayLabel">Tag <select id="daySelect"></select></label>
+        </div>
+        <p class="muted" id="typeHint"></p>
+      </section>
+
+      <section class="panel">
+        <h2>3. Prüfen</h2>
+        <div class="tx-summary" id="summary"><span class="muted">Noch kein Text ausgewertet.</span></div>
+        <div class="tx-warn" id="warnBox" hidden></div>
+        <div class="tx-list" id="rowList"></div>
+        <details class="tx-other" id="otherBox" hidden>
+          <summary id="otherSummary"></summary>
+          <div id="otherList"></div>
+        </details>
+        <div class="tx-actions">
+          <button id="btnSync" class="btn btn-success" disabled>🚀 Übertragen</button>
+        </div>
+        <div class="tx-result" id="result" hidden></div>
+      </section>
+
+      <section class="panel tx-help">
+        <details id="helpBox">
+          <summary>📖 Kurzbefehl einrichten (einmalig)</summary>
+          <p class="muted">In der App <b>Kurzbefehle</b> auf dem iPhone einen neuen Kurzbefehl <b>„LWHub VS“</b> anlegen, mit diesen Aktionen:</p>
+          <ol>
+            <li><b>Fotos auswählen</b>, dort „Mehrere auswählen“ einschalten.</li>
+            <li><b>Wiederholen mit jedem Objekt in</b> <i>Fotos</i>. Darin:
+              <ol>
+                <li><b>Text aus Bild extrahieren</b> (aus <i>Wiederholungsobjekt</i>)</li>
+                <li><b>Text</b> mit dem Inhalt: <i>Text aus Bild</i>, darunter eine neue Zeile mit <code>---</code></li>
+              </ol>
+            </li>
+            <li><b>Text kombinieren</b>: <i>Wiederholungsergebnisse</i> mit <i>Neue Zeile</i>.</li>
+            <li><b>URL kodieren</b>: <i>Kombinierter Text</i>.</li>
+            <li><b>URL öffnen</b>: <code>https://lwhub.de/web-scanner-onnx/text.html#text=</code> und direkt dahinter <i>Kodierte URL</i>.</li>
+          </ol>
+          <p class="muted">Im Spiel die VS-Rangliste öffnen, Tag wählen und durchscrollen, dabei Screenshots machen (die Listen dürfen sich überlappen). Dann den Kurzbefehl starten und die Screenshots auswählen. Diese Seite öffnet sich mit dem Text. Klappt die lange Adresse nicht: statt 4. und 5. <b>In Zwischenablage kopieren</b> und <b>URL öffnen</b> <code>https://lwhub.de/web-scanner-onnx/text.html</code>, hier dann „📋 Einfügen“.</p>
+          <p class="muted">Vorher einmal in Safari bei lwhub.de mit Discord anmelden. Die Bilder verlassen das iPhone nicht, übertragen werden nur die Namen und Punkte.</p>
+        </details>
+      </section>
+    </div>
+  </main>
+</div>
+
+<script src="js/lwhub-access.js?v=20261110c"></script>
+<script src="js/matching.js"></script>
+<script src="js/text-vs.js"></script>
+<script src="js/text-page.js"></script>
+</body>
+</html>

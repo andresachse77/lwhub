@@ -45,6 +45,17 @@ function s7WeekdayLabel(day) {
   }
 }
 
+// Abgabe an eine andere Allianz (nicht „frei“), schon abgegeben: hat sie die Kachel? Laut Ist-Stand, dort stehen
+// auch die Haken der verbundenen Allianz (Nxu1/Nxu2). kind 's' = Stronghold, 'c' = Stadt.
+function s7HandoverTag(tile, to, kind) {
+  const name = String(to || '').trim();
+  if (!Array.isArray(tile) || !name || name.toLowerCase() === 'frei') return '';
+  const got = (s7Data?.actual?.others || []).some((o) => !o.claim && o.t === kind && o.a === tile[0] && o.b === tile[1]
+    && String(o.by).toLowerCase() === name.toLowerCase());
+  return got ? ` <span class="s7-done-tag">✓ ${escHtml(trf('{a} hat übernommen', { a: name }))}</span>`
+    : ` <span class="s7-wait-tag">⏳ ${escHtml(trf('{a} noch nicht', { a: name }))}</span>`;
+}
+
 // planId: R4/R5 koennen heute Einnahmen per Tipp bestaetigen (s7QuickDone in pages/s7-editor.js)
 function s7Chips(day, planId) {
   const chips = [];
@@ -71,12 +82,12 @@ function s7Chips(day, planId) {
       data-action="s7QuickDone" data-args="${lwArgs(planId, day.date, kind, x.nr)}">${x.done ? '↺' : '✓'}</button>` : '';
   for (const r of day.release || []) {
     const to = String(r.to || '').toLowerCase() === 'frei' ? tr('freigeben') : `${tr('an')} ${escHtml(r.to)}`;
-    chips.push(`<span class="s7-chip s7-chip-release${r.done ? ' s7-chip-done' : ''}">↪ ${escHtml(tr('abgeben'))}: Stronghold ${escHtml(r.nr)} ${to}${goneTag(r)}${goneBtn('release', r)}</span>`);
+    chips.push(`<span class="s7-chip s7-chip-release${r.done ? ' s7-chip-done' : ''}">↪ ${escHtml(tr('abgeben'))}: Stronghold ${escHtml(r.nr)} ${to}${goneTag(r)}${r.done ? s7HandoverTag(r.tile, r.to, 's') : ''}${goneBtn('release', r)}</span>`);
   }
   const drops = day.cities_return_items || (day.cities_return || []).map((nr) => ({ nr }));
   const dropTo = (c) => c.to && String(c.to).toLowerCase() !== 'frei' ? ` ${escHtml(tr('an'))} ${escHtml(c.to)}` : '';
   if (drops.length && quick) {
-    for (const c of drops) chips.push(`<span class="s7-chip s7-chip-release${c.done ? ' s7-chip-done' : ''}">↩ ${escHtml(tr('Stadt zurückgeben'))}: ${escHtml(c.nr)}${dropTo(c)}${goneTag(c)}${goneBtn('drops', c)}</span>`);
+    for (const c of drops) chips.push(`<span class="s7-chip s7-chip-release${c.done ? ' s7-chip-done' : ''}">↩ ${escHtml(tr('Stadt zurückgeben'))}: ${escHtml(c.nr)}${dropTo(c)}${goneTag(c)}${c.done ? s7HandoverTag(c.tile, c.to, 'c') : ''}${goneBtn('drops', c)}</span>`);
   } else if (drops.length) {
     chips.push(`<span class="s7-chip s7-chip-release">↩ ${escHtml(tr('Städte zurückgeben'))}: ${drops.map((c) => escHtml(c.nr) + dropTo(c)).join(' + ')}</span>`);
   }
@@ -335,10 +346,41 @@ function s7ActualDiffHtml(plan) {
   return `<div class="s7-act-diff${parts.length ? '' : ' is-ok'}">📍 ${escHtml(tr('Ist-Stand'))}: ${parts.length ? parts.join(' · ') : escHtml(tr('passt zum Plan'))}</div>`;
 }
 
+// ── Fruehere Tage: abgeschlossene Tage vor heute sind eingeklappt, damit oben gleich heute und die naechsten Tage
+// stehen. Ein Knopf als erste Zeile jeder Tagesliste (auch im Editor) klappt sie fuer alle Listen auf/zu.
+let s7ShowPast = false;
+function s7PastRowHtml(n) {
+  if (!n) return '';
+  const text = s7ShowPast ? '▾ ' + tr('Frühere Tage ausblenden') : '▸ ' + trf('{n} frühere Tage zeigen', { n });
+  return `<li class="s7-past-row"><button type="button" class="flt s7-past-toggle" data-n="${escHtml(n)}" data-action="s7TogglePast">${escHtml(text)}</button></li>`;
+}
+function s7TogglePast() {
+  s7ShowPast = !s7ShowPast;
+  document.querySelectorAll('.s7-days').forEach((ol) => ol.classList.toggle('s7-show-past', s7ShowPast));
+  document.querySelectorAll('.s7-past-toggle').forEach((b) => {
+    b.textContent = s7ShowPast ? '▾ ' + tr('Frühere Tage ausblenden') : '▸ ' + trf('{n} frühere Tage zeigen', { n: b.dataset.n });
+  });
+}
+window.s7TogglePast = s7TogglePast;
+
+// Tag vor heute, an dem nichts mehr offen ist (alles erledigt bzw. abgegeben)
+function s7DayClosed(day, today) {
+  if (!(day.date < today)) return false;
+  const all = [...(day.strongholds || []), ...(day.cities || []), ...(day.release || []), ...(day.cities_return_items || [])];
+  return all.every((x) => x.done);
+}
+
+// Index des Tages, der heute gilt (heute oder der naechste mit Eintrag), sonst null
+function s7TodayIndex(days, today) {
+  const k = (days || []).findIndex((d) => d.date >= today);
+  return k >= 0 ? k : null;
+}
+
 // pick = { plan, idx }: Zeile antippen zeigt den Tag auf der Uebersichtskarte (wie der aktive Tag im Editor)
 function s7DayRowHtml(day, today, planId, pick) {
   const picked = pick && s7PickedDay[pick.plan] === pick.idx;
-  const cls = (day.date === today ? ' is-today' : day.date < today ? ' is-past' : '') + (pick ? ' is-pickable' : '') + (picked ? ' is-active' : '');
+  const cls = (day.date === today ? ' is-today' : day.date < today ? ' is-past' : '') + (pick ? ' is-pickable' : '') + (picked ? ' is-active' : '')
+    + (s7DayClosed(day, today) && !picked ? ' s7-past-hidden' : '');
   const act = pick ? ` data-action="s7PickDay" data-args="${lwArgs(pick.plan, pick.idx, LW_EVENT)}" title="${escHtml(tr('Antippen: diesen Tag auf der Karte zeigen'))}"` : '';
   const held = day.held != null && day.max != null ? `<span class="s7-held" title="${escHtml(tr('Strongholds gehalten / maximal'))}">${escHtml(day.held)}/${escHtml(day.max)}</span>` : '';
   return `<li class="s7-day${cls}"${act}>
@@ -663,7 +705,10 @@ window.s7PickDay = s7PickDay;
 
 function s7FullPlanHtml(plan) {
   const pickable = !plan.has_image && plan.has_base;
+  // Beim ersten Anzeigen ist heute gewaehlt (Karte zeigt den Tag); nochmal antippen zeigt den ganzen Plan (null)
+  if (pickable && s7PickedDay[plan.id] === undefined) s7PickedDay[plan.id] = s7TodayIndex(plan.days, s7Data.today);
   const days = (plan.days || []).map((d, k) => s7DayRowHtml(d, s7Data.today, plan.variant ? null : plan.id, pickable ? { plan: plan.id, idx: k } : null)).join('');
+  const past = (plan.days || []).filter((d, k) => s7DayClosed(d, s7Data.today) && !(pickable && s7PickedDay[plan.id] === k)).length;
   const image = plan.has_image ? `
       <figure class="s7-figure">
         <img class="s7-img" id="s7-img-${escHtml(plan.id)}" alt="${escHtml(plan.title)}" data-action="s7ToggleImage" data-args="${lwArgs(LW_EL)}">
@@ -685,7 +730,7 @@ function s7FullPlanHtml(plan) {
       ${s7CurrentHtml(plan, true)}
       <div class="s7-full-grid${hasFig ? '' : ' s7-no-image'}">
         ${image}
-        <ol class="s7-days">${days}</ol>
+        <ol class="s7-days${s7ShowPast ? ' s7-show-past' : ''}">${s7PastRowHtml(past)}${days}</ol>
       </div>
     </section>`;
 }

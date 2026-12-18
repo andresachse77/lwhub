@@ -2236,6 +2236,9 @@ body.nav-compact .cs-mobile-only { display: flex !important; }
 .s7-day { border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; background: var(--card2); }
 .s7-day.is-today { border-color: rgba(240,165,0,0.6); box-shadow: 0 0 0 1px rgba(240,165,0,0.25); }
 .s7-day.is-past { opacity: 0.5; }
+.s7-days:not(.s7-show-past) > .s7-past-hidden { display: none; }
+.s7-past-row { list-style: none; }
+.s7-past-toggle { width: 100%; min-height: 40px; }
 .s7-day.is-pickable { cursor: pointer; }
 .s7-day.is-pickable:hover { border-color: rgba(74,158,255,0.5); }
 .s7-day.is-active { opacity: 1; border-color: var(--blue); box-shadow: 0 0 0 2px rgba(74,158,255,0.45); background: rgba(74,158,255,0.08); }
@@ -2359,6 +2362,7 @@ body.nav-compact .cs-mobile-only { display: flex !important; }
 /* S7 Plan – erledigt / verschieben */
 .s7-chip-done { border-color: #2ecb7a; background: rgba(46,203,122,0.14); }
 .s7-done-tag { font-size: 11px; font-weight: 700; color: #2ecb7a; }
+.s7-wait-tag { font-size: 11px; font-weight: 700; color: #f0a500; }
 .s7-done-btn { background: none; border: 1px solid var(--line2); border-radius: 5px; color: #2ecb7a; cursor: pointer; font-size: 13px; padding: 0 6px; margin-left: 4px; min-height: 24px; }
 .s7-done-btn:hover { background: rgba(46,203,122,0.18); }
 .s7-ed-dayacts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }

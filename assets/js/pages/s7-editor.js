@@ -143,7 +143,13 @@ function s7EdRender() {
   const built = s7EdBuild(s7Ed.model);
   const nrOf = (t) => built.order.get(s7EdKey(t)) || '?';
   const cityOf = (c) => built.cityNo.get(s7EdKey(c)) || '?';
-  const isDone = (d, kind, t) => (kind === 'takes' ? d.done : kind === 'cities' ? d.done_cities : []).some((x) => s7EdKey(x) === s7EdKey(t));
+  const isDone = (d, kind, t) => (d[S7_ED_DONE_LIST[kind]] || []).some((x) => s7EdKey(x) === s7EdKey(t));
+  // Haken fuer Abgaben/Rueckgaben (abgegeben) wie fuer Einnahmen (erledigt)
+  const goneBits = (i, kind, k, t, to, cellKind) => {
+    const done = isDone(s7Ed.model.days[i], kind, t);
+    return `${done ? ` <span class="s7-done-tag">✓ ${escHtml(tr('abgegeben'))}</span>${s7HandoverTag(t, to, cellKind)}` : ''}
+          <button type="button" class="s7-done-btn" title="${escHtml(done ? tr('Doch nicht abgegeben') : tr('Als abgegeben bestätigen'))}" data-action="s7EdToggleDone" data-args="${lwArgs(i, kind, k)}" data-stop="click">${done ? '↺' : '✓'}</button>`;
+  };
   const chip = (i, kind, k, text, cls) => {
     const d = s7Ed.model.days[i]; const done = isDone(d, kind, d[kind][k]);
     const doneBtn = kind === 'takes' || kind === 'cities'
@@ -152,6 +158,10 @@ function s7EdRender() {
       data-on-dragstart="s7EdDragStart" data-args-dragstart="${lwArgs(i, kind, k)}">${text}${done ? ` <span class="s7-done-tag">✓ ${escHtml(tr('erledigt'))}</span>` : ''}${doneBtn}
       <button type="button" class="s7-ed-x" title="${escHtml(tr('Entfernen'))}" data-action="s7EdRemove" data-args="${lwArgs(i, kind, k)}" data-stop="click">✕</button></span>`;
   };
+  // vor heute, alles abgehakt, nicht gewaehlt: eingeklappt (Knopf „frühere Tage“, pages/s7.js)
+  const pastClosed = (d, i) => d.date < s7Data.today && i !== s7Ed.active
+    && ['takes', 'cities', 'release', 'drops'].every((kind) => d[kind].every((x) => isDone(d, kind, kind === 'release' ? x.t : x)));
+  const pastCount = s7Ed.model.days.filter(pastClosed).length;
   const days = s7Ed.model.days.map((d, i) => {
     const b = built.days[i];
     const chips = [
@@ -160,17 +170,17 @@ function s7EdRender() {
         const st = s7LevelState(s7EdShLevel(t[0], t[1]), d.date);
         return chip(i, 'takes', k, `🏯 SH ${nrOf(t)} · L${s7EdShLevel(t[0], t[1])}${st ? ` <span class="s7-res-tag">${escHtml(st.text)}</span>` : ''}`, 's7-chip-sh' + (st ? ' s7-res-' + st.state : ''));
       }),
-      ...d.release.map((r, k) => `<span class="s7-chip s7-chip-release" draggable="true" data-on-dragstart="s7EdDragStart" data-args-dragstart="${lwArgs(i, 'release', k)}">
+      ...d.release.map((r, k) => `<span class="s7-chip s7-chip-release${isDone(d, 'release', r.t) ? ' s7-chip-done' : ''}" draggable="true" data-on-dragstart="s7EdDragStart" data-args-dragstart="${lwArgs(i, 'release', k)}">
           ↪ SH ${nrOf(r.t)} ${escHtml(tr('an'))}
-          <input class="s7-ed-to" list="s7-ed-to-list" value="${escHtml(r.to)}" data-on-change="s7EdSetReleaseTo" data-args-change="${lwArgs(i, k, LW_VALUE)}" data-stop="click">
+          <input class="s7-ed-to" list="s7-ed-to-list" value="${escHtml(r.to)}" data-on-change="s7EdSetReleaseTo" data-args-change="${lwArgs(i, k, LW_VALUE)}" data-stop="click">${goneBits(i, 'release', k, r.t, r.to, 's')}
           <button type="button" class="s7-ed-x" data-action="s7EdRemove" data-args="${lwArgs(i, 'release', k)}" data-stop="click">✕</button></span>`),
-      ...d.drops.map((c, k) => `<span class="s7-chip s7-chip-release" draggable="true" data-on-dragstart="s7EdDragStart" data-args-dragstart="${lwArgs(i, 'drops', k)}">
+      ...d.drops.map((c, k) => `<span class="s7-chip s7-chip-release${isDone(d, 'drops', c) ? ' s7-chip-done' : ''}" draggable="true" data-on-dragstart="s7EdDragStart" data-args-dragstart="${lwArgs(i, 'drops', k)}">
           ↩ ${escHtml(tr('Stadt'))} ${cityOf(c)} ${escHtml(tr('zurück'))} ${escHtml(tr('an'))}
-          <input class="s7-ed-to" list="s7-ed-to-list" value="${escHtml(d.drops_to?.[s7EdKey(c)] || 'frei')}" data-on-change="s7EdSetDropTo" data-args-change="${lwArgs(i, k, LW_VALUE)}" data-stop="click">
+          <input class="s7-ed-to" list="s7-ed-to-list" value="${escHtml(d.drops_to?.[s7EdKey(c)] || 'frei')}" data-on-change="s7EdSetDropTo" data-args-change="${lwArgs(i, k, LW_VALUE)}" data-stop="click">${goneBits(i, 'drops', k, c, d.drops_to?.[s7EdKey(c)] || 'frei', 'c')}
           <button type="button" class="s7-ed-x" data-action="s7EdRemove" data-args="${lwArgs(i, 'drops', k)}" data-stop="click">✕</button></span>`),
     ].join('');
     const warn = b.warnings.length ? `<div class="s7-ed-warn">⚠ ${b.warnings.map(escHtml).join(' · ')}</div>` : '';
-    return `<li class="s7-day s7-ed-day${i === s7Ed.active ? ' is-active' : ''}${d.date === s7Data.today ? ' is-today' : ''}"
+    return `<li class="s7-day s7-ed-day${i === s7Ed.active ? ' is-active' : ''}${d.date === s7Data.today ? ' is-today' : ''}${pastClosed(d, i) ? ' s7-past-hidden' : ''}"
         data-action="s7EdSelectDay" data-args="${lwArgs(i)}"
         data-on-dragover="s7EdDragOver" data-args-dragover="${lwArgs(LW_EVENT)}"
         data-on-drop="s7EdDrop" data-args-drop="${lwArgs(i, LW_EVENT)}">
@@ -205,7 +215,7 @@ function s7EdRender() {
       <div class="s7-full-grid s7-ed-grid">
         <div class="s7-daymap-wrap s7-ed-mapwrap"><canvas id="s7-ed-map" class="s7-daymap s7-ed-map" data-action="s7EdMapClick" data-args="${lwArgs(LW_EVENT)}"></canvas></div>
         <div>
-          <ol class="s7-days">${days}</ol>
+          <ol class="s7-days${s7ShowPast ? ' s7-show-past' : ''}">${s7PastRowHtml(pastCount)}${days}</ol>
           <button class="flt s7-ed-add" type="button" data-action="s7EdAddDay">＋ ${escHtml(tr('Tag hinzufügen'))}</button>
         </div>
       </div>
@@ -265,8 +275,9 @@ function s7EdDrawMap() {
         rect(x, y, w, h, done ? 'rgba(180,240,200,0.95)' : 'rgba(255,255,255,0.92)', done ? '#1b8a4f' : '#f0a500', lw * 2.2);
         text(done ? `${nr} ✓` : String(nr), x, y, h * 0.7, done ? '#0d4d2b' : '#c62828');
       } else if (releasedToday.has(k)) {
-        rect(x, y, w, h, 'rgba(200,200,200,0.85)', '#444', lw * 1.5, [lw * 3, lw * 2]);
-        text(`${nr} ↪`, x, y, h * 0.55, '#333');
+        const gone = (day.released || []).some((t) => s7EdKey(t) === k);
+        rect(x, y, w, h, 'rgba(200,200,200,0.85)', gone ? '#1b8a4f' : '#444', lw * 1.5, gone ? null : [lw * 3, lw * 2]);
+        text(gone ? `${nr} ↪✓` : `${nr} ↪`, x, y, h * 0.55, gone ? '#0d4d2b' : '#333');
       } else if (b.held.has(k)) {
         rect(x, y, w, h, s7OwnColor() + 'e6', s7OwnDark(), lw * 2.2);
         text(String(nr), x, y, h * 0.6, '#222');
@@ -343,10 +354,16 @@ function s7EdDeleteDay(i) {
 }
 window.s7EdDeleteDay = s7EdDeleteDay;
 
+// Liste der Haken je Art: Einnahmen erledigt, Abgaben/Rueckgaben abgegeben
+const S7_ED_DONE_LIST = { takes: 'done', cities: 'done_cities', release: 'released', drops: 'dropped' };
+
 function s7EdToggleDone(i, kind, k) {
   const d = s7Ed.model.days[i];
-  const list = kind === 'takes' ? 'done' : 'done_cities';
-  const t = d[kind][k];
+  const list = S7_ED_DONE_LIST[kind];
+  if (!list) return;
+  if (!Array.isArray(d[list])) d[list] = [];
+  const t = kind === 'release' ? d.release[k]?.t : d[kind][k];
+  if (!t) return;
   const n = d[list].findIndex((x) => s7EdKey(x) === s7EdKey(t));
   if (n >= 0) d[list].splice(n, 1); else d[list].push(t);
   s7EdChanged();

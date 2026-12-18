@@ -2373,3 +2373,10 @@ body.nav-compact .cs-mobile-only { display: flex !important; }
 /* S7 Plan – Planspiel (zweite Version, nur R4/R5) */
 .s7-plan-variant { border: 1px dashed #b388ff; }
 .s7-variant-note { margin: 0 0 10px; padding: 6px 10px; border-radius: 6px; background: rgba(179,136,255,0.12); color: #d1b3ff; font-size: 13px; }
+/* Update-Banner „Neue Version“ (deploy-refresh.js) */
+#deploy-update-banner { position: fixed; right: 14px; bottom: 14px; z-index: 2147483000; max-width: 360px; background: #131a29; border: 1px solid rgba(74,158,255,.4); box-shadow: 0 8px 24px rgba(0,0,0,.35); border-radius: 10px; padding: 12px 12px 10px; color: #dfe8ff; font: 500 13px/1.35 Inter, "Segoe UI", Arial, sans-serif; }
+#deploy-update-banner strong { display: block; color: #9dc3ff; font-weight: 700; margin-bottom: 4px; }
+#deploy-update-banner .deploy-update-row { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+#deploy-update-banner .deploy-update-btn { border: 1px solid rgba(74,158,255,.55); background: rgba(74,158,255,.16); color: #dfe8ff; border-radius: 8px; padding: 6px 10px; cursor: pointer; font: 600 12px/1 Inter, "Segoe UI", Arial, sans-serif; }
+#deploy-update-banner .deploy-update-btn:hover { background: rgba(74,158,255,.28); }
+#deploy-update-banner .deploy-update-note { font-size: 11px; color: #9faecf; }

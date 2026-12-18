@@ -73,6 +73,8 @@
       lwLogError('load', `${desc} nicht geladen`, `src=${src.slice(0, 300) || '(leer)'}`);
       return;
     }
+    // Harmlose Browsermeldung (Layout braucht eine Runde mehr), kein Programmfehler
+    if (/^ResizeObserver loop/.test(ev.message || '')) return;
     const where = ev.filename ? `${ev.filename}:${ev.lineno}:${ev.colno}` : '';
     const what = ev.message ? '' : `ohne Meldung: ${ev.constructor?.name || '?'}, Ziel ${t === window ? 'window' : (t?.constructor?.name || String(t))}`;
     lwLogError('error', ev.message || 'Fehler ohne Meldung', [where, what, ev.error?.stack || ''].filter(Boolean).join('\n'));

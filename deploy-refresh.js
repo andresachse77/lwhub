@@ -112,21 +112,7 @@
     let box = document.getElementById('deploy-update-banner');
     if (box) return box;
 
-    const style = document.createElement('style');
-    style.id = 'deploy-update-banner-style';
-    style.textContent = [
-      '#deploy-update-banner{position:fixed;right:14px;bottom:14px;z-index:2147483000;max-width:360px;',
-      'background:#131a29;border:1px solid rgba(74,158,255,.4);box-shadow:0 8px 24px rgba(0,0,0,.35);',
-      'border-radius:10px;padding:12px 12px 10px;color:#dfe8ff;font:500 13px/1.35 Inter,Segoe UI,Arial,sans-serif;}',
-      '#deploy-update-banner strong{display:block;color:#9dc3ff;font-weight:700;margin-bottom:4px;}',
-      '#deploy-update-banner .deploy-update-row{display:flex;gap:8px;align-items:center;margin-top:10px;}',
-      '#deploy-update-banner .deploy-update-btn{border:1px solid rgba(74,158,255,.55);background:rgba(74,158,255,.16);',
-      'color:#dfe8ff;border-radius:8px;padding:6px 10px;cursor:pointer;font:600 12px/1 Inter,Segoe UI,Arial,sans-serif;}',
-      '#deploy-update-banner .deploy-update-btn:hover{background:rgba(74,158,255,.28);}',
-      '#deploy-update-banner .deploy-update-note{font-size:11px;color:#9faecf;}'
-    ].join('');
-    document.head.appendChild(style);
-
+    // Styles stehen in assets/css/app.css (Block „Update-Banner“): ein eigenes <style> blockiert die CSP (style-src 'self').
     box = document.createElement('div');
     box.id = 'deploy-update-banner';
     box.innerHTML = [

@@ -549,8 +549,7 @@ async function s7DrawOverview(plan) {
   const m = plan.marker || { sh_w: 0.09, sh_h: 0.046, city: 0.056 };
   const picked = s7PickedDay[plan.id];
   if (picked != null && plan.days[picked]) {
-    s7DrawOverviewDay(ctx, plan, picked, W, H, m);
-    s7DrawAxes(ctx, plan, W, H);
+    s7DrawOverviewDay(ctx, plan, picked, W, H, m); // zeichnet die Koordinaten selbst, vor dem Datum
     if (cap) cap.textContent = tr('Eigene Farbe = gehalten, weiß/gold = Ziele dieses Tages, grau gestrichelt = wird abgegeben, mit Namen = andere Allianz, gestrichelt mit ? = beantragt · Tag nochmal antippen = ganzer Plan');
     return;
   }
@@ -702,6 +701,7 @@ function s7DrawOverviewDay(ctx, plan, idx, W, H, m) {
   }
   s7DrawClaims(ctx, plan, W, H, m, lw * 1.5);
   for (const [x, y, sz, shield] of shields) s7DrawShield(ctx, x, y, sz, shield);
+  s7DrawAxes(ctx, plan, W, H); // vor dem Datum, damit sie es nicht ueberdecken
   // Datum oben links (fuer Screenshots)
   const label = `${plan.title.split(/[–-]/)[0].trim()} · ${s7WeekdayLabel(day).replace(/&[^;]+;/g, '').split(' ')[0]} ${s7FormatDate(day.date)}`;
   ctx.font = `700 ${Math.round(W * 0.03)}px Inter, Arial, sans-serif`;

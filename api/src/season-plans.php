@@ -710,6 +710,10 @@ function seasonActualCompare(array $plan, ?int $idx, array $actual, bool $withTi
         foreach ($d['cities'] as $c) $nrCity[$key($c['tile'])] ??= $c['nr'];
     }
     $planned = seasonPlannedBefore($plan['model'], $idx ?? count($plan['model']['days']));
+    // heute schon als abgegeben abgehakt: nicht mehr "fehlt", haelt sie jemand, steht sie als fremde Kachel da
+    $today = $idx !== null ? ($plan['model']['days'][$idx] ?? null) : null;
+    foreach ($today['released'] ?? [] as $t) unset($planned['sh'][$key($t)]);
+    foreach ($today['dropped'] ?? [] as $c) unset($planned['cities'][$key($c)]);
     $item = static function (string $t, array $tile, string $state) use ($plan, $withTiles, $nrSh, $nrCity, $key): array {
         $sh = $t === 's';
         return ['t' => $t, 'nr' => ($sh ? $nrSh : $nrCity)[$key($tile)] ?? 0, 'state' => $state,

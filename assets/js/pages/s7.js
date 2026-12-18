@@ -335,7 +335,11 @@ function s7ActualDiffHtml(plan) {
   const missing = list('missing'); const early = list('early', true);
   const extra = plan.actual.filter((x) => x.state === 'extra').length;
   // andere Allianzen auf Kacheln, die wir heute oder spaeter nehmen wollen
-  const blocked = plan.actual.filter((x) => x.state === 'foreign' && x.nr).map(name);
+  // (nur Ziele ab heute: eine schon abgegebene Kachel, die jetzt die andere Allianz haelt, ist kein Problem)
+  const todayIso = s7Data?.today || new Date().toLocaleDateString('sv-SE');
+  const ahead = new Set((plan.days || []).filter((d) => d.date >= todayIso)
+    .flatMap((d) => [...(d.strongholds || []).map((s) => 's' + s.nr), ...(d.cities || []).map((c) => 'c' + c.nr)]));
+  const blocked = plan.actual.filter((x) => x.state === 'foreign' && x.nr && ahead.has(x.t + x.nr)).map(name);
   const claimed = plan.actual.filter((x) => x.state === 'claim' && x.nr).map(name);
   const parts = [];
   if (missing.length) parts.push(`<span class="s7-act-missing">${escHtml(tr('fehlt'))}: ${escHtml(missing.join(', '))}</span>`);
@@ -581,6 +585,20 @@ async function s7DrawOverview(plan) {
   if (cap) cap.textContent = tr('Ganzer Plan aus den aktuellen Daten · Tag in der Liste antippen, um nur ihn zu zeigen · Karte antippen zum Vergrößern');
 }
 
+// Schriftgroesse, damit der Text in die Breite passt (hoechstens size)
+function s7FitSize(ctx, label, maxW, size) {
+  ctx.font = `700 ${Math.round(size)}px Inter, Arial, sans-serif`;
+  const tw = ctx.measureText(label).width;
+  return tw > maxW ? size * maxW / tw : size;
+}
+
+// Haelt laut Ist-Stand eine andere Allianz die Kachel (nicht nur beantragt)?
+function s7ForeignAt(plan, t, tile) {
+  if (!tile) return false;
+  return (s7Data?.actual?.others || []).some((o) => o.t === t && !o.claim && o.a === tile[0] && o.b === tile[1])
+    || (plan.actual || []).some((o) => o.t === t && o.state === 'foreign' && o.a === tile[0] && o.b === tile[1]);
+}
+
 // Ein Tag auf der Uebersicht, wie der aktive Tag im Editor: Karte abgedunkelt, Bestand davor in der eigenen Farbe,
 // Ziele des Tages hell (weiss/gold, erledigt mit ✓), Abgaben grau gestrichelt, spaetere Ziele klein, oben das Datum.
 function s7DrawOverviewDay(ctx, plan, idx, W, H, m) {
@@ -611,6 +629,8 @@ function s7DrawOverviewDay(ctx, plan, idx, W, H, m) {
     for (const s of d.strongholds || []) if (s.tile && s.x != null) sh.set(key(s.tile), s);
   });
   const day = plan.days[idx];
+  for (const r of day.release || []) if (r.done) sh.delete(key(r.tile || []));
+  for (const c of day.cities_return_items || []) if (c.done) ci.delete(key(c.tile || []));
   const mine = new Set([...sh.keys()].map((k) => 's' + k).concat([...ci.keys()].map((k) => 'c' + k),
     (day.strongholds || []).map((s) => 's' + key(s.tile || [])), (day.cities || []).map((c) => 'c' + key(c.tile || []))));
   // andere Allianzen (Ist-Stand jetzt), soweit nicht laut Plan unsere
@@ -643,14 +663,15 @@ function s7DrawOverviewDay(ctx, plan, idx, W, H, m) {
   }
   // Abgaben und Rueckgaben dieses Tages
   for (const r of day.release || []) {
-    if (r.x == null) continue;
+    if (r.x == null || (r.done && s7ForeignAt(plan, 's', r.tile))) continue;
     const w = m.sh_w * W, h = m.sh_h * W;
     box(r.x * W, r.y * H, w, h, 'rgba(220,220,220,0.95)', '#333', lw * 1.8, [lw * 2, lw * 1.5]);
-    text(`${r.nr} ↪ ${String(r.to || '').toLowerCase() === 'frei' ? tr('frei') : r.to}${r.done ? ' ✓' : ''}`, r.x * W, r.y * H, h * 0.4, '#333');
+    const label = `${r.nr} ↪ ${String(r.to || '').toLowerCase() === 'frei' ? tr('frei') : r.to}${r.done ? ' ✓' : ''}`;
+    text(label, r.x * W, r.y * H, s7FitSize(ctx, label, w * 0.92, h * 0.4), '#333');
   }
   for (const c of day.cities_return_items || []) {
-    const at = ci.get(key(c.tile || []));
-    if (!at) continue;
+    const at = ci.get(key(c.tile || [])) || (c.done && !s7ForeignAt(plan, 'c', c.tile) ? c : null);
+    if (!at || at.x == null) continue;
     const sz = m.city * W;
     box(at.x * W, at.y * H, sz, sz, 'rgba(220,220,220,0.95)', '#333', lw * 1.8, [lw * 2, lw * 1.5]);
     text(`${c.nr} ↩${c.to && String(c.to).toLowerCase() !== 'frei' ? ' ' + c.to : ''}${c.done ? ' ✓' : ''}`, at.x * W, at.y * H, sz * 0.3, '#333');
@@ -840,10 +861,11 @@ async function s7DrawDayMap(plan) {
   }
   const lw = W * 0.006;
   for (const r of day.release || []) {
-    if (r.x == null) continue;
+    if (r.x == null || (r.done && s7ForeignAt(plan, 's', r.tile))) continue; // abgegeben und uebernommen: die fremde Kachel steht schon da
     const x = r.x * W, y = r.y * H, w = m.sh_w * W, h = m.sh_h * W;
     box(x, y, w, h, 'rgba(255,255,255,0.75)', '#555', lw, [lw * 2, lw * 1.5]);
-    text(`${r.nr} ↪ ${String(r.to || '').toLowerCase() === 'frei' ? tr('frei') : r.to}`, x, y, h * 0.42, '#444');
+    const label = `${r.nr} ↪ ${String(r.to || '').toLowerCase() === 'frei' ? tr('frei') : r.to}${r.done ? ' ✓' : ''}`;
+    text(label, x, y, s7FitSize(ctx, label, w * 0.92, h * 0.42), '#444');
   }
   for (const c of day.cities || []) {
     if (c.x == null) continue;

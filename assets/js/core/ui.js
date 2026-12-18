@@ -6,6 +6,7 @@ function toast(msg, type = '') {
   const t = document.getElementById('toast');
   t.textContent = typeof window.trText === 'function' ? window.trText(msg) : msg;
   t.className = `toast show${type ? ' ' + type : ''}`;
+  if (type === 'err') window.lwTrail?.(`Meldung: ${t.textContent}`); // Spur fuers Fehlerprotokoll (core/errlog.js)
   clearTimeout(window._toastTimer);
   window._toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
 }

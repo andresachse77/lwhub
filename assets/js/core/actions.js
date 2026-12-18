@@ -81,7 +81,19 @@ function lwRunAction(el, type, e) {
   if (typeof fn !== 'function') { console.warn('[lwhub] unbekannte Aktion:', name); return; }
   const args = lwParseArgs(el.getAttribute(type === 'click' ? 'data-args' : 'data-args-' + type));
   if (!args) return;
+  if (LW_TRAIL_TYPES.has(type)) lwTrailAction(name, type, args);
   fn.apply(el, args.map((a) => lwResolveArg(a, el, e)));
+}
+
+// Spur fuers Fehlerprotokoll (core/errlog.js): nur bewusste Schritte, kein Hover/Tippen/Ziehen.
+// Argumente nur als kurze einfache Werte, Element/Event als Platzhalter weglassen.
+const LW_TRAIL_TYPES = new Set(['click', 'change', 'drop']);
+function lwTrailAction(name, type, args) {
+  if (typeof window.lwTrail !== 'function') return;
+  const shown = args
+    .filter((a) => a === null || ['string', 'number', 'boolean'].includes(typeof a))
+    .map((a) => (typeof a === 'string' ? JSON.stringify(a.length > 30 ? a.slice(0, 30) + '…' : a) : String(a)));
+  window.lwTrail(`${type === 'click' ? '' : type + ' '}${name}(${shown.join(', ')})`);
 }
 
 function lwHasWord(el, attr, word) {

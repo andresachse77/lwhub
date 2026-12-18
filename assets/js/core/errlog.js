@@ -5,9 +5,23 @@
 // erst beim Senden (dann mit typeof-Pruefung).
 //
 // lwLogError(kind, message, detail): selbst etwas melden, z. B. der Start-Waechter in start.js.
+// lwTrail(text): Spur der letzten Schritte (Aktion, Seitenwechsel, Fehler-Toast). Die letzten TRAIL_MAX
+// gehen mit jeder Meldung im Feld detail unter „Zuletzt:“ mit, damit man sieht, was vorher geklickt wurde.
+// Eingetragen von core/actions.js (lwRunAction), core/router.js (showPage) und core/ui.js (toast 'err').
 
 (function () {
   'use strict';
+  const TRAIL_MAX = 10;
+  const trail = [];
+  function lwTrail(text) {
+    try {
+      const d = new Date();
+      const hms = [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, '0')).join(':');
+      trail.push(hms + ' ' + String(text).slice(0, 120));
+      if (trail.length > TRAIL_MAX) trail.shift();
+    } catch (_) {}
+  }
+  window.lwTrail = lwTrail;
   if (window.location.protocol === 'file:') return;
 
   const MAX_PER_PAGE = 15;   // je Seitenaufruf hoechstens so viele Meldungen
@@ -44,10 +58,12 @@
       seen.add(key);
       sent += 1;
       const build = (document.querySelector('meta[name="lwhub-build"]') || {}).content || '';
+      // Spur hinten anhaengen; der Server kuerzt detail auf 4000 Zeichen, daher Stack vorher kuerzen
+      const trailText = trail.length ? '\nZuletzt:\n' + trail.join('\n') : '';
       const body = JSON.stringify({
         kind: String(kind || 'error'),
         message: msg,
-        detail: String(detail || '').slice(0, 4000),
+        detail: (String(detail || '').slice(0, 4000 - trailText.length) + trailText).replace(/^\n/, ''),
         page: (location.pathname + location.search).slice(0, 255),
         app_version: build,
         ...who()

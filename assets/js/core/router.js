@@ -469,6 +469,7 @@ function startPageId() {
 // options.remember = false: automatischer Rueckfall (Seite gerade ausgeblendet, R4-Tabs noch nicht da) –
 // dann bleibt die zuletzt selbst gewaehlte Seite gespeichert und wird beim Neuladen wieder geoeffnet.
 async function showPage(id, options = {}) {
+  window.lwTrail?.(`Seite ${id}${options?.detail ? ' ' + options.detail : ''}`);
   const skipBattleLoader = options?.skipBattleLoader === true;
   const safeId = (() => {
     if (id === 'm' && !isFeatureEnabled('my_area')) return startPageId();

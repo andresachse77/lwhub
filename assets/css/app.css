@@ -2356,6 +2356,7 @@ body.nav-compact .cs-mobile-only { display: flex !important; }
 .admin-error-when { color: var(--soft); font-variant-numeric: tabular-nums; }
 .admin-error-who { font-weight: 600; }
 .admin-error-kind { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: rgba(255,255,255,0.08); color: var(--soft); }
+.admin-error-local { background: rgba(179,136,255,0.16); color: #d1b3ff; }
 .admin-error-msg { flex-basis: 100%; overflow-wrap: anywhere; }
 .admin-error-meta, .admin-error-ua { font-size: 11px; color: var(--soft); margin-top: 6px; overflow-wrap: anywhere; }
 .admin-error-detail { font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0 0; padding: 6px 8px; background: rgba(0,0,0,0.25); border-radius: 6px; max-height: 240px; overflow: auto; }

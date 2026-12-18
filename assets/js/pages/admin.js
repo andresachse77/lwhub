@@ -525,6 +525,7 @@ function renderClientErrors() {
         <span class="admin-error-when">${escHtml(String(r.created_at || '').slice(5, 16))}</span>
         <span class="admin-error-who">${escHtml(r.member_name || '–')}${r.alliance ? ' · ' + escHtml(r.alliance) : ''}</span>
         <span class="admin-error-kind">${escHtml(r.kind)}</span>
+        ${r.app_version === 'dev' ? `<span class="admin-error-kind admin-error-local" title="${escHtml(tr('Vom lokalen Server (Version dev), nicht von lwhub.de'))}">${escHtml(tr('lokal'))}</span>` : ''}
         <span class="admin-error-msg">${escHtml(r.message)}</span>
       </summary>
       <div class="admin-error-meta">${escHtml(clientErrorDevice(r.user_agent))} · ${escHtml(r.page || '')} · ${escHtml(tr('Version'))} ${escHtml(String(r.app_version || '?').slice(0, 7))}</div>

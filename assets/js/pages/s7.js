@@ -899,7 +899,7 @@ async function s7DrawDayMap(plan) {
   const owned = plan.actual || plan.owned || [];
   const own = s7OwnColor(), ownDark = s7OwnDark();
   for (const o of owned) {
-    if (o.x == null || o.state === 'claim') continue; // beantragt: zuletzt (s7DrawClaims)
+    if (o.x == null || o.state === 'claim') continue; // beantragt: auf dieser Karte gar nicht
     if (o.state !== 'missing' && o.state !== 'foreign' && o.nr) heldNow.add(o.t + o.nr);
     if (o.nr && inDay.has(o.t + o.nr)) { if (o.state === 'foreign') blockedToday.push(o); continue; }
     const w = (o.t === 's' ? m.sh_w : m.city) * W, h = (o.t === 's' ? m.sh_h : m.city) * W;
@@ -959,7 +959,7 @@ async function s7DrawDayMap(plan) {
     text('L' + s.level, x + w * 0.25, y - (st ? h * 0.2 : 0), h * 0.32, ok ? '#333' : '#eee');
     if (done) { box(x, y, w, h, own + 'e6', ownDark, lw * 1.8); text(String(s.nr), x - w * 0.18, y, h * 0.75, '#222'); text('✓', x + w * 0.25, y, h * 0.5, '#222'); } else if (st) text(st === 'ok' ? '✓' : st === 'soon' ? '~' : '✗', x + w * 0.25, y + h * 0.24, h * 0.3, st === 'ok' ? '#1b8a4f' : ok ? '#a66b00' : '#ffb3b3');
   }
-  s7DrawClaims(ctx, plan, W, H, m, lw);
+  // Beantragtes anderer Allianzen (z. B. ZpA) hier nie zeichnen: diese Karte sehen auch Mitglieder (Screenshots)
   for (const o of blockedToday) {
     const w = (o.t === 's' ? m.sh_w : m.city) * W, h = (o.t === 's' ? m.sh_h : m.city) * W;
     box(o.x * W, o.y * H, w * 1.08, h * (o.t === 'c' ? 1.08 : 1.12), null, s7OwnerDark(o.by), lw * 1.8, [lw * 2, lw * 1.5]);
@@ -968,7 +968,7 @@ async function s7DrawDayMap(plan) {
   s7DrawAxes(ctx, plan, W, H);
   if (cap) {
     cap.textContent = plan.actual
-      ? tr('Farben wie im Spiel: eigene Farbe = Ist-Stand, schwarz gestrichelt = nicht im Plan, rot gestrichelt = laut Plan da, fehlt aber, mit Namen = andere Allianz, gestrichelt mit ? = beantragt, weiß = Ziele dieses Tages · antippen zum Vergrößern')
+      ? tr('Farben wie im Spiel: eigene Farbe = Ist-Stand, schwarz gestrichelt = nicht im Plan, rot gestrichelt = laut Plan da, fehlt aber, mit Namen = andere Allianz, weiß = Ziele dieses Tages · antippen zum Vergrößern')
       : tr('Eigene Farbe (wie im Spiel) = schon gehalten, weiß = Ziele dieses Tages · antippen zum Vergrößern');
   }
 }

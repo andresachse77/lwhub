@@ -886,7 +886,7 @@
     "s_s7_act_ist_stand": "État réel",
     "s_s7_act_passt_zum_plan": "conforme au plan",
     "s_s7_act_gerechnet_ab_ist_stand": "Calculé à partir de l’état réel",
-    "s_s7_act_caption": "Couleurs comme dans le jeu : couleur propre = état réel, contour noir en pointillés = hors plan, rouge en pointillés = prévu chez nous mais manquant, avec nom = autre alliance, pointillés avec ? = demandé, blanc = objectifs du jour · toucher pour agrandir",
+    "s_s7_act_caption": "Couleurs comme dans le jeu : couleur propre = état réel, contour noir en pointillés = hors plan, rouge en pointillés = prévu chez nous mais manquant, avec nom = autre alliance, blanc = objectifs du jour · toucher pour agrandir",
     "s_s7_pick_day_tip": "Toucher : afficher ce jour sur la carte",
     "s_s7_pick_day_caption": "Couleur propre = tenu, blanc/or = objectifs du jour, gris en pointillés = cédé, avec nom = autre alliance, pointillés avec ? = demandé · retoucher le jour = plan complet",
     "s_s7_shield_from": "dès {d}",

@@ -895,7 +895,7 @@
     "s_s7_act_ist_stand": "Current state",
     "s_s7_act_passt_zum_plan": "matches the plan",
     "s_s7_act_gerechnet_ab_ist_stand": "Calculated from the current state",
-    "s_s7_act_caption": "Colours as in the game: own colour = current state, black dashed = not in the plan, red dashed = should be ours per plan but is missing, with name = other alliance, dashed with ? = claimed, white = targets for this day · tap to enlarge",
+    "s_s7_act_caption": "Colours as in the game: own colour = current state, black dashed = not in the plan, red dashed = should be ours per plan but is missing, with name = other alliance, white = targets for this day · tap to enlarge",
     "s_s7_pick_day_tip": "Tap: show this day on the map",
     "s_s7_pick_day_caption": "Own colour = held, white/gold = targets for this day, grey dashed = handed over, with name = other alliance, dashed with ? = claimed · tap the day again = whole plan",
     "s_s7_shield_from": "from {d}",

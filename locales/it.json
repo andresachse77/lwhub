@@ -886,7 +886,7 @@
     "s_s7_act_ist_stand": "Stato attuale",
     "s_s7_act_passt_zum_plan": "corrisponde al piano",
     "s_s7_act_gerechnet_ab_ist_stand": "Calcolato dallo stato attuale",
-    "s_s7_act_caption": "Colori come nel gioco: colore proprio = stato attuale, bordo nero tratteggiato = fuori piano, rosso tratteggiato = da piano dovrebbe essere nostro ma manca, con nome = altra alleanza, tratteggiato con ? = richiesto, bianco = obiettivi del giorno · tocca per ingrandire",
+    "s_s7_act_caption": "Colori come nel gioco: colore proprio = stato attuale, bordo nero tratteggiato = fuori piano, rosso tratteggiato = da piano dovrebbe essere nostro ma manca, con nome = altra alleanza, bianco = obiettivi del giorno · tocca per ingrandire",
     "s_s7_pick_day_tip": "Tocca: mostra questo giorno sulla mappa",
     "s_s7_pick_day_caption": "Colore proprio = tenuto, bianco/oro = obiettivi del giorno, grigio tratteggiato = ceduto, con nome = altra alleanza, tratteggiato con ? = richiesto · tocca di nuovo il giorno = piano completo",
     "s_s7_shield_from": "da {d}",

@@ -886,7 +886,7 @@
     "s_s7_act_ist_stand": "Stan faktyczny",
     "s_s7_act_passt_zum_plan": "zgodny z planem",
     "s_s7_act_gerechnet_ab_ist_stand": "Liczone od stanu faktycznego",
-    "s_s7_act_caption": "Kolory jak w grze: własny kolor = stan faktyczny, czarna przerywana ramka = poza planem, czerwona przerywana = wg planu nasze, ale brakuje, z nazwą = inny sojusz, przerywane z ? = zgłoszone, biały = cele tego dnia · dotknij, aby powiększyć",
+    "s_s7_act_caption": "Kolory jak w grze: własny kolor = stan faktyczny, czarna przerywana ramka = poza planem, czerwona przerywana = wg planu nasze, ale brakuje, z nazwą = inny sojusz, biały = cele tego dnia · dotknij, aby powiększyć",
     "s_s7_pick_day_tip": "Dotknij: pokaż ten dzień na mapie",
     "s_s7_pick_day_caption": "Własny kolor = utrzymane, białe/złote = cele tego dnia, szare przerywane = oddawane, z nazwą = inny sojusz, przerywane z ? = zgłoszone · dotknij dnia ponownie = cały plan",
     "s_s7_shield_from": "od {d}",

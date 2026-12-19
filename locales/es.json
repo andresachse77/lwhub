@@ -886,7 +886,7 @@
     "s_s7_act_ist_stand": "Estado real",
     "s_s7_act_passt_zum_plan": "coincide con el plan",
     "s_s7_act_gerechnet_ab_ist_stand": "Calculado desde el estado real",
-    "s_s7_act_caption": "Colores como en el juego: color propio = estado real, borde negro discontinuo = fuera del plan, rojo discontinuo = según el plan debería ser nuestro pero falta, con nombre = otra alianza, discontinuo con ? = solicitado, blanco = objetivos de este día · toca para ampliar",
+    "s_s7_act_caption": "Colores como en el juego: color propio = estado real, borde negro discontinuo = fuera del plan, rojo discontinuo = según el plan debería ser nuestro pero falta, con nombre = otra alianza, blanco = objetivos de este día · toca para ampliar",
     "s_s7_pick_day_tip": "Toca: mostrar este día en el mapa",
     "s_s7_pick_day_caption": "Color propio = mantenido, blanco/dorado = objetivos del día, gris discontinuo = se cede, con nombre = otra alianza, discontinuo con ? = solicitado · toca el día otra vez = plan completo",
     "s_s7_shield_from": "desde {d}",

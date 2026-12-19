@@ -895,7 +895,7 @@
     "s_s7_act_ist_stand": "Ist-Stand",
     "s_s7_act_passt_zum_plan": "passt zum Plan",
     "s_s7_act_gerechnet_ab_ist_stand": "Gerechnet ab dem Ist-Stand",
-    "s_s7_act_caption": "Farben wie im Spiel: eigene Farbe = Ist-Stand, schwarz gestrichelt = nicht im Plan, rot gestrichelt = laut Plan da, fehlt aber, mit Namen = andere Allianz, gestrichelt mit ? = beantragt, weiß = Ziele dieses Tages · antippen zum Vergrößern",
+    "s_s7_act_caption": "Farben wie im Spiel: eigene Farbe = Ist-Stand, schwarz gestrichelt = nicht im Plan, rot gestrichelt = laut Plan da, fehlt aber, mit Namen = andere Allianz, weiß = Ziele dieses Tages · antippen zum Vergrößern",
     "s_s7_pick_day_tip": "Antippen: diesen Tag auf der Karte zeigen",
     "s_s7_pick_day_caption": "Eigene Farbe = gehalten, weiß/gold = Ziele dieses Tages, grau gestrichelt = wird abgegeben, mit Namen = andere Allianz, gestrichelt mit ? = beantragt · Tag nochmal antippen = ganzer Plan",
     "s_s7_shield_from": "ab {d}",

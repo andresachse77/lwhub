@@ -918,6 +918,8 @@
     "s_s7_act_hint": "Only tiles of other alliances go here. What we hold comes from the checkmarks in the plan (done); what Nxu1 or Nxu2 has checked shows up automatically with its name. Saves right away and applies to Nxu1 and Nxu2 and all plans: map and warnings use it from today.",
     "s_s7_act_aus_haken_uebernehmen": "Take over from ticks",
     "s_s7_act_alles_leeren": "Clear all",
+    "s_s7_act_ganze_karte": "Whole map",
+    "s_s7_act_gross": "Large",
     "s_s7_act_karte_schliessen": "Close map",
     "s_s7_act_ist_stand_eintragen": "Enter current state",
     "s_s7_act_nicht_mehr_gehalten": "no longer held",

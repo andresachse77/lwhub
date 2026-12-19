@@ -646,7 +646,9 @@ window.s7SaveResiLevels = s7SaveResiLevels;
 // Fremde Kacheln stehen in state.others ({t, a, b, by}); dieselbe Kachel kann nur einem gehoeren.
 
 let s7ActOpen = false;            // Karte aufgeklappt
-let s7ActImg = null;              // { planId, img }
+let s7ActImg = null;              // { planId, img } (planId 'full' = ganze Serverkarte)
+let s7ActWhole = true;            // ganze Serverkarte (sonst Ausschnitt des Plans); andere Allianzen stehen ueberall
+let s7ActBig = false;             // Karte in voller Groesse (scrollen statt einpassen), fuer kleine Kacheln am Handy
 let s7ActQueue = Promise.resolve();
 let s7ActPending = 0;
 let s7ActOwner = '';               // gewaehlte andere Allianz ('' = die erste der Liste)
@@ -678,6 +680,17 @@ function s7ActualPlan() {
   return plans.find((p) => !p.variant) || plans[0] || null;
 }
 
+// Karte zum Eintragen: die ganze Serverkarte (s7Data.world), wenn es sie gibt und sie gewaehlt ist, sonst der
+// Ausschnitt des gueltigen Plans. { id, cells, marker, url() }
+function s7ActualGeo() {
+  const w = s7Data?.world;
+  if (w?.cells?.length && (s7ActWhole || !s7ActualPlan())) {
+    return { id: 'full', cells: w.cells, marker: w.marker || { sh_w: 0.05, sh_h: 0.026, city: 0.032 }, url: () => s7ImageUrl('full', 'full') };
+  }
+  const plan = s7ActualPlan();
+  return plan ? { id: plan.id, cells: plan.cells, marker: plan.marker || { sh_w: 0.09, sh_h: 0.046, city: 0.056 }, url: () => s7ImageUrl(plan.id, 'base') } : null;
+}
+
 function s7ActualState() {
   const a = s7Data?.actual;
   return { sh: (a?.sh || []).map((t) => [t[0], t[1]]), cities: (a?.cities || []).map((t) => [t[0], t[1]]),
@@ -691,8 +704,7 @@ function s7ActualTime(at) {
 }
 
 function s7ActualPanelHtml() {
-  const plan = s7ActualPlan();
-  if (!plan) return '';
+  if (!s7ActualGeo()) return '';
   const a = s7Data.actual;
   const linked = new Set((a?.linked || []).map((n) => String(n).toLowerCase()));
   const entered = (a?.others || []).filter((o) => !linked.has(String(o.by).toLowerCase()));
@@ -709,10 +721,12 @@ function s7ActualPanelHtml() {
         <button class="flt" type="button" data-action="s7ActualNewOwner">＋ ${escHtml(tr('Andere Allianz'))}</button>
         <button class="flt${s7ActClaim ? ' on' : ''}" type="button" data-action="s7ActualToggleClaim">┅ ${escHtml(tr('nur beantragt (gestrichelt)'))}</button>
       </div>
-      ${entered.length ? `<div class="s7-ed-bar s7-act-bar">
-        <button class="flt" type="button" data-action="s7ActualClear">🗑 ${escHtml(tr('Alles leeren'))}</button>
-      </div>` : ''}
-      <div class="s7-daymap-wrap s7-act-mapwrap"><canvas id="s7-act-map" class="s7-daymap s7-ed-map" data-action="s7ActualMapClick" data-args="${lwArgs(LW_EVENT)}"></canvas></div>` : '';
+      <div class="s7-ed-bar s7-act-bar">
+        ${s7Data?.world?.cells?.length ? `<button class="flt${s7ActWhole ? ' on' : ''}" type="button" data-action="s7ActualSetWhole" data-args="${lwArgs(!s7ActWhole)}">🗺 ${escHtml(tr('Ganze Karte'))}</button>` : ''}
+        <button class="flt${s7ActBig ? ' on' : ''}" type="button" data-action="s7ActualSetBig" data-args="${lwArgs(!s7ActBig)}">🔍 ${escHtml(tr('Groß'))}</button>
+        ${entered.length ? `<button class="flt" type="button" data-action="s7ActualClear">🗑 ${escHtml(tr('Alles leeren'))}</button>` : ''}
+      </div>
+      <div class="s7-daymap-wrap s7-act-mapwrap${s7ActBig ? ' s7-zoom' : ''}"><canvas id="s7-act-map" class="s7-daymap s7-ed-map" data-action="s7ActualMapClick" data-args="${lwArgs(LW_EVENT)}"></canvas></div>` : '';
   return `<section class="panel s7-actual" id="s7-actual">
       <div class="panel-head s7-plan-head">
         <div class="s7-plan-title">📍 ${escHtml(tr('Ist-Stand'))}</div>
@@ -730,6 +744,11 @@ function s7ActualRerender() {
   s7ActualDraw();
 }
 
+function s7ActualSetWhole(on) { s7ActWhole = !!on; s7ActualRerender(); }
+window.s7ActualSetWhole = s7ActualSetWhole;
+function s7ActualSetBig(on) { s7ActBig = !!on; s7ActualRerender(); }
+window.s7ActualSetBig = s7ActualSetBig;
+
 function s7ActualToggle() {
   s7ActOpen = !s7ActOpen;
   s7ActualRerender();
@@ -739,38 +758,40 @@ window.s7ActualToggle = s7ActualToggle;
 async function s7ActualDraw() {
   const canvas = document.getElementById('s7-act-map');
   const plan = s7ActualPlan();
-  if (!canvas || !plan) return;
-  if (s7ActImg?.planId !== plan.id) {
+  const geo = s7ActualGeo();
+  if (!canvas || !geo) return;
+  if (s7ActImg?.planId !== geo.id) {
     try {
       const img = new Image();
-      img.src = await s7ImageUrl(plan.id, 'base');
+      img.src = await geo.url();
       await img.decode();
-      s7ActImg = { planId: plan.id, img };
+      s7ActImg = { planId: geo.id, img };
     } catch (_) { toast(tr('Karte konnte nicht geladen werden.')); return; }
   }
+  if (s7ActualGeo()?.id !== geo.id) return; // inzwischen umgeschaltet: der neuere Aufruf zeichnet
   const img = s7ActImg.img;
   const W = img.naturalWidth, H = img.naturalHeight;
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d');
   ctx.drawImage(img, 0, 0);
-  const m = plan.marker || { sh_w: 0.09, sh_h: 0.046, city: 0.056 };
+  const m = geo.marker;
   const state = s7ActualState();
   const sh = new Set(state.sh.map(s7EdKey)); const cities = new Set(state.cities.map(s7EdKey));
   const others = new Map(state.others.filter((o) => !o.claim).map((o) => [o.t + s7EdKey([o.a, o.b]), o.by]));
   const claims = state.others.filter((o) => o.claim);
   // Nummern im gueltigen Plan und was dort laut Plan schon da sein muesste
   const nr = new Map(); const missing = new Set();
-  for (const x of plan.actual || plan.owned || []) {
+  for (const x of plan?.actual || plan?.owned || []) {
     if (x.a == null) continue;
     const k = x.t + s7EdKey([x.a, x.b]);
     if (x.nr) nr.set(k, x.nr);
     if (x.state === 'missing') missing.add(k);
   }
-  for (const d of plan.days || []) {
+  for (const d of plan?.days || []) {
     for (const s of d.strongholds || []) if (s.tile && !nr.has('s' + s7EdKey(s.tile))) nr.set('s' + s7EdKey(s.tile), s.nr);
     for (const c of d.cities || []) if (c.tile && !nr.has('c' + s7EdKey(c.tile))) nr.set('c' + s7EdKey(c.tile), c.nr);
   }
-  const lw = W * 0.004;
+  const lw = W * (geo.id === 'full' ? 0.0022 : 0.004);
   const rect = (x, y, w, h, fill, stroke, width, dash) => {
     ctx.save(); ctx.setLineDash(dash || []);
     ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, w === h ? w / 2 : Math.min(w, h) * 0.15);
@@ -784,7 +805,7 @@ async function s7ActualDraw() {
     ctx.lineWidth = size * 0.2; ctx.strokeStyle = '#fff'; ctx.strokeText(t, x, y);
     ctx.fillStyle = color; ctx.fillText(t, x, y);
   };
-  for (const c of plan.cells) {
+  for (const c of geo.cells) {
     const k = s7EdKey([c.a, c.b]);
     const x = c.x * W, y = c.y * H;
     const n = nr.get(c.t + k);
@@ -817,7 +838,7 @@ async function s7ActualDraw() {
       }
     }
   }
-  const cellAt = new Map(plan.cells.map((c) => [c.t + s7EdKey([c.a, c.b]), c]));
+  const cellAt = new Map(geo.cells.map((c) => [c.t + s7EdKey([c.a, c.b]), c]));
   for (const o of claims) {
     const c = cellAt.get(o.t + s7EdKey([o.a, o.b]));
     if (c) s7DrawClaim(ctx, c.x * W, c.y * H, (o.t === 's' ? m.sh_w : m.city) * W, (o.t === 's' ? m.sh_h : m.city) * W, o.by, lw * 1.5);
@@ -841,9 +862,9 @@ function s7ActualSave(state, undoState, text) {
 }
 
 function s7ActualMapClick(e) {
-  const plan = s7ActualPlan();
-  if (!plan || !s7ActImg) return;
-  const hit = s7HitCell(document.getElementById('s7-act-map'), e, plan.cells, plan.marker || { sh_w: 0.09, sh_h: 0.046, city: 0.056 });
+  const geo = s7ActualGeo();
+  if (!geo || s7ActImg?.planId !== geo.id) return;
+  const hit = s7HitCell(document.getElementById('s7-act-map'), e, geo.cells, geo.marker);
   if (!hit) return;
   const before = s7ActualState();
   const state = s7ActualState();

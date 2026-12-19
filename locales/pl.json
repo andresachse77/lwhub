@@ -909,6 +909,8 @@
     "s_s7_act_hint": "Tu wpisuje się tylko pola innych sojuszy. To, co trzymamy, wynika z odhaczeń w planie (zrobione); to, co odhaczył Nxu1 lub Nxu2, pojawia się samo z ich nazwą. Zapisuje od razu i dotyczy Nxu1, Nxu2 i wszystkich planów: mapa i ostrzeżenia liczą z tym od dziś.",
     "s_s7_act_aus_haken_uebernehmen": "Przejmij z odhaczeń",
     "s_s7_act_alles_leeren": "Wyczyść wszystko",
+    "s_s7_act_ganze_karte": "Cała mapa",
+    "s_s7_act_gross": "Duża",
     "s_s7_act_karte_schliessen": "Zamknij mapę",
     "s_s7_act_ist_stand_eintragen": "Wpisz stan faktyczny",
     "s_s7_act_nicht_mehr_gehalten": "już nie nasze",

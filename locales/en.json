@@ -905,7 +905,7 @@
     "s_s7_world_count": "{s} strongholds · {c} cities",
     "s_s7_world_claims": "{n} requested",
     "s_s7_world_empty": "Nothing entered yet.",
-    "s_s7_world_caption": "Colors as in game, dashed = requested · anything missing, enter it in the current state · tap to enlarge",
+    "s_s7_world_caption": "Colors as in game · anything missing, enter it in the current state · tap to enlarge",
     "s_s7_world_caption_member": "Colors as in game · tap to enlarge",
     "s_s7_first_short": "{a} first",
     "s_s7_first_map": "{a} first",

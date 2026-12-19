@@ -905,7 +905,7 @@
     "s_s7_world_count": "{s} Festungen · {c} Städte",
     "s_s7_world_claims": "{n} beantragt",
     "s_s7_world_empty": "Noch nichts eingetragen.",
-    "s_s7_world_caption": "Farben wie im Spiel, gestrichelt = beantragt · fehlt etwas, im Ist-Stand eintragen · antippen zum Vergrößern",
+    "s_s7_world_caption": "Farben wie im Spiel · fehlt etwas, im Ist-Stand eintragen · antippen zum Vergrößern",
     "s_s7_world_caption_member": "Farben wie im Spiel · antippen zum Vergrößern",
     "s_s7_first_short": "erst {a}",
     "s_s7_first_map": "{a} zuerst",

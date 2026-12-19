@@ -896,7 +896,7 @@
     "s_s7_world_count": "{s} fortalezas · {c} ciudades",
     "s_s7_world_claims": "{n} solicitadas",
     "s_s7_world_empty": "Aún no hay nada registrado.",
-    "s_s7_world_caption": "Colores como en el juego, discontinuo = solicitado · si falta algo, regístralo en el estado actual · toca para ampliar",
+    "s_s7_world_caption": "Colores como en el juego · si falta algo, regístralo en el estado actual · toca para ampliar",
     "s_s7_world_caption_member": "Colores como en el juego · toca para ampliar",
     "s_s7_first_short": "primero {a}",
     "s_s7_first_map": "primero {a}",

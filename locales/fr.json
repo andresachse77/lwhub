@@ -896,7 +896,7 @@
     "s_s7_world_count": "{s} forteresses · {c} villes",
     "s_s7_world_claims": "{n} demandées",
     "s_s7_world_empty": "Rien de saisi pour l’instant.",
-    "s_s7_world_caption": "Couleurs comme en jeu, en pointillés = demandé · s’il manque quelque chose, saisis-le dans l’état actuel · touche pour agrandir",
+    "s_s7_world_caption": "Couleurs comme en jeu · s’il manque quelque chose, saisis-le dans l’état actuel · touche pour agrandir",
     "s_s7_world_caption_member": "Couleurs comme en jeu · touche pour agrandir",
     "s_s7_first_short": "d'abord {a}",
     "s_s7_first_map": "{a} d'abord",

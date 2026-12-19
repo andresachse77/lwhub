@@ -449,11 +449,12 @@ function s7WorldHtml() {
   if (!w) return '';
   const count = {};
   for (const o of w.tiles || []) {
-    const c = count[o.by] || (count[o.by] = { s: 0, c: 0, claim: 0 });
-    if (o.claim) c.claim++; else c[o.t]++;
+    if (o.claim) continue; // Beantragtes auf der Gesamtkarte nicht zeigen
+    const c = count[o.by] || (count[o.by] = { s: 0, c: 0 });
+    c[o.t]++;
   }
   const legend = Object.entries(count).sort((a, b) => (b[1].s + b[1].c) - (a[1].s + a[1].c)).map(([by, c]) =>
-    `<span class="s7-chip s7-world-chip s7-own s7-own-${s7OwnerIndex(by)} on">${escHtml(by)}: ${escHtml(trf('{s} Festungen · {c} Städte', { s: c.s, c: c.c }))}${c.claim ? ' · ' + escHtml(trf('{n} beantragt', { n: c.claim })) : ''}</span>`).join('');
+    `<span class="s7-chip s7-world-chip s7-own s7-own-${s7OwnerIndex(by)} on">${escHtml(by)}: ${escHtml(trf('{s} Festungen · {c} Städte', { s: c.s, c: c.c }))}</span>`).join('');
   return `<section class="panel s7-world" id="s7-world">
       <div class="panel-head s7-plan-head">
         <div class="s7-plan-title">🗺 ${escHtml(tr('Gesamtkarte'))}</div>
@@ -513,14 +514,13 @@ async function s7DrawWorld() {
   };
   // Koordinaten zuerst: die Kacheln am Rand bleiben lesbar
   s7DrawAxes(ctx, w, W, H);
-  // erst Strongholds, dann Staedte darueber, beantragte zuletzt (gestrichelt)
-  const tiles = [...(w.tiles || [])].sort((a, b) => (a.claim ? 2 : a.t === 's' ? 0 : 1) - (b.claim ? 2 : b.t === 's' ? 0 : 1));
+  // erst Strongholds, dann Staedte darueber; Beantragtes anderer Allianzen hier gar nicht
+  const tiles = (w.tiles || []).filter((o) => !o.claim).sort((a, b) => (a.t === 's' ? 0 : 1) - (b.t === 's' ? 0 : 1));
   for (const o of tiles) {
     const c = cellAt.get(o.t + o.a + ',' + o.b);
     if (!c) continue;
     const x = c.x * W, y = c.y * H;
     const bw = (o.t === 's' ? m.sh_w : m.city) * W, bh = (o.t === 's' ? m.sh_h : m.city) * W;
-    if (o.claim) { s7DrawClaim(ctx, x, y, bw, bh, o.by, lw * 1.5); continue; }
     ctx.beginPath(); ctx.roundRect(x - bw / 2, y - bh / 2, bw, bh, bw === bh ? bw / 2 : Math.min(bw, bh) * 0.15);
     ctx.fillStyle = s7OwnerColor(o.by) + 'e6'; ctx.fill();
     ctx.strokeStyle = s7OwnerDark(o.by); ctx.lineWidth = lw * 2.2; ctx.stroke();
@@ -529,8 +529,8 @@ async function s7DrawWorld() {
   if (cap) {
     cap.textContent = (w.at ? tr('Stand') + ' ' + s7AtText(w.at) + ' · ' : '')
       + (s7Data?.full
-        ? tr('Farben wie im Spiel, gestrichelt = beantragt · fehlt etwas, im Ist-Stand eintragen · antippen zum Vergrößern')
-        : tr('Farben wie im Spiel · antippen zum Vergrößern')); // Mitglieder: Beantragtes kommt gar nicht an
+        ? tr('Farben wie im Spiel · fehlt etwas, im Ist-Stand eintragen · antippen zum Vergrößern')
+        : tr('Farben wie im Spiel · antippen zum Vergrößern'));
   }
 }
 

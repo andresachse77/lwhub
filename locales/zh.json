@@ -896,7 +896,7 @@
     "s_s7_world_count": "{s} 个据点 · {c} 座城市",
     "s_s7_world_claims": "{n} 个已申请",
     "s_s7_world_empty": "尚未录入任何内容。",
-    "s_s7_world_caption": "颜色与游戏一致，虚线 = 已申请 · 缺少内容请在当前状态中录入 · 点按放大",
+    "s_s7_world_caption": "颜色与游戏一致 · 缺少内容请在当前状态中录入 · 点按放大",
     "s_s7_world_caption_member": "颜色与游戏一致 · 点按放大",
     "s_s7_first_short": "先由 {a}",
     "s_s7_first_map": "{a} 先占",

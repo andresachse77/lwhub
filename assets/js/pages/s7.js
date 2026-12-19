@@ -527,7 +527,9 @@ async function s7DrawWorld() {
   }
   if (cap) {
     cap.textContent = (w.at ? tr('Stand') + ' ' + s7AtText(w.at) + ' · ' : '')
-      + tr('Farben wie im Spiel, gestrichelt = beantragt · fehlt etwas, im Ist-Stand eintragen · antippen zum Vergrößern');
+      + (s7Data?.full
+        ? tr('Farben wie im Spiel, gestrichelt = beantragt · fehlt etwas, im Ist-Stand eintragen · antippen zum Vergrößern')
+        : tr('Farben wie im Spiel · antippen zum Vergrößern')); // Mitglieder: Beantragtes kommt gar nicht an
   }
 }
 

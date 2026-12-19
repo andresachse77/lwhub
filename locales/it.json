@@ -897,6 +897,7 @@
     "s_s7_world_claims": "{n} richieste",
     "s_s7_world_empty": "Ancora nulla inserito.",
     "s_s7_world_caption": "Colori come nel gioco, tratteggiato = richiesto · se manca qualcosa, inseriscilo nello stato attuale · tocca per ingrandire",
+    "s_s7_world_caption_member": "Colori come nel gioco · tocca per ingrandire",
     "s_s7_first_short": "prima {a}",
     "s_s7_first_map": "prima {a}",
     "s_s7_first_tip": "Prima conquista: riceviamo la città solo quando non serve più a loro",

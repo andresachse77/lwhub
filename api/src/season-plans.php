@@ -830,6 +830,11 @@ function handleSeasonPlans(PDO $pdo, string $alliance): never {
     $caller = seasonPlanCaller($pdo, $alliance);
     $today = seasonPlanToday();
     $actual = seasonActualLoad($pdo, $alliance);
+    // Mitglieder (nicht R4/R5) sehen nicht, was andere Allianzen nur beantragt haben (z. B. ZpA): weder auf den
+    // Karten (actual je Plan, world) noch in Warnungen. Eingenommenes anderer Allianzen bleibt sichtbar.
+    if ($actual !== null && !$caller['full']) {
+        $actual['others'] = array_values(array_filter($actual['others'] ?? [], static fn($o) => empty($o['claim'])));
+    }
     $out = [];
     foreach (seasonPlansForAlliance($pdo, $alliance) as $plan) {
         $variant = $plan['variant'] ?? '';

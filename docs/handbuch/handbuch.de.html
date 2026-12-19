@@ -45,6 +45,7 @@
         <li><a href="#professions">Berufeplaner &amp; Rangcheck</a></li>
         <li><a href="#results">Optional: Rang nach Punkten</a></li>
         <li><a href="#train">Zugplaner</a></li>
+        <li><a href="#s7-plan">S7 Plan</a></li>
         <li><a href="#management">Verwaltung</a></li>
         <li><span class="grp">Scanner</span></li>
         <li><a href="#scanner">Screenshot-Scanner</a></li>
@@ -64,7 +65,7 @@
       <div class="badge-row">
         <span class="badge blue">Handbuch</span>
         <span class="badge purple">Last War &bull; Allianz-Hub</span>
-        <span class="badge amber">Stand: 8. November 2026</span>
+        <span class="badge amber">Stand: 19. Dezember 2026</span>
       </div>
       <h1>lwhub – Handbuch</h1>
       <p class="subtitle">lwhub ist ein Web-Hub für Allianzen in Last War. R4/R5 erfassen damit Woche für Woche, wer bei Wache, Wüstensturm, Spezialevent, VS und Spenden dabei war. Daraus entstehen Punkte, die jedes Mitglied selbst nachlesen kann. Dazu kommen Berufeplaner, Zugplaner und ein Screenshot-Scanner, der im Browser liest. Dieses Handbuch beschreibt jede Funktion: wofür sie da ist, wer sie sieht und wie man sie benutzt.</p>
@@ -468,6 +469,107 @@
         <li>Nach der Fahrt: „✓ Abgeschlossen“ oder „✗ No-Show“ (optional mit Einspringer und Begründung).</li>
         <li>„Bereits geplant“ listet alle kommenden Termine zur Kontrolle.</li>
       </ol>
+      <a class="to-top" href="#top">↑ nach oben</a>
+    </section>
+
+    <!-- S7 Plan -->
+    <section id="s7-plan">
+      <h2>🏰 S7 Plan (Season 7)</h2>
+      <div class="facts">
+        <div class="fact"><b>Wer sieht es?</b>Alle Mitglieder: was heute ansteht, Resi-Stand und Gesamtkarte. R4/R5: der ganze Plan, Bearbeiten, Ist-Stand und Resi eintragen.</div>
+        <div class="fact"><b>Feature-Schalter?</b>Nein. Der Tab „S7 Plan“ erscheint, sobald es für eure Allianz einen Plan gibt.</div>
+      </div>
+      <h3>Wofür ist das?</h3>
+      <p>In Season 7 nimmt jede Allianz Bergbaustützpunkte (in lwhub „Strongholds“) und Städte ein, gibt sie wieder ab und reicht sie an Partner weiter. Der S7 Plan legt das Tag für Tag fest und prüft dabei die Spielregeln. Jedes Mitglied sieht in „Mein Bereich“ und im Tab „S7 Plan“, was heute dran ist. Die Leitung hakt ab, was geschafft ist, und sieht auf einer Karte, wo die anderen Allianzen stehen.</p>
+      <div class="note">Die Karte ist auf jedem Server gleich: 12 × 12 Städte, dazwischen 13 × 13 Bergbaustützpunkte, in der Mitte die Hauptstadt (L7). Die Stufe steigt vom Rand (L1) zur Mitte. Verschieden sind nur die Zahl der Allianzen und wo sie starten. Die Bilder hier sind Beispiele mit erfundenen Allianzen.</div>
+      <div class="demo">
+        <div class="demo-cap">Beispiel · Karte „Heute“ (sehen alle Mitglieder)</div>
+        <div class="s7-now">
+          <div class="s7-when">Heute · Sa 19. <span>19.12.2026</span></div>
+          <div class="s7-chips">
+            <span class="s7c city done">🏙 Stadt 6 · Lv.1 · X:90 Y:560 <i class="tag-ok">✓ erledigt</i></span>
+            <span class="s7c city">🏙 Stadt 7 · Lv.2 · X:170 Y:410</span>
+            <span class="s7c sh ok">🏯 Stronghold 9 · L3 · X:205 Y:490<i>machbar</i></span>
+            <span class="s7c sh no">🏯 Stronghold 10 · L4<i>ab ~22.12.</i></span>
+            <span class="s7c rel">↪ abgeben: Stronghold 2 an NORD <span class="tag-wait">⏳ NORD noch nicht</span></span>
+          </div>
+        </div>
+      </div>
+      <h3>Was ein Tag enthält</h3>
+      <ul>
+        <li><strong>🏙 Stadt</strong> und <strong>🏯 Stronghold</strong>: was an diesem Tag eingenommen wird, mit Nummer, Stufe und Spielkoordinaten (X/Y, auf etwa ±5 genau).</li>
+        <li><strong>↪ abgeben</strong> und <strong>↩ Stadt zurückgeben</strong>: was frei wird oder an eine andere Allianz geht. Ist die Abgabe bestätigt, zeigt lwhub „✓ NORD hat übernommen“ oder „⏳ NORD noch nicht“.</li>
+        <li><strong>machbar / ab ~22.12. / fehlt … Resi</strong>: ob die Fluchresistenz eures besten Spielers für diese Stufe schon reicht (siehe Resi-Stand unten).</li>
+        <li><strong>Schild „ab 23.12.“</strong>: Städte einer Stufe sind bis zu diesem Tag noch geschützt.</li>
+        <li><strong>⏳ erst …</strong>: Diese Stadt nimmt eine andere Allianz zuerst ein (Ersteinnahme-Bonus). Ihr bekommt sie danach.</li>
+      </ul>
+      <div class="demo">
+        <div class="demo-cap">Beispiel · Tageskarte der Allianz „ABC“</div>
+        <div class="s7-two">
+          <img class="s7-map day" src="img/s7-tageskarte.svg" width="300" height="440" alt="Kartenausschnitt: eigene Felder orange, Ziele des Tages weiß mit Goldrand, eine Abgabe grau gestrichelt, Nachbar NORD blau" loading="lazy">
+          <div>
+            <div class="s7-legend"><span><b class="own"></b>schon gehalten</span><span><b class="tgt"></b>Ziele des Tages (mit Nummer)</span><span><b class="rel"></b>wird abgegeben</span><span><b class="oth"></b>andere Allianz (mit Namen)</span></div>
+            <p>Unter der Karte „Heute“ steht ein Kartenausschnitt nur mit diesem Tag. Runde Felder sind Städte, flache Rechtecke Strongholds. Die Farbe ist eure Farbe aus dem Spiel. Antippen vergrößert die Karte.</p>
+          </div>
+        </div>
+      </div>
+      <h3>So geht's (Mitglieder)</h3>
+      <ol>
+        <li>Tab „S7 Plan“ oder die Karte „S7 Plan“ in „Mein Bereich“ öffnen.</li>
+        <li>Oben steht „Heute“. Gibt es heute nichts, steht dort „Als Nächstes“. Ist ein Tag noch nicht geschafft, steht dort „Noch offen“: Der Plan geht erst weiter, wenn das erledigt ist.</li>
+        <li>Im Spiel die Felder angreifen, die dort stehen. Abhaken macht die Leitung.</li>
+      </ol>
+      <h3>So geht's (R4/R5)</h3>
+      <div class="demo">
+        <div class="demo-cap">Beispiel · Tagesliste der Leitung</div>
+        <ol class="s7-days">
+          <li class="past"><div class="hd">Fr 18. <small>18.12.2026</small><span class="held">🏙 4/8 · ⛏ 7/8</span></div><div class="s7-chips"><span class="s7c sh done">🏯 Stronghold 8 · L2 <i class="tag-ok">✓ erledigt</i></span></div></li>
+          <li class="today"><div class="hd">Sa 19. <small>19.12.2026</small><span class="held">🏙 6/8 · ⛏ 8/8</span></div><div class="s7-chips"><span class="s7c city done">🏙 Stadt 6 · Lv.1 <i class="tag-ok">✓ erledigt</i><span class="s7-btn">↺</span></span><span class="s7c city">🏙 Stadt 7 · Lv.2<span class="s7-btn">✓</span></span><span class="s7c sh ok">🏯 Stronghold 9 · L3<i>machbar</i><span class="s7-btn">✓</span></span></div></li>
+          <li><div class="hd">So 20. <small>20.12.2026</small><span class="held">🏙 6/8 · ⛏ 9/8</span></div><div class="s7-chips"><span class="s7c sh">🏯 Stronghold 11 · L3</span></div><div class="warn">⚠ Zu viele Strongholds: 9 von 8</div></li>
+        </ol>
+      </div>
+      <ol>
+        <li><strong>Abhaken:</strong> Ist ein Feld im Spiel eingenommen, auf ✓ daneben tippen. ↺ nimmt es zurück. Bei Abgaben bestätigt ✓ „abgegeben“. Dann ist das Feld sofort frei, nicht erst am nächsten Tag.</li>
+        <li><strong>Tagesliste:</strong> Jeder Tag zeigt, wie viele Städte (🏙) und Bergbaustützpunkte (⛏) ihr danach haltet. ⚠ markiert Verstöße gegen die Spielregeln. Einen Tag antippen: Die Karte zeigt nur diesen Tag. Nochmal antippen zeigt den ganzen Plan. Frühere Tage lassen sich ein- und ausblenden.</li>
+        <li><strong>✏ Bearbeiten:</strong> Rechts einen Tag wählen, dann auf der Karte antippen. Ein freies Feld wird genommen, ein gehaltenes abgegeben, nochmal tippen nimmt es zurück. Felder lassen sich zwischen Tagen ziehen. „Offenes auf nächsten Tag“ schiebt alles Unerledigte weiter, „ab hier +1 Tag“ verschiebt den Rest des Plans. Bei der Abgabe wählt ihr, an wen sie geht (oder „frei“).</li>
+        <li><strong>Speichern:</strong> Jede Speicherung ist eine neue Version. Hat der Plan Warnungen, fragt lwhub nach. „Letzte Speicherung zurücknehmen“ stellt den Stand davor wieder her.</li>
+        <li><strong>＋ Neuer Plan:</strong> legt ein Planspiel (🧪) an, nur zum Vergleichen. Gültig ist der Plan ganz oben, Mitglieder sehen nur den.</li>
+      </ol>
+      <div class="sub" id="s7-actual">
+        <h3>📍 Ist-Stand: Felder anderer Allianzen</h3>
+        <p>Was eure Allianz hält, kommt aus den Haken im Plan. Die Felder der anderen Allianzen tragt ihr hier ein: „Ist-Stand eintragen“ öffnen, oben den Namen der Allianz wählen (oder „＋ Andere Allianz“) und die Felder auf der Karte antippen. Nochmal tippen mit demselben Namen macht ein Feld wieder frei. Es speichert sofort.</p>
+        <ul>
+          <li>„nur beantragt (gestrichelt)“ markiert Felder, die eine andere Allianz erst beantragt hat. Das sehen nur R4/R5, nicht auf der Gesamtkarte und nicht in der Karte „Heute“.</li>
+          <li>Führen mehrere Allianzen auf derselben Karte ihren Plan in lwhub, kommen ihre Haken automatisch dazu. Der Ist-Stand gilt dann für alle diese Allianzen.</li>
+          <li>Ab heute rechnen Karte und Warnungen mit dem Ist-Stand. Weicht er vom Plan ab, steht am Tag „fehlt“, „vorgezogen“ oder „geplant, aber besetzt“.</li>
+        </ul>
+      </div>
+      <div class="sub" id="s7-world">
+        <h3>🗺 Gesamtkarte</h3>
+        <p>Die ganze Karte mit allem, was eingetragen und abgehakt ist, in den Farben aus dem Spiel. Darüber steht je Allianz, wie viele Bergbaustützpunkte und Städte sie hält. Die Karte startet zu, „Karte zeigen“ öffnet sie.</p>
+        <div class="demo">
+          <div class="demo-cap">Beispiel · Server mit 7 Allianzen (erfundene Namen)</div>
+          <img class="s7-map" src="img/s7-gesamtkarte.svg" width="800" height="800" alt="Beispielkarte: sieben erfundene Allianzen an den Rändern, Stufen 1 bis 6 zur Mitte, Hauptstadt L7 in der Mitte" loading="lazy">
+          <div class="s7-legend"><span><b class="tmp"></b>Tempel, Handelsposten, Konsole</span><span><b class="cap"></b>Hauptstadt (L7)</span><span>Zahl im Feld = Stufe der Stadt</span></div>
+        </div>
+      </div>
+      <div class="sub" id="s7-resi">
+        <h3>🛡 Resi-Stand</h3>
+        <p>Jede Stronghold-Stufe braucht eine bestimmte Fluchresistenz (Resi). Angreifen lohnt sich erst, wenn die Resi eures besten Spielers reicht. R4/R5 tragen dazu Spieler, Wert und Datum ein. lwhub rechnet aus den letzten 14 Tagen hoch, ab wann jede Stufe machbar ist, und zeigt das an jedem Stronghold im Plan: grün „machbar“, gelb „voraussichtlich machbar“, rot „ab ~Datum“ oder „fehlt … Resi“. Unter „Benötigte Resi je Stufe ändern“ passt ihr die Werte an.</p>
+      </div>
+      <h3>Spielregeln, die lwhub prüft</h3>
+      <ul>
+        <li>Höchstens 8 Bergbaustützpunkte und höchstens 8 Städte.</li>
+        <li>Höchstens 2 neue Strongholds und 2 neue Städte am Tag.</li>
+        <li>Neue Felder müssen an eigenes Gebiet grenzen, eine Stadt an einen eigenen Stronghold.</li>
+        <li>Was ihr aufgebt, könnt ihr erst nach 3 Tagen wieder einnehmen.</li>
+      </ul>
+      <h3>Tipps &amp; Grenzen</h3>
+      <ul>
+        <li>Der Plan wird je Allianz eingerichtet. Habt ihr noch keinen, meldet euch (siehe <a href="#join">So kommt deine Allianz dazu</a>).</li>
+        <li>Mitglieder sehen nur den heutigen Tag, nicht den ganzen Plan und keine beantragten Felder anderer Allianzen.</li>
+        <li>Was im Spiel anders gelaufen ist, im Ist-Stand nachtragen: Dann stimmen Karte und Warnungen wieder.</li>
+      </ul>
       <a class="to-top" href="#top">↑ nach oben</a>
     </section>
 

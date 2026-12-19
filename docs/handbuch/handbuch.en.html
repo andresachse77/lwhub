@@ -45,6 +45,7 @@
         <li><a href="#professions">Profession planner &amp; rank check</a></li>
         <li><a href="#results">Optional: rank by points</a></li>
         <li><a href="#train">Train planner</a></li>
+        <li><a href="#s7-plan">S7 Plan</a></li>
         <li><a href="#management">Member management</a></li>
         <li><span class="grp">Scanner</span></li>
         <li><a href="#scanner">Screenshot scanner</a></li>
@@ -64,7 +65,7 @@
       <div class="badge-row">
         <span class="badge blue">Manual</span>
         <span class="badge purple">Last War &bull; Alliance hub</span>
-        <span class="badge amber">As of 8 November 2026</span>
+        <span class="badge amber">As of 19 December 2026</span>
       </div>
       <h1>lwhub – Manual</h1>
       <p class="subtitle">lwhub is a web hub for Last War alliances. Every week, R4/R5 record who showed up for Guard, Desert Storm, the special event, VS and donations. That turns into points every member can check for themselves. On top of that you get a profession planner, a train planner and a screenshot scanner that reads right in your browser. This manual covers each feature: what it's for, who can see it and how to use it.</p>
@@ -457,6 +458,107 @@
         <li>After the run: "✓ Done" or "✗ No-show" (optionally with a stand-in and a reason).</li>
         <li>"Already planned" lists all upcoming runs so you can double-check.</li>
       </ol>
+      <a class="to-top" href="#top">↑ back to top</a>
+    </section>
+
+    <!-- S7 Plan -->
+    <section id="s7-plan">
+      <h2>🏰 S7 Plan (Season 7)</h2>
+      <div class="facts">
+        <div class="fact"><b>Who sees it?</b>All members: what is due today, the resi status and the full map. R4/R5: the whole plan, editing, current state and entering resi.</div>
+        <div class="fact"><b>Feature switch?</b>No. The “S7 Plan” tab appears as soon as your alliance has a plan.</div>
+      </div>
+      <h3>What is it for?</h3>
+      <p>In Season 7 every alliance takes digging strongholds (called “strongholds” in lwhub) and cities, gives them up again and hands them over to partners. The S7 Plan sets this out day by day and checks the game rules. Every member sees in “My Area” and in the “S7 Plan” tab what is due today. The leadership ticks off what is done and sees on a map where the other alliances are.</p>
+      <div class="note">The map is the same on every server: 12 × 12 cities, 13 × 13 digging strongholds in between, the capital (L7) in the middle. The level rises from the edge (L1) towards the middle. Only the number of alliances and where they start differ. The pictures here are examples with made-up alliances.</div>
+      <div class="demo">
+        <div class="demo-cap">Example · “Today” card (all members see it)</div>
+        <div class="s7-now">
+          <div class="s7-when">Today · Sat 19 <span>19.12.2026</span></div>
+          <div class="s7-chips">
+            <span class="s7c city done">🏙 City 6 · Lv.1 · X:90 Y:560 <i class="tag-ok">✓ done</i></span>
+            <span class="s7c city">🏙 City 7 · Lv.2 · X:170 Y:410</span>
+            <span class="s7c sh ok">🏯 Stronghold 9 · L3 · X:205 Y:490<i>doable</i></span>
+            <span class="s7c sh no">🏯 Stronghold 10 · L4<i>from ~22.12.</i></span>
+            <span class="s7c rel">↪ hand over: Stronghold 2 to NORD <span class="tag-wait">⏳ NORD not yet</span></span>
+          </div>
+        </div>
+      </div>
+      <h3>What a day contains</h3>
+      <ul>
+        <li><strong>🏙 City</strong> and <strong>🏯 Stronghold</strong>: what is taken that day, with number, level and game coordinates (X/Y, accurate to about ±5).</li>
+        <li><strong>↪ hand over</strong> and <strong>↩ return city</strong>: what becomes free or goes to another alliance. Once the handover is confirmed, lwhub shows “✓ NORD took it over” or “⏳ NORD not yet”.</li>
+        <li><strong>doable / from ~22.12. / … resi missing</strong>: whether the curse resistance of your best player is already enough for this level (see Resi status below).</li>
+        <li><strong>Shield “from 23.12.”</strong>: cities of a level are protected until that day.</li>
+        <li><strong>⏳ … first</strong>: another alliance takes this city first (first-capture bonus). You get it afterwards.</li>
+      </ul>
+      <div class="demo">
+        <div class="demo-cap">Example · day map of alliance “ABC”</div>
+        <div class="s7-two">
+          <img class="s7-map day" src="img/s7-tageskarte.svg" width="300" height="440" alt="Map section: own tiles orange, targets of the day white with gold border, one handover grey dashed, neighbour NORD blue" loading="lazy">
+          <div>
+            <div class="s7-legend"><span><b class="own"></b>already held</span><span><b class="tgt"></b>targets of the day (numbered)</span><span><b class="rel"></b>handed over</span><span><b class="oth"></b>other alliance (with name)</span></div>
+            <p>Below the “Today” card there is a map section with just this day. Round tiles are cities, flat rectangles are strongholds. The colour is your colour from the game. Tap to enlarge.</p>
+          </div>
+        </div>
+      </div>
+      <h3>How it works (members)</h3>
+      <ol>
+        <li>Open the “S7 Plan” tab or the “S7 Plan” card in “My Area”.</li>
+        <li>At the top it says “Today”. If nothing is due today, it says “Next up”. If a day is not done yet, it says “Still open”: the plan only moves on once that is done.</li>
+        <li>Attack the tiles listed there in the game. The leadership ticks them off.</li>
+      </ol>
+      <h3>How it works (R4/R5)</h3>
+      <div class="demo">
+        <div class="demo-cap">Example · day list of the leadership</div>
+        <ol class="s7-days">
+          <li class="past"><div class="hd">Fri 18 <small>18.12.2026</small><span class="held">🏙 4/8 · ⛏ 7/8</span></div><div class="s7-chips"><span class="s7c sh done">🏯 Stronghold 8 · L2 <i class="tag-ok">✓ done</i></span></div></li>
+          <li class="today"><div class="hd">Sat 19 <small>19.12.2026</small><span class="held">🏙 6/8 · ⛏ 8/8</span></div><div class="s7-chips"><span class="s7c city done">🏙 City 6 · Lv.1 <i class="tag-ok">✓ done</i><span class="s7-btn">↺</span></span><span class="s7c city">🏙 City 7 · Lv.2<span class="s7-btn">✓</span></span><span class="s7c sh ok">🏯 Stronghold 9 · L3<i>doable</i><span class="s7-btn">✓</span></span></div></li>
+          <li><div class="hd">Sun 20 <small>20.12.2026</small><span class="held">🏙 6/8 · ⛏ 9/8</span></div><div class="s7-chips"><span class="s7c sh">🏯 Stronghold 11 · L3</span></div><div class="warn">⚠ Too many strongholds: 9 of 8</div></li>
+        </ol>
+      </div>
+      <ol>
+        <li><strong>Tick off:</strong> once a tile is taken in the game, tap ✓ next to it. ↺ undoes it. For handovers, ✓ confirms “handed over”. The tile is then free right away, not only the next day.</li>
+        <li><strong>Day list:</strong> each day shows how many cities (🏙) and digging strongholds (⛏) you hold afterwards. ⚠ marks breaches of the game rules. Tap a day: the map shows only that day. Tap again to see the whole plan. Earlier days can be shown or hidden.</li>
+        <li><strong>✏ Edit:</strong> pick a day on the right, then tap on the map. A free tile is taken, a held one is given up, tapping again undoes it. Tiles can be dragged between days. “Open items to next day” moves everything not done, “+1 day from here” shifts the rest of the plan. For a handover you choose who gets it (or “free”).</li>
+        <li><strong>Save:</strong> every save is a new version. If the plan has warnings, lwhub asks first. “Undo last save” restores the version before.</li>
+        <li><strong>＋ New plan:</strong> creates a planning game (🧪), only for comparing. The plan at the top is the valid one, and members only see that one.</li>
+      </ol>
+      <div class="sub" id="s7-actual">
+        <h3>📍 Current state: tiles of other alliances</h3>
+        <p>What your alliance holds comes from the ticks in the plan. You enter the tiles of the other alliances here: open “Enter current state”, pick the alliance name at the top (or “＋ Other alliance”) and tap the tiles on the map. Tapping again with the same name frees a tile. It saves right away.</p>
+        <ul>
+          <li>“claimed only (dashed)” marks tiles another alliance has only claimed so far. Only R4/R5 see this, not on the full map and not on the “Today” card.</li>
+          <li>If several alliances on the same map run their plan in lwhub, their ticks are added automatically. The current state then applies to all of these alliances.</li>
+          <li>From today on, map and warnings use the current state. If it differs from the plan, the day shows “missing”, “taken early” or “planned but taken”.</li>
+        </ul>
+      </div>
+      <div class="sub" id="s7-world">
+        <h3>🗺 Full map</h3>
+        <p>The whole map with everything entered and ticked off, in the colours from the game. Above it you see how many digging strongholds and cities each alliance holds. The map starts closed, “Show map” opens it.</p>
+        <div class="demo">
+          <div class="demo-cap">Example · server with 7 alliances (made-up names)</div>
+          <img class="s7-map" src="img/s7-gesamtkarte.svg" width="800" height="800" alt="Example map: seven made-up alliances along the edges, levels 1 to 6 towards the middle, capital L7 in the middle" loading="lazy">
+          <div class="s7-legend"><span><b class="tmp"></b>temple, trade post, console</span><span><b class="cap"></b>capital (L7)</span><span>number in a tile = city level</span></div>
+        </div>
+      </div>
+      <div class="sub" id="s7-resi">
+        <h3>🛡 Resi status</h3>
+        <p>Every stronghold level needs a certain curse resistance (resi). Attacking only makes sense once the resi of your best player is high enough. R4/R5 enter player, value and date. From the last 14 days lwhub estimates when each level becomes doable and shows it on every stronghold in the plan: green “doable”, yellow “likely doable”, red “from ~date” or “… resi missing”. Under “Change required resi per level” you adjust the values.</p>
+      </div>
+      <h3>Game rules lwhub checks</h3>
+      <ul>
+        <li>At most 8 digging strongholds and at most 8 cities.</li>
+        <li>At most 2 new strongholds and 2 new cities per day.</li>
+        <li>New tiles must border your own territory, a city must border one of your strongholds.</li>
+        <li>What you give up can only be taken again after 3 days.</li>
+      </ul>
+      <h3>Tips &amp; limits</h3>
+      <ul>
+        <li>The plan is set up per alliance. If you don't have one yet, get in touch (see <a href="#join">Bringing your alliance on board</a>).</li>
+        <li>Members only see today, not the whole plan and no tiles other alliances have only claimed.</li>
+        <li>If something went differently in the game, add it to the current state: then map and warnings are right again.</li>
+      </ul>
       <a class="to-top" href="#top">↑ back to top</a>
     </section>
 

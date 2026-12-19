@@ -45,6 +45,7 @@
         <li><a href="#professions">Professions &amp; contrôle des rangs</a></li>
         <li><a href="#results">Option : rang selon les points</a></li>
         <li><a href="#train">Planning du train</a></li>
+        <li><a href="#s7-plan">Plan S7</a></li>
         <li><a href="#management">Gestion des membres</a></li>
         <li><span class="grp">Scanner</span></li>
         <li><a href="#scanner">Scanner de captures</a></li>
@@ -64,7 +65,7 @@
       <div class="badge-row">
         <span class="badge blue">Manuel</span>
         <span class="badge purple">Last War &bull; Hub d'alliance</span>
-        <span class="badge amber">Version : 8 novembre 2026</span>
+        <span class="badge amber">Version : 19 décembre 2026</span>
       </div>
       <h1>lwhub – Manuel</h1>
       <p class="subtitle">lwhub est un hub web pour les alliances de Last War. Chaque semaine, les R4/R5 y notent qui a participé à la Garde, à la Tempête du désert, à l'événement spécial, au VS et aux dons. Ça donne des points que chaque membre peut consulter lui-même. En plus : un planificateur de professions, un planning du train et un scanner de captures d'écran qui lit directement dans le navigateur. Ce manuel présente chaque fonction : à quoi elle sert, qui la voit et comment l'utiliser.</p>
@@ -457,6 +458,107 @@
         <li>Après le trajet : « ✓ Terminé » ou « ✗ Absent » (avec remplaçant et motif si besoin).</li>
         <li>« Déjà prévu » liste tous les trajets à venir pour vérifier.</li>
       </ol>
+      <a class="to-top" href="#top">↑ haut de page</a>
+    </section>
+
+    <!-- S7 Plan -->
+    <section id="s7-plan">
+      <h2>🏰 Plan S7 (saison 7)</h2>
+      <div class="facts">
+        <div class="fact"><b>Qui le voit ?</b>Tous les membres : ce qui est prévu aujourd'hui, l'état des résis et la carte complète. R4/R5 : tout le plan, la modification, l'état réel et la saisie des résis.</div>
+        <div class="fact"><b>Interrupteur ?</b>Non. L'onglet « Plan S7 » apparaît dès que ton alliance a un plan.</div>
+      </div>
+      <h3>À quoi ça sert ?</h3>
+      <p>En saison 7, chaque alliance prend des bases minières (appelées « strongholds » dans lwhub) et des villes, les rend et les passe à ses partenaires. Le plan S7 fixe tout cela jour par jour et vérifie les règles du jeu. Chaque membre voit dans « Mon espace » et dans l'onglet « Plan S7 » ce qui est prévu aujourd'hui. La direction coche ce qui est fait et voit sur une carte où se trouvent les autres alliances.</p>
+      <div class="note">La carte est la même sur chaque serveur : 12 × 12 villes, entre elles 13 × 13 bases minières, au centre la capitale (L7). Le niveau monte du bord (L1) vers le centre. Seuls le nombre d'alliances et leur point de départ changent. Les images ici sont des exemples avec des alliances inventées.</div>
+      <div class="demo">
+        <div class="demo-cap">Exemple · carte « Aujourd'hui » (visible par tous les membres)</div>
+        <div class="s7-now">
+          <div class="s7-when">Aujourd'hui · sam. 19 <span>19.12.2026</span></div>
+          <div class="s7-chips">
+            <span class="s7c city done">🏙 Ville 6 · Lv.1 · X:90 Y:560 <i class="tag-ok">✓ fait</i></span>
+            <span class="s7c city">🏙 Ville 7 · Lv.2 · X:170 Y:410</span>
+            <span class="s7c sh ok">🏯 Stronghold 9 · L3 · X:205 Y:490<i>faisable</i></span>
+            <span class="s7c sh no">🏯 Stronghold 10 · L4<i>dès ~22.12.</i></span>
+            <span class="s7c rel">↪ céder : Stronghold 2 à NORD <span class="tag-wait">⏳ NORD pas encore</span></span>
+          </div>
+        </div>
+      </div>
+      <h3>Ce que contient un jour</h3>
+      <ul>
+        <li><strong>🏙 Ville</strong> et <strong>🏯 Stronghold</strong> : ce qui est pris ce jour-là, avec numéro, niveau et coordonnées du jeu (X/Y, à environ ±5 près).</li>
+        <li><strong>↪ céder</strong> et <strong>↩ rendre la ville</strong> : ce qui devient libre ou passe à une autre alliance. Une fois la cession confirmée, lwhub affiche « ✓ NORD l’a reprise » ou « ⏳ NORD pas encore ».</li>
+        <li><strong>faisable / dès ~22.12. / il manque … résis</strong> : si la résistance à la malédiction de ton meilleur joueur suffit déjà pour ce niveau (voir État des résis plus bas).</li>
+        <li><strong>Bouclier « dès 23.12. »</strong> : les villes d'un niveau sont protégées jusqu'à ce jour.</li>
+        <li><strong>⏳ d'abord …</strong> : une autre alliance prend cette ville en premier (bonus de première prise). Vous l'avez ensuite.</li>
+      </ul>
+      <div class="demo">
+        <div class="demo-cap">Exemple · carte du jour de l'alliance « ABC »</div>
+        <div class="s7-two">
+          <img class="s7-map day" src="img/s7-tageskarte.svg" width="300" height="440" alt="Extrait de carte : cases à soi en orange, objectifs du jour en blanc bordé d'or, une cession en gris pointillé, voisin NORD en bleu" loading="lazy">
+          <div>
+            <div class="s7-legend"><span><b class="own"></b>déjà tenu</span><span><b class="tgt"></b>objectifs du jour (numérotés)</span><span><b class="rel"></b>cédé</span><span><b class="oth"></b>autre alliance (avec nom)</span></div>
+            <p>Sous la carte « Aujourd'hui » se trouve un extrait de carte avec seulement ce jour. Les cases rondes sont des villes, les rectangles plats des strongholds. La couleur est celle de ton alliance dans le jeu. Un appui agrandit la carte.</p>
+          </div>
+        </div>
+      </div>
+      <h3>Comment faire (membres)</h3>
+      <ol>
+        <li>Ouvrir l'onglet « Plan S7 » ou la carte « Plan S7 » dans « Mon espace ».</li>
+        <li>En haut il est écrit « Aujourd'hui ». S'il n'y a rien aujourd'hui, c'est « Ensuite ». Si un jour n'est pas encore réussi, c'est « Encore ouvert » : le plan ne continue qu'une fois cela fait.</li>
+        <li>Attaquer dans le jeu les cases indiquées. La direction les coche.</li>
+      </ol>
+      <h3>Comment faire (R4/R5)</h3>
+      <div class="demo">
+        <div class="demo-cap">Exemple · liste des jours de la direction</div>
+        <ol class="s7-days">
+          <li class="past"><div class="hd">ven. 18 <small>18.12.2026</small><span class="held">🏙 4/8 · ⛏ 7/8</span></div><div class="s7-chips"><span class="s7c sh done">🏯 Stronghold 8 · L2 <i class="tag-ok">✓ fait</i></span></div></li>
+          <li class="today"><div class="hd">sam. 19 <small>19.12.2026</small><span class="held">🏙 6/8 · ⛏ 8/8</span></div><div class="s7-chips"><span class="s7c city done">🏙 Ville 6 · Lv.1 <i class="tag-ok">✓ fait</i><span class="s7-btn">↺</span></span><span class="s7c city">🏙 Ville 7 · Lv.2<span class="s7-btn">✓</span></span><span class="s7c sh ok">🏯 Stronghold 9 · L3<i>faisable</i><span class="s7-btn">✓</span></span></div></li>
+          <li><div class="hd">dim. 20 <small>20.12.2026</small><span class="held">🏙 6/8 · ⛏ 9/8</span></div><div class="s7-chips"><span class="s7c sh">🏯 Stronghold 11 · L3</span></div><div class="warn">⚠ Trop de strongholds : 9 sur 8</div></li>
+        </ol>
+      </div>
+      <ol>
+        <li><strong>Cocher :</strong> une fois une case prise dans le jeu, appuyer sur ✓ à côté. ↺ annule. Pour une cession, ✓ confirme « cédé ». La case est alors libre tout de suite, pas seulement le lendemain.</li>
+        <li><strong>Liste des jours :</strong> chaque jour indique combien de villes (🏙) et de bases minières (⛏) vous tenez ensuite. ⚠ signale une infraction aux règles du jeu. Appuyer sur un jour : la carte ne montre que ce jour. Un nouvel appui montre tout le plan. Les jours passés peuvent être affichés ou masqués.</li>
+        <li><strong>✏ Modifier :</strong> choisir un jour à droite, puis appuyer sur la carte. Une case libre est prise, une case tenue est cédée, un nouvel appui annule. Les cases se glissent d'un jour à l'autre. « Reporter au lendemain » repousse tout ce qui n'est pas fait, « +1 jour à partir d'ici » décale la suite du plan. Pour une cession, tu choisis à qui elle va (ou « libre »).</li>
+        <li><strong>Enregistrer :</strong> chaque enregistrement est une nouvelle version. Si le plan a des avertissements, lwhub demande confirmation. « Annuler le dernier enregistrement » rétablit la version d'avant.</li>
+        <li><strong>＋ Nouveau plan :</strong> crée une simulation (🧪), uniquement pour comparer. Le plan valable est celui tout en haut, les membres ne voient que celui-là.</li>
+      </ol>
+      <div class="sub" id="s7-actual">
+        <h3>📍 État réel : cases des autres alliances</h3>
+        <p>Ce que tient ton alliance vient des coches du plan. Les cases des autres alliances se saisissent ici : ouvrir « Saisir l’état réel », choisir en haut le nom de l'alliance (ou « ＋ Autre alliance ») et appuyer sur les cases de la carte. Un nouvel appui avec le même nom libère la case. L'enregistrement est immédiat.</p>
+        <ul>
+          <li>« seulement demandé (pointillés) » marque les cases qu'une autre alliance a seulement demandées. Seuls les R4/R5 le voient, ni sur la carte complète ni sur la carte « Aujourd'hui ».</li>
+          <li>Si plusieurs alliances de la même carte tiennent leur plan dans lwhub, leurs coches s'ajoutent automatiquement. L'état réel vaut alors pour toutes ces alliances.</li>
+          <li>À partir d'aujourd'hui, carte et avertissements partent de l'état réel. S'il diffère du plan, le jour indique « manque », « pris en avance » ou « prévu mais occupé ».</li>
+        </ul>
+      </div>
+      <div class="sub" id="s7-world">
+        <h3>🗺 Carte complète</h3>
+        <p>Toute la carte avec tout ce qui est saisi et coché, dans les couleurs du jeu. Au-dessus figure pour chaque alliance le nombre de bases minières et de villes qu'elle tient. La carte démarre fermée, « Afficher la carte » l'ouvre.</p>
+        <div class="demo">
+          <div class="demo-cap">Exemple · serveur avec 7 alliances (noms inventés)</div>
+          <img class="s7-map" src="img/s7-gesamtkarte.svg" width="800" height="800" alt="Carte d'exemple : sept alliances inventées sur les bords, niveaux 1 à 6 vers le centre, capitale L7 au centre" loading="lazy">
+          <div class="s7-legend"><span><b class="tmp"></b>temple, poste de commerce, console</span><span><b class="cap"></b>capitale (L7)</span><span>chiffre dans la case = niveau de la ville</span></div>
+        </div>
+      </div>
+      <div class="sub" id="s7-resi">
+        <h3>🛡 État des résis</h3>
+        <p>Chaque niveau de stronghold demande une certaine résistance à la malédiction (résis). Attaquer n'a de sens que si les résis de ton meilleur joueur suffisent. Les R4/R5 saisissent joueur, valeur et date. À partir des 14 derniers jours, lwhub estime quand chaque niveau devient faisable et l'affiche sur chaque stronghold du plan : vert « faisable », jaune « probablement faisable », rouge « dès ~date » ou « il manque … résis ». Sous « Modifier la résis requise par niveau », tu ajustes les valeurs.</p>
+      </div>
+      <h3>Règles du jeu vérifiées par lwhub</h3>
+      <ul>
+        <li>Au plus 8 bases minières et au plus 8 villes.</li>
+        <li>Au plus 2 nouveaux strongholds et 2 nouvelles villes par jour.</li>
+        <li>Les nouvelles cases doivent toucher ton territoire, une ville doit toucher un de tes strongholds.</li>
+        <li>Ce que vous abandonnez ne peut être repris qu'après 3 jours.</li>
+      </ul>
+      <h3>Astuces &amp; limites</h3>
+      <ul>
+        <li>Le plan est mis en place par alliance. Si vous n'en avez pas encore, prenez contact (voir <a href="#join">Faire venir ton alliance</a>).</li>
+        <li>Les membres ne voient que le jour présent, pas tout le plan ni les cases seulement demandées par d'autres alliances.</li>
+        <li>Si quelque chose s'est passé autrement dans le jeu, le reporter dans l'état réel : carte et avertissements sont alors de nouveau justes.</li>
+      </ul>
       <a class="to-top" href="#top">↑ haut de page</a>
     </section>
 

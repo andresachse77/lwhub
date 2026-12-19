@@ -206,20 +206,21 @@ function s7CurrentHtml(plan, withMap = false) {
 
 // Farbe einer Allianz auf der Karte (Ist-Stand, Knoepfe, eigene Kacheln): fuer die bekannten wie im Spiel
 // (zpa orange, nxu1 pink, nxu2 gelb), sonst nach dem Namen aus den uebrigen (nie eine der Spielfarben).
-// Index passt zu .s7-own-0 … .s7-own-7 in app.css.
+// Index passt zu .s7-own-0 … .s7-own-11 in app.css.
 // Fuellung fast deckend und dazu ein dunkler, kraeftiger Rahmen (S7_OWNER_DARK), damit sich die Kacheln vom
 // bunten Kartenbild abheben; zpa (rot-orange) und nxu2 (reines Gelb) bewusst weiter auseinander als im Spiel.
-const S7_OWNER_COLORS = ['#ff5a1f', '#a33cc4', '#ff3d8b', '#ffd600', '#1e88e5', '#00a693', '#8d6e63', '#78909c', '#43a047', '#5e35b1'];
-const S7_OWNER_DARK = ['#6e1a00', '#3d0a4f', '#5c0030', '#5e4800', '#0b3c73', '#00453d', '#3e2723', '#263238', '#1b5e20', '#311b92'];
+const S7_OWNER_COLORS = ['#ff5a1f', '#a33cc4', '#ff3d8b', '#ffd600', '#1e88e5', '#00a693', '#8d6e63', '#78909c', '#43a047', '#5e35b1', '#4f5fe3', '#a4c639'];
+const S7_OWNER_DARK = ['#6e1a00', '#3d0a4f', '#5c0030', '#5e4800', '#0b3c73', '#00453d', '#3e2723', '#263238', '#1b5e20', '#311b92', '#1a237e', '#3f4f00'];
 function s7OwnerIndex(by) {
   const name = String(by || '').toLowerCase();
   // weitere Allianzen der Karte fest, damit sich Nachbarn unterscheiden (Zx7 blau, FkD tuerkis, IvX braun,
-  // Mads gruen, 1DVA violett wie im Spiel, soweit frei); unbekannte nach dem Namen
-  const known = { zpa: 0, wolf: 1, nxu1: 2, nxu2: 3, zx7: 4, fkd: 5, ivx: 6, mads: 8, '1dva': 9 };
+  // Mads gruen, 1DVA violett, CHuB koenigsblau, 6w9 gelbgruen wie im Spiel, soweit frei); unbekannte nach dem
+  // Namen aus 4 … 9 (die festen Farben 10, 11 bekommt keine andere)
+  const known = { zpa: 0, wolf: 1, nxu1: 2, nxu2: 3, zx7: 4, fkd: 5, ivx: 6, mads: 8, '1dva': 9, chub: 10, '6w9': 11 };
   if (name in known) return known[name];
   let h = 0;
   for (const ch of name) h = (h * 31 + ch.codePointAt(0)) >>> 0;
-  return 4 + h % (S7_OWNER_COLORS.length - 4);
+  return 4 + h % 6;
 }
 function s7OwnerColor(by) { return S7_OWNER_COLORS[s7OwnerIndex(by)]; }
 function s7OwnerDark(by) { return S7_OWNER_DARK[s7OwnerIndex(by)]; }

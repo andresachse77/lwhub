@@ -599,6 +599,37 @@ function s7FitSize(ctx, label, maxW, size) {
   return tw > maxW ? size * maxW / tw : size;
 }
 
+// Frueher gehaltene, inzwischen abgegebene Kachel: klein „7 ✓“ (Haken gruen) ueber der Mitte (x, y), bei mehreren
+// Einnahmen dahinter die Tage („7 ✓ 15., 19.“). dates = Einnahme-Tage 'YYYY-MM-DD'. Auch vom Editor benutzt.
+// left (Stunden, optional): Abklingzeit laeuft noch → „noch 41 h“ in Orange.
+const S7_RETAKE_DAYS = 3; // wie SEASON_RETAKE_DAYS im Server
+const S7_ABANDON_HOURS = 1; // Aufgeben dauert im Spiel 1 Stunde, erst dann ist die Kachel weg; die Abklingzeit kommt dazu
+// Reststunden bis wieder einnehmbar: Haken + 1 h Aufgeben + Abklingzeit. gone = { date: Abgabe-Tag, at: Zeitpunkt des Hakens (Unix-Sekunden, aeltere Haken ohne) },
+// gezaehlt ab jetzt bzw. bei einem spaeteren Tag ab dessen Beginn. 0 = wieder einnehmbar.
+// Haken ohne Zeitpunkt (vor 19.12.2026): 19:00 am Abgabe-Tag (abgegeben wird meist kurz vor 19 Uhr).
+function s7RetakeLeft(gone, viewDate) {
+  if (!gone) return 0;
+  const from = gone.at ? gone.at * 1000 : new Date(gone.date + 'T19:00:00').getTime();
+  const ref = Math.max(Date.now(), new Date(viewDate + 'T00:00:00').getTime());
+  const left = from + (S7_ABANDON_HOURS + S7_RETAKE_DAYS * 24) * 3600000 - ref;
+  return left > 0 ? Math.ceil(left / 3600000) : 0;
+}
+function s7DrawBeen(ctx, x, y, size, nr, dates, left) {
+  const parts = [[String(nr ?? '?'), '#222'], [' ✓', '#1b8a4f']];
+  if (dates.length > 1) parts.push([' ' + dates.map((d) => `${Number(d.slice(8))}.`).join(', '), '#222']);
+  if (left > 0) parts.push([' ' + trf('noch {h} h', { h: left }), '#c25e00']);
+  ctx.save();
+  ctx.font = `700 ${Math.round(size)}px Inter, Arial, sans-serif`;
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.lineWidth = size * 0.22; ctx.strokeStyle = '#fff'; ctx.lineJoin = 'round';
+  let cx = x - parts.reduce((s, [t]) => s + ctx.measureText(t).width, 0) / 2;
+  for (const [t, color] of parts) {
+    ctx.strokeText(t, cx, y); ctx.fillStyle = color; ctx.fillText(t, cx, y);
+    cx += ctx.measureText(t).width;
+  }
+  ctx.restore();
+}
+
 // Haelt laut Ist-Stand eine andere Allianz die Kachel (nicht nur beantragt)?
 function s7ForeignAt(plan, t, tile) {
   if (!tile) return false;
@@ -646,6 +677,29 @@ function s7DrawOverviewDay(ctx, plan, idx, W, H, m) {
     const w = (o.t === 's' ? m.sh_w : m.city) * W, h = (o.t === 's' ? m.sh_h : m.city) * W;
     box(o.x * W, o.y * H, w, h, s7OwnerColor(o.by) + 'e6', s7OwnerDark(o.by), lw * 1.8);
     text(String(o.by).slice(0, 6), o.x * W, o.y * H, h * (o.t === 's' ? 0.42 : 0.3), s7OwnerDark(o.by));
+  }
+  // frueher gehalten, jetzt abgegeben: klein „Nr ✓“ ueber der Kachel (heutige Abgaben zeigt der graue Kasten)
+  const been = new Map(); const goneAt = new Map(); // goneAt: letzter Abgabe-Haken (Tag, Zeitpunkt) je Kachel
+  plan.days.slice(0, idx + 1).forEach((d) => {
+    for (const r of d.release || []) if (r.done && r.tile) goneAt.set('s' + key(r.tile), { date: d.date, at: r.at });
+    for (const c of d.cities_return_items || []) if (c.done && c.tile) goneAt.set('c' + key(c.tile), { date: d.date, at: c.at });
+  });
+  plan.days.slice(0, idx).forEach((d) => {
+    for (const [t, list] of [['s', d.strongholds], ['c', d.cities]]) {
+      for (const o of list || []) {
+        if (!o.tile || o.x == null) continue;
+        const k = t + key(o.tile);
+        if (!been.has(k)) been.set(k, { o, t, dates: [] });
+        been.get(k).dates.push(d.date);
+      }
+    }
+  });
+  for (const r of day.release || []) if (!(r.done && s7ForeignAt(plan, 's', r.tile))) been.delete('s' + key(r.tile || []));
+  for (const c of day.cities_return_items || []) been.delete('c' + key(c.tile || []));
+  for (const [k, { o, t, dates }] of been) {
+    if (mine.has(k)) continue;
+    const h = t === 's' ? m.sh_h * W : m.city * W;
+    s7DrawBeen(ctx, o.x * W, o.y * H - h * 0.85, h * 0.42, o.nr, dates, s7RetakeLeft(goneAt.get(k), day.date));
   }
   // spaetere Ziele: klein mit Nummer und Tag
   const seen = new Set();

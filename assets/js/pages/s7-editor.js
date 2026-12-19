@@ -30,6 +30,11 @@ function s7EdNormalize(model) {
     const r = new Set((d.release || []).map((x) => s7EdKey(x.t))); const dr = new Set((d.drops || []).map(s7EdKey));
     d.released = (d.released || []).filter((x) => r.has(s7EdKey(x)));
     d.dropped = (d.dropped || []).filter((x) => dr.has(s7EdKey(x)));
+    // Zeitpunkt des Abgabe-Hakens ({ "s1,2": Unix-Sekunden, "c3,4": … }) fuer den Abklingzeit-Timer
+    const ok = new Set([...d.released.map((x) => 's' + s7EdKey(x)), ...d.dropped.map((x) => 'c' + s7EdKey(x))]);
+    const at = {};
+    for (const [k, v] of Object.entries(d.gone_at && !Array.isArray(d.gone_at) ? d.gone_at : {})) if (ok.has(k) && Number(v) > 0) at[k] = Math.floor(Number(v));
+    if (Object.keys(at).length) d.gone_at = at; else delete d.gone_at;
     // Empfaenger zurueckgegebener Staedte ({ "i,j": Name }): nur fuer Staedte, die an dem Tag zurueckgehen
     const to = {};
     for (const [k, v] of Object.entries(d.drops_to && !Array.isArray(d.drops_to) ? d.drops_to : {})) if (dr.has(k) && v && String(v).toLowerCase() !== 'frei') to[k] = v;
@@ -249,6 +254,19 @@ function s7EdDrawMap() {
     for (const t of d.takes) if (!laterSh.has(s7EdKey(t))) laterSh.set(s7EdKey(t), k);
     for (const t of d.cities) if (!laterCity.has(s7EdKey(t))) laterCity.set(s7EdKey(t), k);
   });
+  // frueher gehalten (Einnahme vor diesem Tag) → Einnahme-Tage, fuer „Nr ✓“ ueber abgegebenen Kacheln
+  const beenSh = new Map(); const beenCity = new Map();
+  const goneSh = new Map(); const goneCity = new Map(); // letzter Abgabe-Haken (Tag, Zeitpunkt) → Timer
+  s7Ed.model.days.forEach((d, k) => {
+    if (k > i) return;
+    for (const t of d.released || []) goneSh.set(s7EdKey(t), { date: d.date, at: d.gone_at?.['s' + s7EdKey(t)] });
+    for (const t of d.dropped || []) goneCity.set(s7EdKey(t), { date: d.date, at: d.gone_at?.['c' + s7EdKey(t)] });
+    if (k === i) return;
+    for (const [list, map] of [[d.takes, beenSh], [d.cities, beenCity]]) {
+      for (const t of list) map.set(s7EdKey(t), [...(map.get(s7EdKey(t)) || []), d.date]);
+    }
+  });
+  const freeAt = (gone, k) => s7RetakeLeft(gone.get(k), day.date); // Reststunden Abklingzeit
   const lw = W * 0.004;
   const rect = (x, y, w, h, fill, stroke, width, dash) => {
     ctx.save(); ctx.setLineDash(dash || []);
@@ -284,6 +302,7 @@ function s7EdDrawMap() {
       } else {
         if (st?.state === 'no') rect(x, y, w, h, 'rgba(0,0,0,0.35)', null);
         if (laterSh.has(k)) text(`${nr} · ${s7EdLabel(s7Ed.model.days[laterSh.get(k)].date).split(' ')[1]}`, x, y + h * 0.3, h * 0.32, S7_ED_DAY_COLORS[laterSh.get(k) % S7_ED_DAY_COLORS.length]);
+        if (beenSh.has(k)) s7DrawBeen(ctx, x, y - h * 0.3, h * 0.34, nr, beenSh.get(k), freeAt(goneSh, k));
       }
     } else {
       const s = m.city * W;
@@ -299,8 +318,9 @@ function s7EdDrawMap() {
       } else if (b.cities.has(k)) {
         rect(x, y, s, s, s7OwnColor() + 'e6', s7OwnDark(), lw * 2.2);
         text(String(no), x, y, s * 0.45, '#222');
-      } else if (laterCity.has(k)) {
-        text(`${no || ''}`, x, y + s * 0.3, s * 0.3, S7_ED_DAY_COLORS[laterCity.get(k) % S7_ED_DAY_COLORS.length]);
+      } else {
+        if (laterCity.has(k)) text(`${no || ''}`, x, y + s * 0.3, s * 0.3, S7_ED_DAY_COLORS[laterCity.get(k) % S7_ED_DAY_COLORS.length]);
+        if (beenCity.has(k)) s7DrawBeen(ctx, x, y - s * 0.3, s * 0.28, no, beenCity.get(k), freeAt(goneCity, k));
       }
     }
   }
@@ -366,7 +386,16 @@ function s7EdToggleDone(i, kind, k) {
   if (!t) return;
   const n = d[list].findIndex((x) => s7EdKey(x) === s7EdKey(t));
   if (n >= 0) d[list].splice(n, 1); else d[list].push(t);
+  s7EdStampGone(d, list, t, n < 0);
   s7EdChanged();
+}
+
+// Abgabe-Haken: Zeitpunkt merken (gone_at) bzw. beim Zuruecknehmen loeschen
+function s7EdStampGone(d, list, t, on) {
+  const pre = list === 'released' ? 's' : list === 'dropped' ? 'c' : null;
+  if (!pre) return;
+  d.gone_at = d.gone_at && !Array.isArray(d.gone_at) ? d.gone_at : {};
+  if (on) d.gone_at[pre + s7EdKey(t)] = Math.floor(Date.now() / 1000); else delete d.gone_at[pre + s7EdKey(t)];
 }
 window.s7EdToggleDone = s7EdToggleDone;
 
@@ -586,6 +615,7 @@ async function s7QuickDone(planId, date, kind, nr) {
   if (!day) return;
   const n = day[list].findIndex((x) => s7EdKey(x) === s7EdKey(entry.tile));
   if (n >= 0) day[list].splice(n, 1); else day[list].push(entry.tile);
+  s7EdStampGone(day, list, entry.tile, n < 0);
   try {
     await s7EdPost('/s7-plan/save', { plan: planId, title: plan.title, model }); // Haken = eigener Ist-Stand (Server)
     toast(n >= 0 ? tr('Zurückgenommen') : tr('✓ als erledigt bestätigt'), 'ok');

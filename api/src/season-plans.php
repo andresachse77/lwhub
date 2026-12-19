@@ -170,18 +170,26 @@ function seasonCleanModel(mixed $model): array {
             $t = array_map('intval', explode(',', (string)$k));
             if ($v !== '' && strcasecmp($v, 'frei') !== 0 && count($t) === 2 && in_array($t, $drops, true)) $dropsTo[$t[0] . ',' . $t[1]] = $v;
         }
+        $released = $done('released', array_map(static fn($r) => $r['t'], $release), 0);
+        $dropped = $done('dropped', $drops, 1);
+        // Zeitpunkt des Abgabe-Hakens (Unix-Sekunden) je "s<a>,<b>" / "c<i>,<j>": Timer der Abklingzeit
+        $okAt = array_merge(array_map(static fn($t) => 's' . $t[0] . ',' . $t[1], $released), array_map(static fn($t) => 'c' . $t[0] . ',' . $t[1], $dropped));
+        $goneAt = [];
+        foreach ((array)($d['gone_at'] ?? []) as $k => $v) {
+            if (in_array((string)$k, $okAt, true) && is_numeric($v) && $v > 1700000000 && $v < 4102444800) $goneAt[(string)$k] = (int)$v;
+        }
         $days[] = [
             'date'    => $date,
             'done'    => $done('done', $takes, 0),
             'done_cities' => $done('done_cities', $cityTakes, 1),
             // bestaetigte Abgaben: nur Kacheln, die an diesem Tag auch abgegeben bzw. zurueckgegeben werden
-            'released' => $done('released', array_map(static fn($r) => $r['t'], $release), 0),
-            'dropped' => $done('dropped', $drops, 1),
+            'released' => $released,
+            'dropped' => $dropped,
             'takes'   => array_map(static fn($t) => $pt($t, 0, 12), array_values((array)($d['takes'] ?? []))),
             'cities'  => array_map(static fn($t) => $pt($t, 1, 12), array_values((array)($d['cities'] ?? []))),
             'release' => $release,
             'drops'   => $drops,
-        ] + ($dropsTo ? ['drops_to' => $dropsTo] : []);
+        ] + ($dropsTo ? ['drops_to' => $dropsTo] : []) + ($goneAt ? ['gone_at' => $goneAt] : []);
         if (count($days) > 120) throw new InvalidArgumentException('Zu viele Tage');
     }
     usort($days, static fn($a, $b) => strcmp($a['date'], $b['date']));
@@ -300,11 +308,13 @@ function seasonBuildDays(array $model, array $crop, ?array $actual = null, int $
                 'first_by' => seasonFirstBy(seasonCityLevel($c[0], $c[1])), 'xy' => seasonGameXY($c[0] - 0.5, $c[1] - 0.5)]
                 + seasonCityPos($crop, $c[0], $c[1]), $d['cities']),
             'release' => array_map(static fn($r) => ['nr' => $order[$key($r['t'])] ?? 0, 'to' => $r['to'], 'tile' => $r['t'],
-                'done' => in_array($r['t'], $d['released'] ?? [], true)] + seasonShPos($crop, $r['t'][0], $r['t'][1]), $d['release']),
+                'done' => in_array($r['t'], $d['released'] ?? [], true), 'at' => $d['gone_at']['s' . $key($r['t'])] ?? null]
+                + seasonShPos($crop, $r['t'][0], $r['t'][1]), $d['release']),
             'cities_return' => array_map(static fn($c) => $cityNo[$key($c)] ?? 0, $d['drops']),
             // dieselben Staedte mit Kachel und Bestaetigung (fuer den Knopf „abgegeben“)
             'cities_return_items' => array_map(static fn($c) => ['nr' => $cityNo[$key($c)] ?? 0, 'tile' => $c,
-                'to' => $d['drops_to'][$key($c)] ?? 'frei', 'done' => in_array($c, $d['dropped'] ?? [], true)], $d['drops']),
+                'to' => $d['drops_to'][$key($c)] ?? 'frei', 'done' => in_array($c, $d['dropped'] ?? [], true),
+                'at' => $d['gone_at']['c' . $key($c)] ?? null], $d['drops']),
             'held' => count($held), 'max' => $cap, 'city_count' => count($cities),
             'warnings' => array_values(array_unique($warn)),
         ];

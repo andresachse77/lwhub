@@ -599,9 +599,9 @@ function s7FitSize(ctx, label, maxW, size) {
   return tw > maxW ? size * maxW / tw : size;
 }
 
-// Frueher gehaltene, inzwischen abgegebene Kachel: klein „7 ✓“ (Haken gruen) ueber der Mitte (x, y), bei mehreren
-// Einnahmen dahinter die Tage („7 ✓ 15., 19.“). dates = Einnahme-Tage 'YYYY-MM-DD'. Auch vom Editor benutzt.
-// left (Stunden, optional): Abklingzeit laeuft noch → „noch 41 h“ in Orange.
+// Frueher gehaltene, inzwischen abgegebene Kachel: klein „7✓“ (Haken gruen) ueber der Mitte (x, y), bei mehreren
+// Einnahmen dahinter die Tage („7✓15.,19.“). dates = Einnahme-Tage 'YYYY-MM-DD'. Auch vom Editor benutzt.
+// left (Stunden, optional): Abklingzeit laeuft noch → „41h“ in Orange.
 const S7_RETAKE_DAYS = 3; // wie SEASON_RETAKE_DAYS im Server
 const S7_ABANDON_HOURS = 1; // Aufgeben dauert im Spiel 1 Stunde, erst dann ist die Kachel weg; die Abklingzeit kommt dazu
 // Reststunden bis wieder einnehmbar: Haken + 1 h Aufgeben + Abklingzeit. gone = { date: Abgabe-Tag, at: Zeitpunkt des Hakens (Unix-Sekunden, aeltere Haken ohne) },
@@ -614,12 +614,16 @@ function s7RetakeLeft(gone, viewDate) {
   const left = from + (S7_ABANDON_HOURS + S7_RETAKE_DAYS * 24) * 3600000 - ref;
   return left > 0 ? Math.ceil(left / 3600000) : 0;
 }
-function s7DrawBeen(ctx, x, y, size, nr, dates, left) {
-  const parts = [[String(nr ?? '?'), '#222'], [' ✓', '#1b8a4f']];
-  if (dates.length > 1) parts.push([' ' + dates.map((d) => `${Number(d.slice(8))}.`).join(', '), '#222']);
-  if (left > 0) parts.push([' ' + trf('noch {h} h', { h: left }), '#c25e00']);
+// Kompakt („4✓52h“, „4✓15.,17. 52h“) und hoechstens maxW breit (Kachelbreite): die Schrift wird dafuer kleiner,
+// damit nichts auf Nachbarkacheln ragt und trotzdem alles dasteht.
+function s7DrawBeen(ctx, x, y, size, nr, dates, left, maxW) {
+  const parts = [[String(nr ?? '?'), '#222'], ['✓', '#1b8a4f']];
+  if (dates.length > 1) parts.push([dates.map((d) => `${Number(d.slice(8))}.`).join(','), '#222']);
+  if (left > 0) parts.push([`${dates.length > 1 ? ' ' : ''}${left}h`, '#c25e00']);
   ctx.save();
   ctx.font = `700 ${Math.round(size)}px Inter, Arial, sans-serif`;
+  const full = parts.reduce((s, [t]) => s + ctx.measureText(t).width, 0);
+  if (maxW && full > maxW) { size *= maxW / full; ctx.font = `700 ${Math.round(size)}px Inter, Arial, sans-serif`; }
   ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   ctx.lineWidth = size * 0.22; ctx.strokeStyle = '#fff'; ctx.lineJoin = 'round';
   let cx = x - parts.reduce((s, [t]) => s + ctx.measureText(t).width, 0) / 2;
@@ -699,7 +703,8 @@ function s7DrawOverviewDay(ctx, plan, idx, W, H, m) {
   for (const [k, { o, t, dates }] of been) {
     if (mine.has(k)) continue;
     const h = t === 's' ? m.sh_h * W : m.city * W;
-    s7DrawBeen(ctx, o.x * W, o.y * H - h * 0.85, h * 0.42, o.nr, dates, s7RetakeLeft(goneAt.get(k), day.date));
+    const tw = (t === 's' ? m.sh_w : m.city) * W;
+    s7DrawBeen(ctx, o.x * W, o.y * H - h * 0.85, h * 0.42, o.nr, dates, s7RetakeLeft(goneAt.get(k), day.date), tw * 0.95);
   }
   // spaetere Ziele: klein mit Nummer und Tag
   const seen = new Set();

@@ -187,7 +187,7 @@ function s7EdRender() {
       <div class="s7-day-head">
         <span class="s7-day-label">${escHtml(s7EdLabel(d.date))}</span>
         <input class="s7-input s7-ed-date" type="date" value="${escHtml(d.date)}" data-on-change="s7EdSetDate" data-args-change="${lwArgs(i, LW_VALUE)}" data-stop="click">
-        <span class="s7-held${b.held.size > b.cap ? ' s7-held-over' : ''}" title="${escHtml(tr('Strongholds gehalten / maximal'))}">${b.held.size}/${b.cap} · 🏙 ${b.cities.size}</span>
+        ${s7HeldBadge(b.held.size, b.cap, b.cities.size)}
         <button type="button" class="s7-ed-x" title="${escHtml(tr('Tag löschen'))}" data-action="s7EdDeleteDay" data-args="${lwArgs(i)}" data-stop="click">🗑</button>
       </div>
       <div class="s7-ed-dayacts">

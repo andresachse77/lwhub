@@ -381,12 +381,20 @@ function s7TodayIndex(days, today) {
 }
 
 // pick = { plan, idx }: Zeile antippen zeigt den Tag auf der Uebersichtskarte (wie der aktive Tag im Editor)
+// Bestand eines Tages: „🏙 5/8 · ⛏ 8/8“ (Staedte / Bergbaustuetzpunkte, je gehalten / maximal), Ueberzahl rot
+const S7_MAX_CITIES = 8; // wie SEASON_MAX_CITIES im Server
+function s7HeldBadge(held, cap, cities) {
+  const part = (icon, n, max, title) => `<span class="s7-held-part${n > max ? ' s7-held-over' : ''}" title="${escHtml(title)}">${icon} ${escHtml(n)}/${escHtml(max)}</span>`;
+  const city = cities != null ? part('🏙', cities, S7_MAX_CITIES, tr('Städte gehalten / maximal')) + ' · ' : '';
+  return `<span class="s7-held">${city}${part('⛏', held, cap, tr('Bergbaustützpunkte gehalten / maximal'))}</span>`;
+}
+
 function s7DayRowHtml(day, today, planId, pick) {
   const picked = pick && s7PickedDay[pick.plan] === pick.idx;
   const cls = (day.date === today ? ' is-today' : day.date < today ? ' is-past' : '') + (pick ? ' is-pickable' : '') + (picked ? ' is-active' : '')
     + (s7DayClosed(day, today) && !picked ? ' s7-past-hidden' : '');
   const act = pick ? ` data-action="s7PickDay" data-args="${lwArgs(pick.plan, pick.idx, LW_EVENT)}" title="${escHtml(tr('Antippen: diesen Tag auf der Karte zeigen'))}"` : '';
-  const held = day.held != null && day.max != null ? `<span class="s7-held" title="${escHtml(tr('Strongholds gehalten / maximal'))}">${escHtml(day.held)}/${escHtml(day.max)}</span>` : '';
+  const held = day.held != null && day.max != null ? s7HeldBadge(day.held, day.max, day.city_count) : '';
   return `<li class="s7-day${cls}"${act}>
     <div class="s7-day-head"><span class="s7-day-label">${s7WeekdayLabel(day)}</span> <span class="s7-date">${escHtml(s7FormatDate(day.date))}</span>${held}</div>
     <div class="s7-chips">${s7Chips(day, planId) || `<span class="s7-summary">${escHtml(day.summary || '')}</span>`}</div>

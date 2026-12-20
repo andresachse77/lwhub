@@ -4,7 +4,12 @@ declare(strict_types=1);
 function handleGetArchivedPlayers(PDO $pdo, string $discordId): never {
     if ($discordId === '') jsonOut(401, ['error' => 'Discord-ID fehlt']);
     $alliance = trim($_GET['alliance'] ?? '');
-    requireR5($pdo, $discordId, $alliance !== '' ? $alliance : null);
+    $me = requireR5($pdo, $discordId, $alliance !== '' ? $alliance : null);
+    // ohne Allianz alle Archive nur fuer Betreiber, ein R5 sieht dann sein eigenes
+    if ($alliance === '' && !isLocalRequest() && !isSiteAdmin($pdo, resolveCallerId($pdo, '', $discordId, 'r5')['id'])) {
+        $alliance = (string)($me['alliance'] ?? '');
+        if ($alliance === '') jsonOut(403, ['error' => 'Kein Zugriff']);
+    }
     ensureArchiveTables($pdo);
 
     if ($alliance !== '') {

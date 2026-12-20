@@ -61,6 +61,8 @@ function handleTabHtml(PDO $pdo, string $alliance): never {
     }
 
     $partialsDir = __DIR__ . '/../partials/';
+    // Betreiber sieht im Admin alle Allianzen und die Betreiber-Verwaltung, ein R5 nur seine eigene (admin-pages.php)
+    $lwOperator = isLocalRequest() || isSiteAdmin($pdo, $discordId);
 
     ob_start();
     include $partialsDir . $section . '-tab-btns.php';
@@ -548,6 +550,8 @@ function handleTransferPlayer(PDO $pdo, string $fromAlliance, string $nameEncode
     $toAlliance = trim($body['to_alliance'] ?? '');
     if ($toAlliance === '') jsonOut(400, ['error' => 'Ziel-Allianz fehlt']);
     if ($toAlliance === $fromAlliance) jsonOut(400, ['error' => 'Spieler ist bereits in dieser Allianz']);
+    // auch in der Ziel-Allianz R5 (oder Betreiber): sonst schiebt ein R5 einen eigenen Char als R5 in eine fremde Allianz
+    requireR5($pdo, $discordId, $toAlliance);
 
     $aStmt = $pdo->prepare("SELECT 1 FROM alliances WHERE alliance = ? LIMIT 1");
     $aStmt->execute([$toAlliance]);

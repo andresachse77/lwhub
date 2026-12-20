@@ -431,9 +431,20 @@ function isSiteAdmin(PDO $pdo, string $discordId): bool {
 }
 
 /**
+ * Nur Betreiber (site_admins): allianzuebergreifende Verwaltung (Allianzen anlegen/aendern, Betreiber vergeben).
+ * Ein R5 einer anderen Allianz (z. B. der befreundeten 1DVA) darf das nicht. Lokal wie requireR5 frei.
+ */
+function requireSiteAdmin(PDO $pdo, string $discordId): void {
+    if (isLocalRequest()) return;
+    $discordId = resolveCallerId($pdo, '', $discordId, 'r5')['id'];
+    if ($discordId === '') jsonOut(401, ['error' => 'Discord-ID fehlt']);
+    if (!isSiteAdmin($pdo, $discordId)) jsonOut(403, ['error' => 'Kein Zugriff – nur Betreiber dürfen das']);
+}
+
+/**
  * R5 ohne Ehrenrolle oder Site-Admin. Mit $alliance muss der R5 zu dieser Allianz gehoeren (Aktionen
- * innerhalb einer Allianz); ohne $alliance genuegt R5 irgendeiner Allianz (allianzuebergreifende
- * Verwaltung: Allianzen, Admins). Die ID kommt aus dem geprueften Token, falls vorhanden.
+ * innerhalb einer Allianz); ohne $alliance genuegt R5 irgendeiner Allianz – dann nur Lesen der eigenen
+ * Daten, allianzuebergreifendes Aendern immer mit requireSiteAdmin. Die ID kommt aus dem geprueften Token, falls vorhanden.
  */
 function requireR5(PDO $pdo, string $discordId, ?string $alliance = null): array {
     // Local dev-server: bypass auth entirely

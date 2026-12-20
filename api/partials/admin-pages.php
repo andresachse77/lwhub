@@ -1,13 +1,15 @@
 <?php // Admin-Seite und Admin-Dialoge – nur nach verifiziertem Rank 5 ausgeliefert (members.php, handleTabHtml) ?>
 <!-- ═══ ADMIN PAGE ═══ -->
-<div class="page" id="page-a">
+<div class="page" id="page-a" data-operator="<?= !empty($lwOperator) ? '1' : '0' ?>">
   <div class="admin-wrap">
     <div class="admin-nav">
       <button class="admin-nav-tab active" data-action="adminShowTab" data-args='["alliances",{"$":"el"}]'>Allianzen</button>
       <button class="admin-nav-tab" data-action="adminShowTab" data-args='["archive",{"$":"el"}]'>Archiv</button>
       <button class="admin-nav-tab" data-action="adminShowTab" data-args='["transfer",{"$":"el"}]'>Transfer</button>
       <button class="admin-nav-tab" data-action="adminShowTab" data-args='["merge",{"$":"el"}]'>Zusammenführen</button>
+<?php if (!empty($lwOperator)): ?>
       <button class="admin-nav-tab" data-action="adminShowTab" data-args='["admins",{"$":"el"}]'>Admins</button>
+<?php endif; ?>
       <button class="admin-nav-tab" data-action="adminShowTab" data-args='["tokens",{"$":"el"}]'>API-Tokens</button>
       <button class="admin-nav-tab" data-action="adminShowTab" data-args='["errors",{"$":"el"}]'>Fehler</button>
     </div>
@@ -19,7 +21,9 @@
           <div class="section-title">Allianzen</div>
           <div class="section-sub">Kurznamen und Titel verwalten. Beim Umbenennen des Kürzels werden alle Spieler-Daten migriert.</div>
         </div>
+<?php if (!empty($lwOperator)): ?>
         <button class="btn btn-gold" data-action="openCreateAlliance">+ Neue Allianz</button>
+<?php endif; ?>
       </div>
       <div class="alliance-list" id="alliance-list"><div class="empty">Lade …</div></div>
     </div>
@@ -102,6 +106,7 @@
       </div>
     </div>
 
+<?php if (!empty($lwOperator)): ?>
     <!-- Admins -->
     <div class="admin-page" id="admin-section-admins">
       <div class="section-head">
@@ -121,6 +126,7 @@
       </div>
     </div>
 
+<?php endif; ?>
     <!-- Fehler aus dem Browser (core/errlog.js, api/src/client-errors.php) -->
     <div class="admin-page" id="admin-section-errors">
       <div class="section-head">

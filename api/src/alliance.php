@@ -254,7 +254,7 @@ function handleCreateAlliance(PDO $pdo, array $body): never {
     try { $discordId = normalizeDiscordId($body['discord_id'] ?? ''); }
     catch (\InvalidArgumentException $e) { jsonOut(400, ['error' => $e->getMessage()]); }
     if ($discordId === '') jsonOut(401, ['error' => 'Discord-ID fehlt']);
-    requireR5($pdo, $discordId);
+    requireSiteAdmin($pdo, $discordId);
 
     $shortName = trim($body['short_name'] ?? '');
     if ($shortName === '' || strlen($shortName) > 50) jsonOut(400, ['error' => 'Kürzel fehlt oder zu lang (max 50)']);
@@ -284,7 +284,7 @@ function handleUpdateAlliance(PDO $pdo, string $oldShortEncoded, array $body): n
     try { $discordId = normalizeDiscordId($body['discord_id'] ?? ''); }
     catch (\InvalidArgumentException $e) { jsonOut(400, ['error' => $e->getMessage()]); }
     if ($discordId === '') jsonOut(401, ['error' => 'Discord-ID fehlt']);
-    requireR5($pdo, $discordId);
+    requireSiteAdmin($pdo, $discordId);
 
     ensureAlliancesTable($pdo);
     $stmt = $pdo->prepare("SELECT alliance AS short_name, alliance_name AS title, accepts_requests FROM alliances WHERE alliance = ?");

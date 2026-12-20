@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 function handleGetAdmins(PDO $pdo, string $discordId): never {
     if ($discordId === '') jsonOut(401, ['error' => 'Discord-ID fehlt']);
-    requireR5($pdo, $discordId);
+    requireSiteAdmin($pdo, $discordId);
     ensureSiteAdminsTable($pdo);
 
     // discord_profile_cache hat eine Zeile je Allianz: ein JOIN zeigte Admins in mehreren Allianzen
@@ -57,7 +57,7 @@ function handleGrantAdmin(PDO $pdo, array $body): never {
     try { $discordId = normalizeDiscordId($body['discord_id'] ?? ''); }
     catch (\InvalidArgumentException $e) { jsonOut(400, ['error' => $e->getMessage()]); }
     if ($discordId === '') jsonOut(401, ['error' => 'Discord-ID fehlt']);
-    requireR5($pdo, $discordId);
+    requireSiteAdmin($pdo, $discordId);
     ensureSiteAdminsTable($pdo);
 
     $note = trim($body['note'] ?? '');
@@ -105,7 +105,7 @@ function handleRevokeAdmin(PDO $pdo, string $targetEncoded, array $body): never 
     try { $discordId = normalizeDiscordId($body['discord_id'] ?? ''); }
     catch (\InvalidArgumentException $e) { jsonOut(400, ['error' => $e->getMessage()]); }
     if ($discordId === '') jsonOut(401, ['error' => 'Discord-ID fehlt']);
-    requireR5($pdo, $discordId);
+    requireSiteAdmin($pdo, $discordId);
     ensureSiteAdminsTable($pdo);
 
     $target = urldecode($targetEncoded);

@@ -16,12 +16,23 @@ function adminRankKey(r) {
   return [1, 2, 3, 4, 5].includes(Number(r)) ? Number(r) : 0;
 }
 
+// Betreiber (site_admins) sieht alle Allianzen, ein R5 nur die eigene (data-operator, api/partials/admin-pages.php).
+// Der Server prueft das ebenso (requireSiteAdmin, requireR5 mit Allianz); hier geht es nur um die Anzeige.
+function adminIsOperator() {
+  return document.getElementById('page-a')?.dataset.operator === '1';
+}
+function adminVisibleAlliances(list) {
+  if (adminIsOperator()) return list;
+  const own = String(getEffectiveAllianceForApi() || '').toLowerCase();
+  return list.filter((a) => String(a.short_name).toLowerCase() === own);
+}
+
 async function adminInitPage() {
   if (adminLoaded) return;
   adminLoaded = true;
   await loadAlliances();
   loadArchive();
-  loadAdmins();
+  if (adminIsOperator()) loadAdmins();
 }
 
 function adminShowTab(name, btn) {
@@ -40,7 +51,7 @@ function adminShowTab(name, btn) {
 async function loadAlliances() {
   try {
     const data = await adminApi('/alliances');
-    _adminAlliances = data.alliances || [];
+    _adminAlliances = adminVisibleAlliances(data.alliances || []);
     renderAllianceList();
     const sel = document.getElementById('archive-alliance-filter');
     if (sel) {
@@ -70,7 +81,7 @@ function renderAllianceList() {
           : '<span class="adm-req-closed">Anfragen geschlossen</span>'}
         <div class="alliance-actions">
           <button class="btn btn-ghost btn-sm" data-action="openAllianceFeatures" data-args="${lwArgs(a.short_name)}">Features</button>
-          <button class="btn btn-ghost btn-sm" data-action="openEditAlliance" data-args="${lwArgs(a.short_name, a.title || '', a.accepts_requests ? 1 : 0)}">Bearbeiten</button>
+          ${adminIsOperator() ? `<button class="btn btn-ghost btn-sm" data-action="openEditAlliance" data-args="${lwArgs(a.short_name, a.title || '', a.accepts_requests ? 1 : 0)}">Bearbeiten</button>` : ''}
         </div>
       </div>
     </div>
@@ -174,8 +185,10 @@ async function restorePlayer(archiveId, name) {
 async function loadTransferAlliances() {
   try {
     const data = await adminApi('/alliances');
-    const alliances = data.alliances || [];
+    const all = data.alliances || [];
     ['transfer-from', 'transfer-to'].forEach(id => {
+      // abgeben nur aus der eigenen Allianz; Ziel: der Server verlangt dort ebenfalls R5 (oder Betreiber)
+      const alliances = id === 'transfer-from' ? adminVisibleAlliances(all) : all;
       const el = document.getElementById(id);
       if (!el) return;
       const current = el.value;
@@ -232,7 +245,7 @@ async function loadMergeAlliances() {
     if (!el) return;
     const current = el.value;
     el.innerHTML = '<option value="">– wählen –</option>' +
-      (data.alliances || []).map(a => `<option value="${escHtml(a.short_name)}">${escHtml(a.short_name)}</option>`).join('');
+      adminVisibleAlliances(data.alliances || []).map(a => `<option value="${escHtml(a.short_name)}">${escHtml(a.short_name)}</option>`).join('');
     if (current) el.value = current;
   } catch (_) {}
 }

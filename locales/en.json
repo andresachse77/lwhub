@@ -915,7 +915,7 @@
     "s_s7_beantragt": "claimed",
     "s_s7_act_stand_t_s_c": "As of {t} · {s} strongholds · {c} cities",
     "s_s7_act_noch_nicht_eingetragen": "No tiles of other alliances entered yet.",
-    "s_s7_act_hint": "Only tiles of other alliances go here. What we hold comes from the checkmarks in the plan (done); what Nxu1 or Nxu2 has checked shows up automatically with its name. Saves right away and applies to Nxu1 and Nxu2 and all plans: map and warnings use it from today.",
+    "s_s7_act_hint": "Only tiles of other alliances go here. What we hold comes from the checkmarks in the plan (done); what linked alliances (Nxu1, Nxu2, 1DVA) have checked shows up automatically with their name. Saves right away and applies to all plans (shared by Nxu1 and Nxu2): map and warnings use it from today.",
     "s_s7_act_aus_haken_uebernehmen": "Take over from ticks",
     "s_s7_act_alles_leeren": "Clear all",
     "s_s7_act_ganze_karte": "Whole map",

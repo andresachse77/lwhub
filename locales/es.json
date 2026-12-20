@@ -906,7 +906,7 @@
     "s_s7_beantragt": "solicitado",
     "s_s7_act_stand_t_s_c": "Estado {t} · {s} fortalezas · {c} ciudades",
     "s_s7_act_noch_nicht_eingetragen": "Aún no hay casillas de otras alianzas.",
-    "s_s7_act_hint": "Aquí solo van casillas de otras alianzas. Lo que tenemos sale de las marcas del plan (hecho); lo que Nxu1 o Nxu2 ha marcado aparece solo con su nombre. Se guarda al instante y vale para Nxu1, Nxu2 y todos los planes: mapa y avisos lo usan desde hoy.",
+    "s_s7_act_hint": "Aquí solo van casillas de otras alianzas. Lo que tenemos sale de las marcas del plan (hecho); lo que han marcado las alianzas vinculadas (Nxu1, Nxu2, 1DVA) aparece solo con su nombre. Se guarda al instante y vale para todos los planes (compartido por Nxu1 y Nxu2): mapa y avisos lo usan desde hoy.",
     "s_s7_act_aus_haken_uebernehmen": "Tomar de las marcas",
     "s_s7_act_alles_leeren": "Vaciar todo",
     "s_s7_act_ganze_karte": "Mapa completo",

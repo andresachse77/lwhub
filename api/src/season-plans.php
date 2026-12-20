@@ -512,7 +512,8 @@ function seasonPlanOwned(array $plan, ?int $idx, string $today, bool $withTiles 
 // Ist-Stand tragen R4/R5 nur Kacheln anderer Allianzen ein (ZpA, Wolf …, pages/s7-editor.js). Alle Allianzen mit
 // einem Plan in api/data/s7/*.json spielen dieselbe Karte (nxu1, nxu2): fuer sie stehen die fremden Kacheln einmal
 // gemeinsam (alliance = SEASON_SHARED_KEY), und was die andere davon abgehakt hat, erscheint als fremde Kachel mit
-// ihrem Namen. Gilt fuer alle Plaene (Hauptplan und Planspiele): Karte und Warnungen rechnen ab dem aktuellen Tag
+// ihrem Namen. Befreundete Allianzen (map.json friends, z. B. 1dva) haben einen eigenen Plan und eigene fremde Kacheln,
+// ihre Haken und die der Karten-Allianzen sehen sie aber gegenseitig (wie bei nxu1/nxu2). Gilt fuer alle Plaene (Hauptplan und Planspiele): Karte und Warnungen rechnen ab dem aktuellen Tag
 // damit. Jede Aenderung ist eine neue Zeile in s7_actual_versions (Verlauf), die neueste gilt.
 
 function ensureSeasonActualTable(PDO $pdo): void {
@@ -578,6 +579,7 @@ function seasonMapAlliances(): array {
     static $out = null;
     if ($out !== null) return $out;
     $out = [];
+    $friends = seasonFriendAlliances();
     foreach (glob(SEASON_PLAN_DIR . '/*.json') ?: [] as $file) {
         if (in_array(basename($file), ['map.json', 'resi.json'], true)) continue; // Raster bzw. Resi, keine Plaene
         $data = json_decode((string)file_get_contents($file), true);
@@ -585,14 +587,28 @@ function seasonMapAlliances(): array {
         foreach ($data as $key => $entry) {
             if (!is_array($entry) || str_starts_with((string)$key, '_')) continue;
             $first = array_is_list($entry) ? ($entry[0] ?? null) : $entry;
-            if (is_array($first) && isset($first['crop'], $first['model'])) $out[strtolower((string)$key)] = true;
+            $k = strtolower((string)$key);
+            if (is_array($first) && isset($first['crop'], $first['model']) && !in_array($k, $friends, true)) $out[$k] = true;
         }
     }
     return $out = array_keys($out);
 }
 
-/** Anzeigename einer Allianz als Besitzer fremder Kacheln: „nxu1“ → „Nxu1“ (wie in pages/s7-editor.js). */
-function seasonAllianceLabel(string $alliance): string { return ucfirst(strtolower($alliance)); }
+/** Befreundete Allianzen (klein, map.json friends.list): eigener Plan und eigene fremde Kacheln, Haken gegenseitig sichtbar. */
+function seasonFriendAlliances(): array {
+    return array_values(array_map(static fn($a) => strtolower((string)$a), (array)(seasonMap()['friends']['list'] ?? [])));
+}
+
+/** Allianzen, deren Haken sich gegenseitig als fremde Kacheln zeigen: Karten-Allianzen und befreundete. */
+function seasonLinkedAlliances(): array {
+    return array_values(array_unique([...seasonMapAlliances(), ...seasonFriendAlliances()]));
+}
+
+/** Anzeigename einer Allianz als Besitzer fremder Kacheln: „nxu1“ → „Nxu1“, mit Ziffer vorn ganz gross („1dva“ → „1DVA“). */
+function seasonAllianceLabel(string $alliance): string {
+    $a = strtolower($alliance);
+    return preg_match('/^\d/', $a) ? strtoupper($a) : ucfirst($a);
+}
 
 /** Neueste gespeicherte Zeile (roh): [state (ungeprueft), created_at, versions] oder null. */
 function seasonActualRow(PDO $pdo, string $key): ?array {
@@ -658,8 +674,8 @@ function seasonActualLoad(PDO $pdo, string $alliance): ?array {
     $own = ['sh' => [], 'cities' => []];
     foreach (seasonDoneTiles($pdo, $me) as [$t, $tile]) $own[$t === 's' ? 'sh' : 'cities'][] = $tile;
     $others = []; $linked = [];
-    foreach (seasonMapAlliances() as $a) {
-        if ($a === $me || !in_array($me, seasonMapAlliances(), true)) continue;
+    foreach (seasonLinkedAlliances() as $a) {
+        if ($a === $me || !in_array($me, seasonLinkedAlliances(), true)) continue;
         $linked[] = seasonAllianceLabel($a);
         foreach (seasonDoneTiles($pdo, $a) as [$t, $tile]) $others[] = ['t' => $t, 'a' => $tile[0], 'b' => $tile[1], 'by' => seasonAllianceLabel($a)];
     }
@@ -781,7 +797,7 @@ function handleSeasonActualSave(PDO $pdo, string $alliance, array $body): never 
     }
     $me = strtolower($alliance);
     $skip = [strtolower(seasonAllianceLabel($me))];
-    if (seasonOthersKey($me) === SEASON_SHARED_KEY) foreach (seasonMapAlliances() as $a) $skip[] = strtolower(seasonAllianceLabel($a));
+    if (in_array($me, seasonLinkedAlliances(), true)) foreach (seasonLinkedAlliances() as $a) $skip[] = strtolower(seasonAllianceLabel($a));
     $mine = [];
     foreach (seasonDoneTiles($pdo, $me) as [$t, $tile]) $mine[$t . $tile[0] . ',' . $tile[1]] = true;
     $others = array_values(array_filter($state['others'], static fn($o) =>

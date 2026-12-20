@@ -906,7 +906,7 @@
     "s_s7_beantragt": "demandé",
     "s_s7_act_stand_t_s_c": "État {t} · {s} bastions · {c} villes",
     "s_s7_act_noch_nicht_eingetragen": "Aucune case d’autres alliances saisie pour l’instant.",
-    "s_s7_act_hint": "Ici seulement les cases d’autres alliances. Ce que nous tenons vient des coches du plan (fait) ; ce que Nxu1 ou Nxu2 a coché apparaît automatiquement avec son nom. Enregistré tout de suite, valable pour Nxu1, Nxu2 et tous les plans : carte et alertes en tiennent compte dès aujourd’hui.",
+    "s_s7_act_hint": "Ici seulement les cases d’autres alliances. Ce que nous tenons vient des coches du plan (fait) ; ce que les alliances liées (Nxu1, Nxu2, 1DVA) ont coché apparaît automatiquement avec leur nom. Enregistré tout de suite, valable pour tous les plans (commun à Nxu1 et Nxu2) : carte et alertes en tiennent compte dès aujourd’hui.",
     "s_s7_act_aus_haken_uebernehmen": "Reprendre des coches",
     "s_s7_act_alles_leeren": "Tout vider",
     "s_s7_act_ganze_karte": "Carte entière",

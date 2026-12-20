@@ -713,7 +713,7 @@ function s7ActualPanelHtml() {
     : tr('Noch keine Kacheln anderer Allianzen eingetragen.');
   const owner = s7ActualOwner();
   const body = s7ActOpen ? `
-      <div class="s7-resi-hint">${escHtml(tr('Hier stehen nur Kacheln anderer Allianzen. Was wir halten, kommt aus den Haken im Plan (erledigt); was Nxu1 bzw. Nxu2 abgehakt hat, steht automatisch mit ihrem Namen drin. Speichert sofort und gilt für Nxu1 und Nxu2 und alle Pläne: Karte und Warnungen rechnen ab heute damit.'))}</div>
+      <div class="s7-resi-hint">${escHtml(tr('Hier stehen nur Kacheln anderer Allianzen. Was wir halten, kommt aus den Haken im Plan (erledigt); was verbundene Allianzen (Nxu1, Nxu2, 1DVA) abgehakt haben, steht automatisch mit ihrem Namen drin. Speichert sofort und gilt für alle Pläne (bei Nxu1 und Nxu2 für beide gemeinsam): Karte und Warnungen rechnen ab heute damit.'))}</div>
       <div class="s7-resi-hint">${escHtml(tr('Oben den Namen wählen, dann antippen. Nochmal tippen mit demselben Namen macht die Kachel wieder frei.'))}</div>
       <div class="s7-ed-bar s7-act-bar s7-act-owners">
         <span class="s7-act-label">${escHtml(tr('Antippen setzt Besitzer:'))}</span>

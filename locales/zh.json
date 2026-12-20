@@ -906,7 +906,7 @@
     "s_s7_beantragt": "已申请",
     "s_s7_act_stand_t_s_c": "{t} · {s} 个据点 · {c} 座城市",
     "s_s7_act_noch_nicht_eingetragen": "尚未录入其他联盟的格子。",
-    "s_s7_act_hint": "这里只填其他联盟的格子。我们占领的格子来自计划中的勾选（已完成）；Nxu1 或 Nxu2 勾选的格子会自动以其名称显示。立即保存，对 Nxu1、Nxu2 和所有计划生效：地图和警告从今天起据此计算。",
+    "s_s7_act_hint": "这里只填其他联盟的格子。我们占领的格子来自计划中的勾选（已完成）；关联联盟（Nxu1、Nxu2、1DVA）勾选的格子会自动以其名称显示。立即保存，对所有计划生效（Nxu1 和 Nxu2 共用）：地图和警告从今天起据此计算。",
     "s_s7_act_aus_haken_uebernehmen": "从勾选导入",
     "s_s7_act_alles_leeren": "全部清空",
     "s_s7_act_ganze_karte": "整张地图",

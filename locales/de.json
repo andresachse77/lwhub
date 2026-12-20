@@ -915,7 +915,7 @@
     "s_s7_beantragt": "beantragt",
     "s_s7_act_stand_t_s_c": "Stand {t} · {s} Strongholds · {c} Städte",
     "s_s7_act_noch_nicht_eingetragen": "Noch keine Kacheln anderer Allianzen eingetragen.",
-    "s_s7_act_hint": "Hier stehen nur Kacheln anderer Allianzen. Was wir halten, kommt aus den Haken im Plan (erledigt); was Nxu1 bzw. Nxu2 abgehakt hat, steht automatisch mit ihrem Namen drin. Speichert sofort und gilt für Nxu1 und Nxu2 und alle Pläne: Karte und Warnungen rechnen ab heute damit.",
+    "s_s7_act_hint": "Hier stehen nur Kacheln anderer Allianzen. Was wir halten, kommt aus den Haken im Plan (erledigt); was verbundene Allianzen (Nxu1, Nxu2, 1DVA) abgehakt haben, steht automatisch mit ihrem Namen drin. Speichert sofort und gilt für alle Pläne (bei Nxu1 und Nxu2 für beide gemeinsam): Karte und Warnungen rechnen ab heute damit.",
     "s_s7_act_aus_haken_uebernehmen": "Aus Haken übernehmen",
     "s_s7_act_alles_leeren": "Alles leeren",
     "s_s7_act_ganze_karte": "Ganze Karte",

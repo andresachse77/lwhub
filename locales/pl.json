@@ -906,7 +906,7 @@
     "s_s7_beantragt": "zgłoszone",
     "s_s7_act_stand_t_s_c": "Stan {t} · {s} twierdz · {c} miast",
     "s_s7_act_noch_nicht_eingetragen": "Nie wpisano jeszcze pól innych sojuszy.",
-    "s_s7_act_hint": "Tu wpisuje się tylko pola innych sojuszy. To, co trzymamy, wynika z odhaczeń w planie (zrobione); to, co odhaczył Nxu1 lub Nxu2, pojawia się samo z ich nazwą. Zapisuje od razu i dotyczy Nxu1, Nxu2 i wszystkich planów: mapa i ostrzeżenia liczą z tym od dziś.",
+    "s_s7_act_hint": "Tu wpisuje się tylko pola innych sojuszy. To, co trzymamy, wynika z odhaczeń w planie (zrobione); to, co odhaczyły powiązane sojusze (Nxu1, Nxu2, 1DVA), pojawia się samo z ich nazwą. Zapisuje od razu i dotyczy wszystkich planów (wspólnie dla Nxu1 i Nxu2): mapa i ostrzeżenia liczą z tym od dziś.",
     "s_s7_act_aus_haken_uebernehmen": "Przejmij z odhaczeń",
     "s_s7_act_alles_leeren": "Wyczyść wszystko",
     "s_s7_act_ganze_karte": "Cała mapa",

@@ -906,7 +906,7 @@
     "s_s7_beantragt": "richiesto",
     "s_s7_act_stand_t_s_c": "Stato {t} · {s} roccaforti · {c} città",
     "s_s7_act_noch_nicht_eingetragen": "Nessuna casella di altre alleanze inserita finora.",
-    "s_s7_act_hint": "Qui solo caselle di altre alleanze. Ciò che teniamo viene dalle spunte nel piano (fatto); ciò che Nxu1 o Nxu2 ha spuntato appare da solo con il suo nome. Salva subito e vale per Nxu1, Nxu2 e tutti i piani: mappa e avvisi lo usano da oggi.",
+    "s_s7_act_hint": "Qui solo caselle di altre alleanze. Ciò che teniamo viene dalle spunte nel piano (fatto); ciò che hanno spuntato le alleanze collegate (Nxu1, Nxu2, 1DVA) appare da solo con il loro nome. Salva subito e vale per tutti i piani (in comune tra Nxu1 e Nxu2): mappa e avvisi lo usano da oggi.",
     "s_s7_act_aus_haken_uebernehmen": "Prendi dalle spunte",
     "s_s7_act_alles_leeren": "Svuota tutto",
     "s_s7_act_ganze_karte": "Mappa intera",

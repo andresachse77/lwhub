@@ -269,5 +269,11 @@
    944.2,
    -75.9
   ]
+ },
+ "friends": {
+  "_info": "Befreundete Allianzen: eigener Plan (api/data/s7/*.json) und eigene fremde Kacheln im Ist-Stand, nicht gemeinsam wie nxu1/nxu2. Ihre Haken und die der Karten-Allianzen erscheinen gegenseitig als fremde Kacheln mit Namen. 1DVA seit 20.12.2026.",
+  "list": [
+   "1dva"
+  ]
  }
 }

@@ -322,7 +322,7 @@ function s7DrawFirst(ctx, x, y, s, by, lw) {
 }
 
 // eigene Kacheln: Farbe der eigenen Allianz, wenn sie eine feste hat, sonst gruen wie bisher
-function s7OwnKnown() { const me = String(getEffectiveAllianceForApi() || '').toLowerCase(); return ['zpa', 'wolf', 'nxu1', 'nxu2'].includes(me) ? me : ''; }
+function s7OwnKnown() { const me = String(getEffectiveAllianceForApi() || '').toLowerCase(); return ['zpa', 'wolf', 'nxu1', 'nxu2', '1dva'].includes(me) ? me : ''; }
 function s7OwnColor() { return s7OwnKnown() ? s7OwnerColor(s7OwnKnown()) : '#2ecb7a'; }
 function s7OwnDark() { return s7OwnKnown() ? s7OwnerDark(s7OwnKnown()) : '#0d4d2b'; }
 

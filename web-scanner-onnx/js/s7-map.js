@@ -379,9 +379,11 @@
 
     // Kacheln abtasten
     const toPx = (X, Y) => fromRel(cam, X - origin.X, Y - origin.Y, w, h);
-    const margin = cam.s0 * 0.12;
-    const visible = (p) => p.x > margin && p.y > margin && p.x < w - margin && p.y < h - margin && !inUi(p.x, p.y, w, h);
+    // Bis knapp an den Bildrand messen: die Mittelspalte neben der Pyramide liegt bei Bildern links/rechts der Mitte
+    // oft nur wenige Pixel im Bild (s6,8 war sonst in keinem Bild zu sehen)
     const r = Math.max(2, Math.round(cam.s0 * 0.015));
+    const margin = r + 3;
+    const visible = (p) => p.x > margin && p.y > margin && p.x < w - margin && p.y < h - margin && !inUi(p.x, p.y, w, h);
     const samplePoints = (pts) => {
       const got = [];
       for (const [X, Y] of pts) {

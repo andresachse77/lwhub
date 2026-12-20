@@ -6,7 +6,7 @@ $lwTitles = [
     'me' => 'Mein Bereich', 'teams' => 'Meine Teams', 'points' => 'Punkte-Guide',
     'train' => 'Zug', 'train/plan' => 'Zug-Planer', 'events' => 'Events', 'jobs' => 'Berufeplaner',
     'stats' => 'Auswertungen', 'stats/vs' => 'VS-Tage', 'list' => 'Eintragen', 'members' => 'Verwaltung', 'scan' => 'Scanner',
-    'admin' => 'Admin', 's7' => 'S7 Plan', 's7/plan' => 'S7 Plan',
+    'admin' => 'Admin', 's7' => 'S7 Plan', 's7/plan' => 'S7 Plan', 's7/scan' => 'S7-Scanner',
 ];
 $lwParts = explode('/', strtolower($lwPath));
 $lwPage = $lwTitles[implode('/', array_slice($lwParts, 0, 2))] ?? $lwTitles[$lwParts[0]] ?? null;

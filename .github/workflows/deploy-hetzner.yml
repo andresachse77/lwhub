@@ -94,6 +94,7 @@ jobs:
             **/.github/**
             **/config.php
             **/CLAUDE.md
+            **/web-scanner-onnx/tests/**
             **/*.log
             **/.DS_Store
             **/Thumbs.db

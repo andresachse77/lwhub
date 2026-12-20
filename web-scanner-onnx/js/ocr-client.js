@@ -52,7 +52,7 @@ class OcrWorkerHandle {
    * framePromise resolves to { bitmap } or { width, height, buffer } (transferred to the worker).
    * The worker counts as busy from this call on, so concurrent callers spread over the pool.
    */
-  process(framePromise, timeoutMs) {
+  process(framePromise, timeoutMs, extra = {}) {
     this.queued++;
     const run = async () => {
       const frame = await framePromise;
@@ -65,7 +65,7 @@ class OcrWorkerHandle {
         }, timeoutMs);
         const settle = (fn) => (v) => { clearTimeout(timer); fn(v); };
         this.pending.set(id, { resolve: settle(resolve), reject: settle(reject) });
-        this.worker.postMessage({ type: 'process', id, ...frame }, [frame.bitmap || frame.buffer]);
+        this.worker.postMessage({ type: 'process', id, ...extra, ...frame }, [frame.bitmap || frame.buffer]);
       });
     };
     const p = this.chain.then(run, run).finally(() => { this.queued--; });
@@ -151,14 +151,16 @@ class BrowserOcr {
    * OCR one frame (canvas, image or ImageBitmap) on the least busy worker; resolves with the
    * /process JSON. The source stays usable (a copy is handed to the worker as an ImageBitmap; the
    * pixel readback then happens in the worker instead of on the page's main thread).
+   * `extra.mode = 'text'`: nur die Texterkennung ({ width, height, lines: [{ text, score, box }] }), ohne die
+   * Auswertung des Cockpits (S7-Karte, s7.html).
    */
-  process(source, retry = true) {
+  process(source, retry = true, extra = {}) {
     const worker = this.workers.reduce((a, b) => (b.queued < a.queued ? b : a));
-    return worker.process(BrowserOcr.frameOf(source), OCR_FRAME_TIMEOUT_MS).catch((err) => {
+    return worker.process(BrowserOcr.frameOf(source), OCR_FRAME_TIMEOUT_MS, extra).catch((err) => {
       if (!(err instanceof OcrHangError)) throw err;
       this.replaceHung(worker, err.message);
       if (!retry) throw err;
-      return this.process(source, false);
+      return this.process(source, false, extra);
     });
   }
 

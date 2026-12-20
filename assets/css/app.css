@@ -188,7 +188,7 @@ nav {
 #page-sc { max-width: none; padding: 0; }
 .scanner-frame-bar { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; padding: 6px 16px; font-size: 12px; color: var(--muted, #8b949e); }
 .scanner-frame-bar a { color: inherit; }
-#scanner-frame { display: block; width: 100%; height: calc(100vh - 56px); border: 0; }
+#scanner-frame, #s7scan-frame { display: block; width: 100%; height: calc(100vh - 56px); border: 0; }
 .au-frame { display: block; width: 100%; height: calc(100vh - 56px - 56px); border: 0; } /* Auswertungen: Trend, Server-Events */
 
 /* ── STAT CARDS ── */

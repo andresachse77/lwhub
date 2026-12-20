@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LWHub S7 Ist-Stand-Scanner</title>
+<link rel="stylesheet" href="css/cockpit.css?v=20261017h">
+<link rel="stylesheet" href="css/s7.css?v=20261220a">
+</head>
+<body>
+<div class="app-container">
+
+  <header class="top-bar">
+    <div class="brand-section">
+      <div class="brand-title"><span>🗺️</span> S7 Ist-Stand-Scanner</div>
+      <label for="allianceSelect" class="s7s-muted">Allianz:</label>
+      <select id="allianceSelect" class="alliance-selector"><option value="NxU1">NxU1</option></select>
+    </div>
+    <div class="status-section">
+      <div id="ocrStatusBadge" class="badge-stat">OCR startet erst mit dem ersten Bild</div>
+      <div id="userBadge" class="badge-stat" hidden></div>
+    </div>
+  </header>
+
+  <main class="s7s-main">
+    <div id="accessGate" class="access-gate">
+      <div class="access-gate-box">
+        <h2 id="accessGateTitle">Zugang wird geprüft…</h2>
+        <p id="accessGateText">Der S7-Scanner ist nur für R4 und R5 der Allianz.</p>
+        <div class="access-gate-actions">
+          <a id="accessGateLogin" class="btn btn-primary" href="/" hidden>Bei lwhub anmelden</a>
+          <button id="accessGateRetry" class="btn btn-secondary" hidden>Erneut prüfen</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="s7s-wrap">
+      <section class="s7s-panel">
+        <h2>Ist-Stand von der Karte holen</h2>
+        <ol class="s7s-steps">
+          <li>Im Spiel die Karte der Kriegszone öffnen, so weit gezoomt, dass man die Namen der Städte lesen kann.</li>
+          <li>Bildschirmaufnahme starten und langsam über die ganze Karte wischen, Reihe für Reihe. Nicht zoomen, zwischendurch kurz anhalten.</li>
+          <li>Die Aufnahme (oder einzelne Screenshots) hier hineinziehen. Bilder und Video bleiben auf diesem Gerät, hochgeladen wird nur das Ergebnis.</li>
+        </ol>
+        <div id="dropZone" class="s7s-drop" tabindex="0" role="button" aria-label="Bilder oder Video auswählen">
+          <div class="s7s-drop-big">📥 Video oder Screenshots hierher ziehen</div>
+          <div class="s7s-muted">oder klicken zum Auswählen · mehrere Dateien gehen · erkannt werden die deutschen Namen der Städte</div>
+          <input id="fileInput" type="file" accept="image/*,video/*" multiple hidden>
+        </div>
+        <div id="progress" class="s7s-progress" hidden>
+          <div class="s7s-bar"><div id="progressBar" class="s7s-bar-fill"></div></div>
+          <div id="progressText" class="s7s-muted"></div>
+        </div>
+        <div id="frameList" class="s7s-frames"></div>
+      </section>
+
+      <section id="resultPanel" class="s7s-panel" hidden>
+        <div class="s7s-head">
+          <h2>Erkannte Karte</h2>
+          <div class="s7s-head-actions">
+            <button id="btnReset" class="btn btn-secondary btn-sm" type="button">🗑 Neuer Scan</button>
+          </div>
+        </div>
+        <div class="s7s-map-wrap"><canvas id="mapCanvas" class="s7s-map"></canvas></div>
+        <div id="legend" class="s7s-legend"></div>
+        <div id="colorsBox" class="s7s-colors"></div>
+      </section>
+
+      <section id="changesPanel" class="s7s-panel" hidden>
+        <div class="s7s-head">
+          <h2>Änderungen am Ist-Stand</h2>
+          <div class="s7s-head-actions">
+            <button id="btnSave" class="btn btn-success" type="button" disabled>✓ Ist-Stand übernehmen</button>
+          </div>
+        </div>
+        <p class="s7s-muted">Gespeichert werden nur Kacheln anderer Allianzen. Was wir und die verbundenen Allianzen halten, kommt weiter aus den Haken im Plan; Abweichungen dazu stehen unten als Hinweis. Kacheln, die der Scan nicht gesehen hat, bleiben wie sie sind.</p>
+        <div id="changes"></div>
+        <div id="ownHints"></div>
+        <div id="saveResult" class="s7s-result" hidden></div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<script src="js/lwhub-access.js?v=20261110c"></script>
+<script src="js/ocr-client.js?v=20261220a"></script>
+<script src="js/s7-map.js?v=20261220a"></script>
+<script src="js/s7-page.js?v=20261220a"></script>
+</body>
+</html>

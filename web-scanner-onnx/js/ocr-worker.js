@@ -4,6 +4,7 @@
  * Messages in:   { type: 'init', backend: 'wasm' | 'webgpu', threads?: number }
  *                { type: 'process', id, bitmap }                   (ImageBitmap, transferred)
  *                { type: 'process', id, width, height, buffer }   (RGBA pixels, fallback without OffscreenCanvas)
+ *                … mit mode: 'text': nur Texterkennung, result = { width, height, lines: [{ text, score, box }] }
  * Messages out:  { type: 'progress', text, ratio }   model download progress
  *                { type: 'ready', backend, threads, ms }
  *                { type: 'result', id, result, ms }   result = processFrame() JSON
@@ -102,9 +103,14 @@ async function createEngine() {
 // A failed WebGPU frame usually means the GPU device is gone (e.g. iOS reclaims it under memory
 // pressure: "mapAsync was not successful"), after which every further frame fails too. Rebuild
 // this worker's engine on the CPU and retry the frame there once.
-async function processWithFallback(image) {
+async function processWithFallback(image, mode) {
+  const run = async () => {
+    if (mode !== 'text') return LwScannerPipeline.processFrame(engine, image);
+    const lines = await engine.ocr(image);
+    return { width: image.w, height: image.h, lines: lines.map(({ text, score, box }) => ({ text, score, box })) };
+  };
   try {
-    return await LwScannerPipeline.processFrame(engine, image);
+    return await run();
   } catch (err) {
     if (backend !== 'webgpu') throw err;
     const reason = err && err.message ? err.message : String(err);
@@ -114,7 +120,7 @@ async function processWithFallback(image) {
     await Promise.all([old.det, old.rec].map((s) => s.release().catch(() => {})));
     await createEngine();
     self.postMessage({ type: 'notice', text: `WebGPU-Fehler (${reason}) – dieser OCR-Worker rechnet ab jetzt auf der CPU.` });
-    return LwScannerPipeline.processFrame(engine, image);
+    return run();
   }
 }
 
@@ -143,7 +149,7 @@ self.onmessage = async (ev) => {
       } else {
         image = LwOcrEngine.fromRGBA(new Uint8ClampedArray(msg.buffer), msg.width, msg.height);
       }
-      const result = await processWithFallback(image);
+      const result = await processWithFallback(image, msg.mode);
       self.postMessage({ type: 'result', id: msg.id, result, ms: performance.now() - t0 });
     } catch (err) {
       self.postMessage({ type: 'error', id: msg.id, message: err && err.message ? err.message : String(err) });

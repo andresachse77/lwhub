@@ -731,6 +731,7 @@ function s7ActualPanelHtml() {
       <div class="panel-head s7-plan-head">
         <div class="s7-plan-title">📍 ${escHtml(tr('Ist-Stand'))}</div>
         <span class="panel-sub">${escHtml(info)}</span>
+        ${document.getElementById('page-s7s') ? `<button class="flt" type="button" data-action="s7OpenScanner">📷 ${escHtml(tr('Scannen (Screenshots/Video)'))}</button>` : ''}
         <button class="flt${s7ActOpen ? ' on' : ''}" type="button" data-action="s7ActualToggle">${escHtml(s7ActOpen ? tr('Karte schließen') : tr('Ist-Stand eintragen'))}</button>
       </div>${body}
     </section>`;
@@ -748,6 +749,10 @@ function s7ActualSetWhole(on) { s7ActWhole = !!on; s7ActualRerender(); }
 window.s7ActualSetWhole = s7ActualSetWhole;
 function s7ActualSetBig(on) { s7ActBig = !!on; s7ActualRerender(); }
 window.s7ActualSetBig = s7ActualSetBig;
+
+// Ist-Stand aus Screenshots oder einer Bildschirmaufnahme der Karte holen: S7-Scanner (/s7/scan, web-scanner-onnx/s7.html)
+function s7OpenScanner() { showPage('s7s'); }
+window.s7OpenScanner = s7OpenScanner;
 
 function s7ActualToggle() {
   s7ActOpen = !s7ActOpen;

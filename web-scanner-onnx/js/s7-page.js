@@ -1,0 +1,605 @@
+// LWHub-Scanner – S7 Ist-Stand aus Screenshots oder einer Bildschirmaufnahme der Kriegszonen-Karte (s7.html).
+// Texterkennung im Browser (ocr-client.js, Modus 'text'), Auswertung in js/s7-map.js. Gespeichert wird wie im
+// LWHub-Editor (pages/s7-editor.js, „Ist-Stand“): POST /s7-actual {others} = Kacheln anderer Allianzen.
+// Bilder und Video verlassen das Geraet nicht.
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const ocr = new BrowserOcr();
+const COLOR_NAMES_KEY = 'lwhub.s7scan.colors'; // { '#rrggbb': 'Name' } vom Nutzer benannte Farben
+const FIXED_OWNERS = ['ZpA', 'Wolf', 'Nxu1', 'Nxu2']; // wie S7_ACT_OWNERS in pages/s7-editor.js
+const MAX_FRAMES = 200;
+
+let apiUrl = null;
+let ocrReady = null;
+let frames = [];      // { label, status, lines, blob, result, error }
+let merged = null;    // S7Map.merge(...)
+let plan = null;      // Antwort von GET /s7-plan (actual, world)
+let changes = [];     // Aenderungen gegen den gespeicherten Ist-Stand
+let inflight = 0;
+let busy = false; // eine Auswertung laeuft
+
+// ── Hilfen ──
+const tagKey = (t) => S7Map.tagKey(t);
+const alliance = () => $('allianceSelect').value;
+function readNames() {
+  try { return JSON.parse(localStorage.getItem(COLOR_NAMES_KEY) || '{}') || {}; } catch (_) { return {}; }
+}
+function writeNames(names) {
+  try { localStorage.setItem(COLOR_NAMES_KEY, JSON.stringify(names)); } catch (_) {}
+}
+function setBadge(text, kind = '') {
+  const b = $('ocrStatusBadge');
+  b.className = 'badge-stat' + (kind ? ' ' + kind : '');
+  b.textContent = text;
+}
+function setProgress(done, total, text) {
+  $('progress').hidden = false;
+  $('progressBar').style.width = total ? Math.round((done / total) * 100) + '%' : '0%';
+  $('progressText').textContent = text;
+}
+const shLevel = (c, r) => Math.min(c, r, 12 - c, 12 - r) + 1;
+const tileName = (t, a, b) => (t === 's' ? `Stronghold L${shLevel(a, b)} (${a}|${b})` : `Stadt Lv.${S7Map.cityLevel(a, b)} (${a}|${b})`);
+
+// Bekannte Namen: feste, gespeicherte und die des Ist-Stands. Kuerzel aus dem Scan werden auf diese Schreibweise gebracht.
+function knownNames() {
+  const a = plan?.actual;
+  const names = [...FIXED_OWNERS, ...(a?.others || []).map((o) => o.by), ...(a?.linked || []), alliance()];
+  const seen = new Set();
+  return names.filter((n) => { const k = tagKey(n); if (!n || seen.has(k)) return false; seen.add(k); return true; });
+}
+function displayName(tag) {
+  if (!tag) return '';
+  return knownNames().find((n) => tagKey(n) === tagKey(tag)) || tag;
+}
+// Discord-ID wie im LWHub (pages/s7-editor.js schickt sie mit; zaehlt nur, solange der Server Tokens nicht erzwingt)
+const discordId = () => String(LwhubAccess.readStorageJson('iny_auth_state_v1')?.discord_id || '');
+const isOwn = (name) => tagKey(name) === tagKey(alliance());
+const isLinked = (name) => (plan?.actual?.linked || []).some((n) => tagKey(n) === tagKey(name));
+
+// ── Texterkennung ──
+function startOcr() {
+  if (ocrReady) return ocrReady;
+  let backend = 'wasm';
+  try { backend = localStorage.getItem('lwhub.scanner.ocrBackend') || 'wasm'; } catch (_) {}
+  setBadge('OCR startet…', 'warning');
+  const init = (b) => ocr.init(b, (text) => setBadge(text, 'warning'));
+  ocrReady = init(backend)
+    .catch((err) => { if (backend === 'webgpu') return init('wasm'); throw err; })
+    .then((info) => {
+      setBadge(`OCR bereit (${info.backend === 'webgpu' ? 'WebGPU' : 'CPU'}${info.workers > 1 ? ` × ${info.workers}` : ''})`, 'success');
+      return info;
+    })
+    .catch((err) => { ocrReady = null; setBadge('OCR-Fehler', ''); throw err; });
+  return ocrReady;
+}
+
+function canvasOf(source, w, h) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  c.getContext('2d', { willReadFrequently: true }).drawImage(source, 0, 0, w, h);
+  return c;
+}
+
+async function imageDataOf(blob) {
+  const bmp = await createImageBitmap(blob);
+  const c = canvasOf(bmp, bmp.width, bmp.height);
+  bmp.close?.();
+  return c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height);
+}
+
+// Ein Bild: Texterkennung im Worker, dann Auswertung hier (die Farben brauchen die Pixel)
+async function processCanvas(canvas, label) {
+  const fr = { label, status: 'wait' };
+  frames.push(fr);
+  renderFrames();
+  inflight++;
+  try {
+    const [res, blob] = await Promise.all([
+      ocr.process(canvas, true, { mode: 'text' }),
+      new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.92)),
+    ]);
+    const img = canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, canvas.width, canvas.height);
+    fr.lines = res.lines || [];
+    fr.blob = blob;
+    fr.result = S7Map.analyzeFrame(fr.lines, img, { tags: [...S7Map.DEFAULT_TAGS, ...knownNames()] });
+    fr.status = fr.result.ok ? 'ok' : 'bad';
+  } catch (err) {
+    fr.status = 'bad';
+    fr.error = err.message;
+  } finally {
+    inflight--;
+    renderFrames();
+  }
+}
+
+// Nicht zu viele Bilder gleichzeitig im Speicher (je ~9 MB): warten, bis die Worker nachkommen
+async function backpressure() {
+  const limit = Math.max(2, ocr.size * 2);
+  while (inflight >= limit) await new Promise((r) => setTimeout(r, 50));
+}
+
+// ── Video: Bilder dort nehmen, wo die Karte kurz stillsteht und sich seit dem letzten Bild genug bewegt hat ──
+const MOTION_W = 96;
+function grayOf(ctx, w, h) {
+  const d = ctx.getImageData(0, 0, w, h).data;
+  const g = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) g[i] = d[i * 4] * 0.299 + d[i * 4 + 1] * 0.587 + d[i * 4 + 2] * 0.114;
+  return g;
+}
+function halve(g, w, h) {
+  const w2 = w >> 1, h2 = h >> 1, out = new Float32Array(w2 * h2);
+  for (let y = 0; y < h2; y++) for (let x = 0; x < w2; x++) {
+    const i = 2 * y * w + 2 * x;
+    out[y * w2 + x] = (g[i] + g[i + 1] + g[i + w] + g[i + w + 1]) / 4;
+  }
+  return out;
+}
+// Mittlerer Unterschied, wenn b um (dx, dy) gegen a verschoben ist (nur der ueberlappende Teil)
+function diffAt(a, b, w, h, dx, dy) {
+  let sum = 0, n = 0;
+  const x0 = Math.max(0, -dx), x1 = Math.min(w, w - dx), y0 = Math.max(0, -dy), y1 = Math.min(h, h - dy);
+  for (let y = y0; y < y1; y += 1) for (let x = x0; x < x1; x += 1) { sum += Math.abs(a[(y + dy) * w + x + dx] - b[y * w + x]); n++; }
+  return n > (w * h) / 3 ? sum / n : Infinity;
+}
+/** Verschiebung von a nach b in Pixeln der 96er-Vorschau: { x, y, ok } (grob halb so gross, dann fein). */
+function shiftOf(a, b, w, h) {
+  const a2 = halve(a, w, h), b2 = halve(b, w, h), w2 = w >> 1, h2 = h >> 1;
+  let best = { d: Infinity, x: 0, y: 0 };
+  for (let dy = -8; dy <= 8; dy++) for (let dx = -8; dx <= 8; dx++) {
+    const d = diffAt(a2, b2, w2, h2, dx, dy);
+    if (d < best.d) best = { d, x: dx, y: dy };
+  }
+  let fine = { d: Infinity, x: 0, y: 0 };
+  for (let dy = best.y * 2 - 2; dy <= best.y * 2 + 2; dy++) for (let dx = best.x * 2 - 2; dx <= best.x * 2 + 2; dx++) {
+    const d = diffAt(a, b, w, h, dx, dy);
+    if (d < fine.d) fine = { d, x: dx, y: dy };
+  }
+  return { x: fine.x, y: fine.y, ok: fine.d < 18 };
+}
+
+async function sampleVideo(file, jobs) {
+  const url = URL.createObjectURL(file);
+  const v = document.createElement('video');
+  v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url;
+  try {
+    await new Promise((resolve, reject) => {
+      v.onloadeddata = resolve;
+      v.onerror = () => reject(new Error(`${file.name}: Video kann nicht gelesen werden (Format?)`));
+    });
+    const W = v.videoWidth, H = v.videoHeight, dur = v.duration;
+    if (!W || !H || !Number.isFinite(dur)) throw new Error(`${file.name}: Video ohne Länge oder Bild`);
+    if (Math.max(W, H) < 1500) frames.push({ label: `${file.name}: nur ${W}×${H} – Schrift evtl. zu klein, besser in voller Auflösung aufnehmen`, status: 'bad' });
+    const mh = Math.round((MOTION_W * H) / W);
+    const small = document.createElement('canvas');
+    small.width = MOTION_W; small.height = mh;
+    const sctx = small.getContext('2d', { willReadFrequently: true });
+    const seek = (t) => new Promise((r) => { v.onseeked = () => r(); v.currentTime = t; });
+    const STEP = 0.2;
+    let prev = null, cum = { x: 0, y: 0 }, lost = true, taken = 0;
+    for (let t = 0; t < dur; t += STEP) {
+      await seek(Math.min(t, dur - 0.05));
+      sctx.drawImage(v, 0, 0, MOTION_W, mh);
+      const gray = grayOf(sctx, MOTION_W, mh);
+      let still = false;
+      if (prev) {
+        const m = shiftOf(prev, gray, MOTION_W, mh);
+        if (!m.ok) lost = true;
+        else { cum.x += m.x / MOTION_W; cum.y += m.y / mh; still = Math.hypot(m.x / MOTION_W, m.y / mh) < 0.012; }
+      }
+      prev = gray;
+      const far = lost || Math.abs(cum.x) > 0.3 || Math.abs(cum.y) > 0.3;
+      const tooFar = Math.abs(cum.x) > 0.6 || Math.abs(cum.y) > 0.6;
+      if ((far && (still || taken === 0)) || tooFar) {
+        if (frames.length >= MAX_FRAMES) break;
+        jobs.push(processCanvas(canvasOf(v, W, H), `${file.name} ${t.toFixed(1)} s`));
+        taken++;
+        cum = { x: 0, y: 0 }; lost = false;
+        await backpressure();
+      }
+      setProgress(t, dur, `${file.name}: ${t.toFixed(0)} / ${dur.toFixed(0)} s · ${taken} Bilder genommen`);
+    }
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+const isVideo = (f) => f.type.startsWith('video/') || /\.(mp4|mov|m4v|webm|mkv)$/i.test(f.name);
+const isImage = (f) => f.type.startsWith('image/') || /\.(png|jpe?g|webp|bmp)$/i.test(f.name);
+
+// Neue Dateien waehrend einer laufenden Auswertung: hinten anstellen
+let queue = Promise.resolve();
+function handleFiles(list) {
+  const files = [...list].filter((f) => isVideo(f) || isImage(f));
+  if (!files.length) return queue;
+  queue = queue.then(() => runFiles(files));
+  return queue;
+}
+
+async function runFiles(files) {
+  busy = true;
+  $('dropZone').classList.add('busy');
+  try {
+    setProgress(0, 1, 'OCR wird gestartet (beim ersten Mal werden die Modelle geladen)…');
+    await startOcr();
+    const jobs = [];
+    let k = 0;
+    for (const f of files) {
+      k++;
+      if (isVideo(f)) await sampleVideo(f, jobs);
+      else {
+        try {
+          const bmp = await createImageBitmap(f);
+          jobs.push(processCanvas(canvasOf(bmp, bmp.width, bmp.height), f.name));
+          bmp.close?.();
+        } catch (_) {
+          frames.push({ label: `${f.name}: Bild kann nicht gelesen werden`, status: 'bad' });
+        }
+        await backpressure();
+        setProgress(k, files.length, `Bild ${k} von ${files.length}`);
+      }
+    }
+    setProgress(0, 1, 'Texterkennung läuft…');
+    let done = 0;
+    await Promise.all(jobs.map((j) => j.then(() => { done++; setProgress(done, jobs.length, `Texterkennung: ${done} von ${jobs.length} Bildern`); })));
+    await finishAnalysis();
+  } catch (err) {
+    setProgress(0, 1, `Fehler: ${err.message}`);
+  } finally {
+    busy = false;
+    $('dropZone').classList.remove('busy');
+  }
+}
+
+// Zweiter Durchgang mit der Kamera aller Bilder (sicherer bei Bildern mit wenig Schildern), dann zusammenfuehren
+async function finishAnalysis() {
+  const cam = S7Map.sessionCamera(frames.map((f) => f.result));
+  if (cam) {
+    let k = 0;
+    const withLines = frames.filter((f) => f.lines && f.blob);
+    for (const fr of withLines) {
+      k++;
+      setProgress(k, withLines.length, `Auswertung: ${k} von ${withLines.length}`);
+      const img = await imageDataOf(fr.blob);
+      const r = S7Map.analyzeFrame(fr.lines, img, { camera: cam, tags: [...S7Map.DEFAULT_TAGS, ...knownNames()] });
+      if (r.ok || !fr.result?.ok) fr.result = r;
+      fr.status = fr.result.ok ? 'ok' : 'bad';
+    }
+  }
+  const ok = frames.filter((f) => f.status === 'ok').length;
+  setProgress(1, 1, `${ok} von ${frames.length} Bildern auf der Karte gefunden.`);
+  renderFrames();
+  remerge();
+}
+
+function remerge() {
+  const results = frames.map((f) => f.result).filter(Boolean);
+  if (!results.some((r) => r.ok)) {
+    $('resultPanel').hidden = true;
+    $('changesPanel').hidden = true;
+    return;
+  }
+  const names = readNames();
+  merged = S7Map.merge(results, names);
+  // Farben ohne lesbares Kuerzel: Name aus dem gespeicherten Ist-Stand, wenn er dort schon steht
+  const auto = namesFromActual(merged);
+  if (Object.keys(auto).length) merged = S7Map.merge(results, { ...auto, ...names });
+  autoNamed = new Set(Object.values(auto).map(tagKey));
+  computeChanges();
+  renderAll();
+}
+
+let autoNamed = new Set(); // Kuerzel, deren Farbe aus dem Ist-Stand benannt wurde
+
+/**
+ * Name je unbekannter Farbe aus dem gespeicherten Ist-Stand (alle fremden Allianzen, auch die verbundenen):
+ * Steht die Mehrheit ihrer Kacheln dort unter einem Namen, der noch keine Farbe hat, gilt dieser.
+ */
+function namesFromActual(m) {
+  const stored = new Map((plan?.actual?.others || []).filter((o) => !o.claim).map((o) => [o.t + o.a + ',' + o.b, o.by]));
+  const taken = new Set(m.palette.map((p) => tagKey(p.tag)));
+  const out = {};
+  for (const u of m.unknown) {
+    const count = new Map();
+    let total = 0;
+    for (const t of m.tiles) {
+      if (t.owner !== u.id) continue;
+      total++;
+      const by = stored.get(t.t + t.a + ',' + t.b);
+      if (by) count.set(by, (count.get(by) || 0) + 1);
+    }
+    const best = [...count.entries()].sort((x, y) => y[1] - x[1])[0];
+    if (!best || taken.has(tagKey(best[0])) || best[1] < Math.max(1, total / 2)) continue;
+    out[u.color] = best[0];
+    taken.add(tagKey(best[0]));
+  }
+  return out;
+}
+
+// ── Vergleich mit dem gespeicherten Ist-Stand ──
+function currentOthers() {
+  const linked = new Set((plan?.actual?.linked || []).map(tagKey));
+  return (plan?.actual?.others || []).filter((o) => !linked.has(tagKey(o.by)) && !isOwn(o.by));
+}
+
+function computeChanges() {
+  const prevChecked = new Map(changes.map((c) => [c.key, c.checked]));
+  const cur = new Map(currentOthers().map((o) => [o.t + o.a + ',' + o.b, o]));
+  changes = [];
+  for (const tile of merged.tiles) {
+    if (tile.owner.startsWith('?')) continue; // unbekannte Farbe: erst benennen
+    const key = tile.t + tile.a + ',' + tile.b;
+    const name = displayName(tile.owner);
+    const old = cur.get(key);
+    const ours = name && (isOwn(name) || isLinked(name));
+    let kind = null;
+    if (name && !ours) {
+      if (!old) kind = 'add';
+      else if (tagKey(old.by) !== tagKey(name) || old.claim) kind = 'change';
+    } else if (old && (!old.claim || ours)) {
+      kind = 'remove'; // frei oder unsere: fremder Eintrag ist veraltet (beantragt bleibt, das sieht man auf der Karte nicht)
+    }
+    if (!kind) continue;
+    const c = { key, t: tile.t, a: tile.a, b: tile.b, kind, from: old ? old.by + (old.claim ? ' (beantragt)' : '') : '', to: name, toBy: ours ? '' : name, sure: tile.sure };
+    c.checked = prevChecked.has(key) ? prevChecked.get(key) : tile.sure;
+    changes.push(c);
+  }
+}
+
+function newOthers() {
+  const out = new Map(currentOthers().map((o) => [o.t + o.a + ',' + o.b, { t: o.t, a: o.a, b: o.b, by: o.by, ...(o.claim ? { claim: true } : {}) }]));
+  for (const c of changes) {
+    if (!c.checked) continue;
+    if (c.kind === 'remove') out.delete(c.key);
+    else out.set(c.key, { t: c.t, a: c.a, b: c.b, by: c.toBy });
+  }
+  return [...out.values()];
+}
+
+// ── Anzeige ──
+function renderFrames() {
+  $('frameList').innerHTML = frames.map((f) => {
+    const r = f.result;
+    const txt = f.status === 'wait' ? '⏳' : r?.ok
+      ? `✓ Mitte bei Spalte ${r.origin.X.toFixed(1)}, Reihe ${r.origin.Y.toFixed(1)}`
+      : `⚠ ${f.error || r?.reason || ''}`;
+    return `<span class="s7s-frame ${f.status}" title="${esc(f.label)}">${esc(f.label.length > 28 ? '…' + f.label.slice(-27) : f.label)} · ${esc(txt)}</span>`;
+  }).join('');
+}
+
+function ownerColor(owner) {
+  if (!owner) return '#cdbb96';
+  const p = merged.palette.find((q) => q.tag === owner);
+  if (p) return p.color;
+  const u = merged.unknown.find((q) => q.id === owner);
+  return u ? u.color : '#777777';
+}
+
+function drawMap() {
+  const canvas = $('mapCanvas');
+  const css = Math.min(760, canvas.parentElement.clientWidth || 760);
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(css * dpr); canvas.height = Math.round(css * dpr);
+  canvas.style.height = css + 'px';
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  const E = S7Map.CENTER_EXTRA;
+  const Wc = (i) => i + (i >= 7 ? E : 0);
+  const Ws = (c) => (c === 0 ? Wc(1) - 0.45 : c === 12 ? Wc(12) + 0.45 : (Wc(c) + Wc(c + 1)) / 2);
+  const x0 = 0.2, span = Wc(12) + 0.8 - x0;
+  const k = css / span;
+  const P = (v) => (v - x0) * k;
+  const at = new Map(merged.tiles.map((t) => [t.t + t.a + ',' + t.b, t]));
+  const marked = new Set(changes.filter((c) => c.checked).map((c) => c.key));
+  const box = (cx, cy, w, h, fill, label, mark) => {
+    ctx.fillStyle = fill;
+    ctx.beginPath(); ctx.roundRect(P(cx) - (w * k) / 2, P(cy) - (h * k) / 2, w * k, h * k, 3); ctx.fill();
+    if (mark) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke(); }
+    if (label) {
+      ctx.fillStyle = '#111'; ctx.font = `600 ${Math.max(7, Math.round(k * Math.min(0.2, w * 0.36)))}px system-ui, sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(label.slice(0, 4), P(cx), P(cy));
+    }
+  };
+  ctx.fillStyle = '#1b1f24'; ctx.fillRect(0, 0, css, css);
+  for (let c = 0; c <= 12; c++) {
+    for (let r = 0; r <= 12; r++) {
+      if (c === 6 && r === 6) continue;
+      const t = at.get('s' + c + ',' + r);
+      const w = c === 0 || c === 12 ? 0.36 : 0.56, h = r === 0 || r === 12 ? 0.36 : 0.56;
+      box(Ws(c), Ws(r), w, h, t ? ownerColor(t.owner) : '#2b3038', t?.owner ? displayName(t.owner) : '', marked.has('s' + c + ',' + r));
+    }
+  }
+  for (let i = 1; i <= 12; i++) {
+    for (let j = 1; j <= 12; j++) {
+      if (S7Map.isSpecial(i, j)) { box(Wc(i), Wc(j), 0.3, 0.3, '#4a5059', '', false); continue; }
+      const t = at.get('c' + i + ',' + j);
+      box(Wc(i), Wc(j), 0.4, 0.4, t ? ownerColor(t.owner) : '#2b3038', t?.owner ? displayName(t.owner) : '', marked.has('c' + i + ',' + j));
+    }
+  }
+  box(Ws(6), Ws(6), 0.9, 0.9, '#c9a227', '', false);
+}
+
+function renderColors() {
+  const legend = merged.palette.map((p) => `<span><i class="s7s-sw" data-color="${esc(p.color)}"></i>${esc(displayName(p.tag))}${p.named && autoNamed.has(tagKey(p.tag)) ? ' <small class="s7s-muted">(Farbe aus dem Ist-Stand)</small>' : ''}</span>`);
+  legend.push('<span><i class="s7s-sw" data-color="#cdbb96"></i>frei</span>', '<span><i class="s7s-sw" data-color="#2b3038"></i>nicht gesehen</span>', '<span><i class="s7s-sw" data-color="#4a5059"></i>Tempel u. ä.</span>');
+  $('legend').innerHTML = legend.join('');
+  // Auswahl: bekannte Namen und die Kuerzel der Karte, die noch keine Farbe haben (eine Allianz = eine Farbe)
+  const taken = new Set(merged.palette.map((p) => tagKey(p.tag)));
+  const seen = new Set();
+  const uniq = [...knownNames(), ...S7Map.DEFAULT_TAGS.map(displayName)].filter((n) => {
+    const k = tagKey(n);
+    if (seen.has(k) || taken.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  $('colorsBox').innerHTML = merged.unknown.map((u) => `
+    <div class="s7s-unknown">
+      <i class="s7s-sw" data-color="${esc(u.color)}"></i>
+      <span>Farbe ohne lesbares Kürzel (${u.n} Kachel${u.n === 1 ? '' : 'n'}) – welche Allianz ist das?</span>
+      <select data-unknown="${esc(u.color)}">
+        <option value="">– wählen –</option>
+        ${uniq.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}
+        <option value="*other">Andere…</option>
+      </select>
+    </div>`).join('');
+  for (const el of document.querySelectorAll('[data-color]')) el.style.background = el.dataset.color;
+}
+
+function renderChanges() {
+  $('changesPanel').hidden = false;
+  const unknownTiles = merged.tiles.filter((t) => t.owner.startsWith('?')).length;
+  const rows = changes.map((c, idx) => {
+    const cls = c.kind === 'add' ? 's7s-add' : c.kind === 'remove' ? 's7s-del' : 's7s-chg';
+    const after = c.kind === 'remove' ? (c.to ? `${c.to} (aus den Haken)` : 'frei') : c.to;
+    return `<tr>
+      <td class="s7s-check"><input type="checkbox" data-change="${idx}"${c.checked ? ' checked' : ''} aria-label="übernehmen"></td>
+      <td>${esc(tileName(c.t, c.a, c.b))}</td>
+      <td>${esc(c.from || '—')}</td>
+      <td class="${cls}">${esc(after)}${c.sure ? '' : ' <span class="s7s-unsure">unsicher, bitte prüfen</span>'}</td>
+    </tr>`;
+  }).join('');
+  const checked = changes.filter((c) => c.checked).length;
+  $('changes').innerHTML = (unknownTiles ? `<p class="s7s-unsure">${unknownTiles} Kacheln haben eine Farbe ohne Namen und fehlen unten. Oben die Farbe benennen.</p>` : '') +
+    (changes.length
+      ? `<table class="s7s-table"><thead><tr><th></th><th>Kachel</th><th>bisher</th><th>laut Scan</th></tr></thead><tbody>${rows}</tbody></table>`
+      : '<p class="s7s-muted">Keine Änderungen: der gespeicherte Ist-Stand passt zu allem, was der Scan gesehen hat.</p>');
+  $('btnSave').disabled = !checked;
+  $('btnSave').textContent = checked ? `✓ ${checked} Änderung${checked === 1 ? '' : 'en'} übernehmen` : '✓ Ist-Stand übernehmen';
+  renderOwnHints();
+}
+
+// Was wir bzw. die verbundenen Allianzen laut Haken halten, gegen den Scan (nur Hinweis, aendern im Plan)
+function renderOwnHints() {
+  const a = plan?.actual;
+  const own = new Map();
+  for (const t of a?.sh || []) own.set('s' + t[0] + ',' + t[1], displayName(alliance()));
+  for (const t of a?.cities || []) own.set('c' + t[0] + ',' + t[1], displayName(alliance()));
+  for (const o of a?.others || []) if (isLinked(o.by)) own.set(o.t + o.a + ',' + o.b, o.by);
+  const hints = [];
+  for (const tile of merged.tiles) {
+    if (tile.owner.startsWith('?')) continue;
+    const key = tile.t + tile.a + ',' + tile.b;
+    const name = displayName(tile.owner);
+    const ours = name && (isOwn(name) || isLinked(name));
+    const haken = own.get(key);
+    if (haken && tagKey(haken) !== tagKey(name)) hints.push(`${tileName(tile.t, tile.a, tile.b)}: im Plan abgehakt für ${haken}, laut Scan ${name || 'frei'}`);
+    else if (!haken && ours) hints.push(`${tileName(tile.t, tile.a, tile.b)}: laut Scan ${name}, im Plan nicht abgehakt`);
+  }
+  $('ownHints').innerHTML = hints.length
+    ? `<div class="s7s-hints"><h3>Abweichungen zu den Haken im Plan (im LWHub unter S7 Plan ändern)</h3><ul>${hints.map((h) => `<li>${esc(h)}</li>`).join('')}</ul></div>`
+    : '';
+}
+
+function renderAll() {
+  $('resultPanel').hidden = false;
+  renderColors();
+  drawMap();
+  renderChanges();
+}
+
+// ── Server ──
+async function loadPlan() {
+  const q = new URLSearchParams({ alliance: alliance(), ...(discordId() ? { discord_id: discordId() } : {}) });
+  const resp = await fetch(`${apiUrl}/s7-plan?${q}`, { headers: LwhubAccess.authHeaders() });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok || !data.ok) throw new Error(data.error || `HTTP ${resp.status}`);
+  if (!data.full) throw new Error('Den Ist-Stand dürfen nur R4 und R5 ändern.');
+  if (!data.world && !(data.plans || []).length) throw new Error(`Für ${alliance()} gibt es keinen S7-Plan.`);
+  plan = data;
+}
+
+async function save() {
+  const others = newOthers();
+  const btn = $('btnSave');
+  btn.disabled = true;
+  const box = $('saveResult');
+  try {
+    const resp = await fetch(`${apiUrl}/s7-actual?alliance=${encodeURIComponent(alliance())}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...LwhubAccess.authHeaders() },
+      body: JSON.stringify({ others, discord_id: discordId() }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data.ok) throw new Error(data.error || `HTTP ${resp.status}`);
+    const n = changes.filter((c) => c.checked).length;
+    await loadPlan();
+    changes = [];
+    computeChanges();
+    renderAll();
+    box.className = 's7s-result ok';
+    box.textContent = `✓ ${n} Änderung${n === 1 ? '' : 'en'} gespeichert. Im LWHub unter S7 Plan → Ist-Stand rechnen Karte und Warnungen ab jetzt damit.`;
+  } catch (err) {
+    box.className = 's7s-result err';
+    box.textContent = `Speichern fehlgeschlagen: ${err.message}`;
+    btn.disabled = false;
+  } finally {
+    box.hidden = false;
+  }
+}
+
+function reset() {
+  frames = []; merged = null; changes = [];
+  $('frameList').innerHTML = '';
+  $('progress').hidden = true;
+  $('resultPanel').hidden = true;
+  $('changesPanel').hidden = true;
+  $('saveResult').hidden = true;
+}
+
+// ── Bedienung ──
+const drop = $('dropZone');
+drop.addEventListener('click', () => $('fileInput').click());
+drop.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('fileInput').click(); } });
+$('fileInput').addEventListener('change', (e) => { handleFiles(e.target.files); e.target.value = ''; });
+drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); handleFiles(e.dataTransfer.files); });
+$('btnReset').addEventListener('click', reset);
+$('btnSave').addEventListener('click', save);
+$('changes').addEventListener('change', (e) => {
+  const idx = e.target.dataset.change;
+  if (idx === undefined) return;
+  changes[Number(idx)].checked = e.target.checked;
+  drawMap();
+  renderChanges();
+});
+$('colorsBox').addEventListener('change', (e) => {
+  const hex = e.target.dataset.unknown;
+  if (!hex) return;
+  let name = e.target.value;
+  if (name === '*other') name = String(window.prompt('Kürzel der Allianz (wie im Spiel):', '') || '').trim().slice(0, 30);
+  if (!name) { e.target.value = ''; return; }
+  const names = readNames();
+  names[hex] = name;
+  writeNames(names);
+  remerge();
+});
+window.addEventListener('resize', () => { if (merged) drawMap(); });
+$('allianceSelect').addEventListener('change', () => init());
+$('accessGateRetry').addEventListener('click', () => init());
+
+async function init() {
+  const data = await LwhubAccess.check(apiUrl, alliance(), 'Der S7-Scanner');
+  if (!data) return;
+  try {
+    await loadPlan();
+  } catch (err) {
+    LwhubAccess.showGate('S7-Scanner nicht verfügbar', err.message, { retry: true });
+    return;
+  }
+  if (merged) { computeChanges(); renderAll(); }
+}
+
+(async () => {
+  const found = await LwhubAccess.findApi();
+  apiUrl = found.apiUrl;
+  const wanted = new URLSearchParams(location.search).get('alliance') || LwhubAccess.preferredAlliance();
+  try {
+    await LwhubAccess.fillOwnAlliances($('allianceSelect'), apiUrl, found.alliances, wanted);
+    await init();
+  } finally {
+    LwhubAccess.reportReady();
+  }
+})();

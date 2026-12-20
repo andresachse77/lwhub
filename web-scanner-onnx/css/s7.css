@@ -1,0 +1,67 @@
+/* S7 Ist-Stand-Scanner (s7.html, js/s7-page.js) */
+/* hidden gilt auch fuer Elemente mit eigenem display (Fortschritt, Knoepfe der Zugangssperre) */
+[hidden] { display: none !important; }
+.s7s-main { flex: 1; overflow: auto; position: relative; padding: 16px; }
+.s7s-wrap { max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+.s7s-panel { background: var(--bg-pane); border: 1px solid var(--border); border-radius: 8px; padding: 14px; }
+.s7s-panel h2 { font-size: 15px; margin-bottom: 8px; }
+.s7s-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.s7s-head h2 { margin: 0; }
+.s7s-head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.s7s-muted { color: var(--text-muted); font-size: 12px; line-height: 1.5; }
+.s7s-steps { margin: 0 0 12px 18px; color: var(--text-muted); font-size: 13px; line-height: 1.6; }
+
+.s7s-drop { border: 2px dashed var(--border); border-radius: 8px; padding: 28px 16px; text-align: center; cursor: pointer; display: flex; flex-direction: column; gap: 6px; }
+.s7s-drop:hover, .s7s-drop:focus, .s7s-drop.over { border-color: var(--accent); background: var(--accent-soft); outline: none; }
+.s7s-drop.busy { opacity: 0.5; pointer-events: none; }
+.s7s-drop-big { font-size: 16px; font-weight: 600; }
+
+.s7s-progress { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+.s7s-bar { height: 6px; background: var(--bg-card); border-radius: 3px; overflow: hidden; }
+.s7s-bar-fill { height: 100%; width: 0; background: var(--accent); transition: width 0.2s; }
+
+.s7s-frames { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.s7s-frame { font-size: 11px; padding: 3px 8px; border-radius: 10px; border: 1px solid var(--border); color: var(--text-muted); }
+.s7s-frame.ok { border-color: var(--success); color: var(--success); }
+.s7s-frame.bad { border-color: var(--warning); color: var(--warning); }
+
+.s7s-map-wrap { overflow-x: auto; }
+.s7s-map { display: block; width: 100%; max-width: 760px; margin: 0 auto; background: #1b1f24; border-radius: 6px; }
+
+.s7s-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; font-size: 12px; color: var(--text-muted); }
+.s7s-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.s7s-sw { display: inline-block; width: 14px; height: 14px; border-radius: 3px; border: 1px solid rgba(255, 255, 255, 0.25); vertical-align: middle; }
+
+.s7s-colors { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.s7s-unknown { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--warning); border-radius: 6px; background: var(--warning-soft); }
+.s7s-unknown .s7s-sw { width: 22px; height: 22px; }
+.s7s-unknown select, .s7s-unknown input { background: var(--bg-main); color: var(--text); border: 1px solid var(--border); border-radius: 4px; padding: 5px 8px; font-size: 14px; min-height: 32px; }
+
+table.s7s-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 6px; }
+table.s7s-table th, table.s7s-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+table.s7s-table th { color: var(--text-muted); font-weight: 600; }
+table.s7s-table td.s7s-check { width: 34px; }
+table.s7s-table input[type="checkbox"] { width: 18px; height: 18px; }
+.s7s-add { color: var(--success); }
+.s7s-del { color: var(--danger); }
+.s7s-chg { color: var(--warning); }
+.s7s-unsure { color: var(--warning); font-size: 11px; }
+.s7s-hints { margin-top: 14px; }
+.s7s-hints h3 { font-size: 13px; margin-bottom: 4px; }
+.s7s-hints li { margin-left: 18px; color: var(--text-muted); font-size: 12px; line-height: 1.6; }
+
+.s7s-result { margin-top: 12px; padding: 10px 12px; border-radius: 6px; font-size: 13px; }
+.s7s-result.ok { border: 1px solid var(--success); background: var(--success-soft); }
+.s7s-result.err { border: 1px solid var(--danger); background: var(--danger-soft); }
+
+.access-gate { position: absolute; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: var(--bg-main); }
+.access-gate[hidden] { display: none; }
+.access-gate-box { max-width: 460px; margin: 16px; padding: 24px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card); text-align: center; }
+.access-gate-box h2 { margin: 0 0 8px; font-size: 18px; }
+.access-gate-box p { margin: 0 0 16px; font-size: 13px; color: var(--text-muted); line-height: 1.5; }
+.access-gate-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+
+@media (max-width: 760px) {
+  .s7s-main { padding: 12px; }
+  .brand-section { flex-wrap: wrap; gap: 8px; }
+}

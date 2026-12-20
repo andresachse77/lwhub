@@ -600,6 +600,15 @@ $auNav = function (string $active) use ($member): string {
 </div>
 <?php endif; ?>
 
+<?php if (isSiteAdmin($pdo, $discordId) && scannerTabAllowed($member)): ?>
+<!-- ═══ S7-SCANNER (/s7/scan): Ist-Stand aus Screenshots/Video der Karte (web-scanner-onnx/s7.html), iframe erst beim ersten Oeffnen.
+     Vorerst nur fuer Betreiber (site_admins), auch lokal (nicht $lwOperator, das ist lokal immer wahr); ohne diese Seite
+     fehlt auch der Knopf im Ist-Stand (s7-editor.js) ═══ -->
+<div class="page" id="page-s7s">
+  <iframe id="s7scan-frame" data-src="web-scanner-onnx/s7.html" title="S7-Scanner"></iframe>
+</div>
+<?php endif; ?>
+
 <!-- ── Berufeplaner-Dialoge (pages/jobs.js) ── -->
 <div class="modal-bg hidden" id="modal-bp-ask">
   <div class="modal">

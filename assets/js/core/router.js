@@ -145,7 +145,7 @@ function resetRoleScopedUi() {
 // lesbar bleiben. Neue Seite → hier eintragen und in /.htaccess (RewriteRule) ergaenzen.
 const LW_ROUTES = {
   m: 'me', t: 'teams', p: 'points', zv: 'train', z: 'train/plan', w: 'events', bp: 'jobs',
-  r: 'stats', d: 'stats/dash', e: 'list', v: 'members', sc: 'scan', a: 'admin', s7: 's7/plan'
+  r: 'stats', d: 'stats/dash', e: 'list', v: 'members', sc: 'scan', a: 'admin', s7: 's7/plan', s7s: 's7/scan'
 };
 // Ansichten innerhalb einer Seite: Name in der Adresse → interner Name. Jede Ansicht hat so ihren eigenen Link.
 const LW_SUBVIEWS = {
@@ -154,7 +154,7 @@ const LW_SUBVIEWS = {
   a: { alliances: 'alliances', archive: 'archive', transfer: 'transfer', merge: 'merge', admins: 'admins', tokens: 'tokens', errors: 'errors' }
 };
 // Seiten, die nur R4/R5 sehen (fuer den Hinweis, wenn ein Link ins Leere geht)
-const LW_R4_PAGES = new Set(['z', 'w', 'bp', 'r', 'd', 'e', 'v', 'sc', 'a']);
+const LW_R4_PAGES = new Set(['z', 'w', 'bp', 'r', 'd', 'e', 'v', 'sc', 'a', 's7s']);
 // Alte Links: #zv, #m … und die frueheren Seiten me.html / punkte.html
 const LW_LEGACY_HASH = { me: 'm', me2: 'm', me3: 'm', punkte: 'p', zug: 'zv' };
 const LW_ROUTES_LONGEST_FIRST = Object.entries(LW_ROUTES).sort((a, b) => b[1].length - a[1].length);
@@ -481,6 +481,7 @@ async function showPage(id, options = {}) {
     if (id === 'p' && !isPointsGuideVisible()) return isFeatureEnabled('my_area') ? 'm' : 't';
     if (id === 'sc' && (!document.getElementById('tab-sc') || !isFeatureEnabled('scanner'))) return startPageId();
     if (id === 's7' && !s7HasPlan()) return startPageId(); // nur Allianzen mit Plan (pages/s7.js)
+    if (id === 's7s' && !s7HasPlan()) return startPageId(); // S7-Scanner (R4/R5, api/partials/r4-pages.php)
     if (!document.getElementById('page-' + id)) return startPageId();
     return id;
   })();
@@ -501,7 +502,8 @@ async function showPage(id, options = {}) {
   // Update active tab (search all tab containers since R4 ones are injected later)
   document.querySelectorAll('#main-tabs .tab, #r4-tab-btns .tab, #admin-tab-btns .tab').forEach(t => t.classList.remove('active'));
   // Dashboard gehoert zum Reiter "Auswertungen" (tab-r)
-  const tabEl = document.getElementById('tab-' + (safeId === 'd' ? 'r' : safeId));
+  // S7-Scanner gehoert zum Reiter „S7 Plan“
+  const tabEl = document.getElementById('tab-' + (safeId === 'd' ? 'r' : safeId === 's7s' ? 's7' : safeId));
   if (tabEl) tabEl.classList.add('active');
   if (kwFromLink) await runWithBattleLoader(async () => { try { await loadEntries(); } catch (_) {} }, 0);
   if (safeId === 'sc') {
@@ -509,6 +511,12 @@ async function showPage(id, options = {}) {
     const frame = document.getElementById('scanner-frame');
     // Zeitstempel in der Adresse: eingebettete Seiten laedt Strg+F5 nicht zuverlaessig neu
     if (frame && !frame.getAttribute('src')) frame.src = frame.dataset.src + '?t=' + Date.now();
+  }
+  if (safeId === 's7s') {
+    // S7-Scanner (web-scanner-onnx/s7.html) ebenso erst beim ersten Oeffnen, mit der Allianz des Hubs
+    const frame = document.getElementById('s7scan-frame');
+    const alliance = getEffectiveAllianceForApi();
+    if (frame && !frame.getAttribute('src')) frame.src = frame.dataset.src + '?' + new URLSearchParams({ ...(alliance ? { alliance } : {}), t: Date.now() });
   }
 
   const isBattleView = safeId === 'w' || safeId === 'z' || safeId === 'zv' || safeId === 'bp';
@@ -604,7 +612,7 @@ async function showPage(id, options = {}) {
   }
   if (id === 'a') adminInitPage();
   if (id === 's7') s7RenderPage();
-  if (id !== 'v' && id !== 'm' && id !== 'p' && id !== 't' && id !== 'a' && id !== 'w' && id !== 'z' && id !== 'zv' && id !== 'bp' && id !== 'sc' && id !== 's7') {
+  if (id !== 'v' && id !== 'm' && id !== 'p' && id !== 't' && id !== 'a' && id !== 'w' && id !== 'z' && id !== 'zv' && id !== 'bp' && id !== 'sc' && id !== 's7' && id !== 's7s') {
     refreshEntriesIfNeeded({ background: true });
   }
 }

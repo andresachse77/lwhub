@@ -110,6 +110,7 @@ try {
     ensureMetricsValueKey($pdo);
     ensureApiAuthTables($pdo);
     ensureVsSparFlag($pdo);
+    ensureEventStoerFlag($pdo);
     ensureScanFlagLocksTable($pdo);
     seedProtectedAdmins($pdo, $PROTECTED_R4_NAMES);
     enforceProtectedRanks($pdo, $ALLIANCE, $PROTECTED_R4_NAMES);

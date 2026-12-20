@@ -294,6 +294,22 @@ function ensureVsSparFlag(PDO $pdo): void {
     }
 }
 
+// „Anderes während Event“ (eventStoer, nur R4) in jeder Allianz anlegen, in derselben Kategorie wie verhExtern.
+// Fehlte bisher in flags, daher scheiterte das Setzen am Fremdschluessel von weekly_entry_flags (Fehler 1452).
+function ensureEventStoerFlag(PDO $pdo): void {
+    try {
+        $pdo->exec("
+            INSERT IGNORE INTO flags (alliance, flag_key, category_key, flag_label, flag_type, points_weight, is_active, sort_order)
+            SELECT f.alliance, 'eventStoer', f.category_key, 'Anderes während Event', f.flag_type, 0, 1, f.sort_order + 1
+            FROM flags f
+            WHERE f.flag_key = 'verhExtern'
+              AND NOT EXISTS (SELECT 1 FROM flags x WHERE x.alliance = f.alliance AND x.flag_key = 'eventStoer')
+        ");
+    } catch (\PDOException $e) {
+        if (!isOptionalTableError($e)) throw $e;
+    }
+}
+
 function ensureApiAuthTables(PDO $pdo): void {
     // Cache fuer serverseitig gepruefte Discord-Tokens (SHA-256 des Access-Tokens)
     $pdo->exec("

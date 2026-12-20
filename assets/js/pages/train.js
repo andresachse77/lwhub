@@ -806,23 +806,37 @@
     if (!schaffner) { toast('Schaffner auswählen','err'); return; }
     try {
       if (zugOpenEntry) {
-        const d = await zugApiFetch(`/zug/schedule/${encodeURIComponent(zugOpenEntry.id)}`, {
-          method:'PUT', headers:{'content-type':'application/json'},
-          body: JSON.stringify({ discord_id:getDiscordId(), schaffner_name:schaffner, vip_name:vip||null, notes:notes||null })
-        });
+        const d = await zugSendWeeklyConfirm(`/zug/schedule/${encodeURIComponent(zugOpenEntry.id)}`, 'PUT',
+          { discord_id:getDiscordId(), schaffner_name:schaffner, vip_name:vip||null, notes:notes||null });
+        if (!d) return;
         if (d.ok) { await zugReloadAndClose(); toast('Termin aktualisiert'); }
         else toast(d.error||'Fehler','err');
       } else {
-        const d = await zugApiFetch('/zug/schedule', {
-          method:'POST', headers:{'content-type':'application/json'},
-          body: JSON.stringify({ discord_id:getDiscordId(), event_date:zugOpenDate, ruleset_key:zugActiveRuleset, train_no:zugOpenTrainNo, schaffner_name:schaffner, vip_name:vip||null, notes:notes||null, auto_advance:zugOpenTrainNo === 1, created_by:authMember?.member_name||'' })
-        });
+        const d = await zugSendWeeklyConfirm('/zug/schedule', 'POST',
+          { discord_id:getDiscordId(), event_date:zugOpenDate, ruleset_key:zugActiveRuleset, train_no:zugOpenTrainNo, schaffner_name:schaffner, vip_name:vip||null, notes:notes||null, auto_advance:zugOpenTrainNo === 1, created_by:authMember?.member_name||'' });
+        if (!d) return;
         const label = ZUG_TRAINS[zugOpenTrainNo].label;
         if (d.ok) { await zugReloadAndClose(); toast(label + ' angelegt'); }
         else toast(d.error||'Fehler','err');
       }
     } catch(e) { toast(tr('Fehler: ') + e.message, 'err'); }
   };
+
+  // Schaffner/VIP schon diese Woche dran: der Server antwortet 409 mit weekly_conflict. Dann nachfragen und
+  // mit allow_weekly_repeat nochmal schicken (Wunsch MDF, 20.12.2026). null = abgebrochen.
+  async function zugSendWeeklyConfirm(path, method, body) {
+    const send = (b) => zugApiFetch(path, { method, headers:{'content-type':'application/json'}, body: JSON.stringify(b) });
+    try {
+      return await send(body);
+    } catch (e) {
+      const msg = String(e?.message || '');
+      let info = null;
+      if (msg.startsWith('409')) { try { info = JSON.parse(msg.slice(msg.indexOf('{'))); } catch (_) {} }
+      if (!info?.weekly_conflict) throw e;
+      if (!confirm(`⚠ ${info.error}\n\nTrotzdem eintragen?`)) return null;
+      return await send({ ...body, allow_weekly_repeat: true });
+    }
+  }
 
   async function zugReloadAndClose() {
     await Promise.all([zugLoadQueue(), zugLoadScheduleForWindow(zugWindowStart, zugCalWeekCount())]);

@@ -161,15 +161,22 @@ function hasWeeklyZugRole(PDO $pdo, string $alliance, string $memberName, string
     return (int)$stmt->fetchColumn() > 0;
 }
 
-/** Prueft Schaffner und VIP gegen die Woche (ausser bei Zug 3). Nur geaenderte Namen werden geprueft. */
-function assertZugWeeklyFree(PDO $pdo, string $alliance, int $trainNo, string $eventDate, ?string $excludeId, ?string $schaffner, ?string $vip): void {
+/**
+ * Prueft Schaffner und VIP gegen die Woche (ausser bei Zug 3). Nur geaenderte Namen werden geprueft.
+ * Doppelt in der Woche ist nur eine Warnung (Wunsch MDF, 20.12.2026): ohne $allowRepeat kommt 409 mit
+ * weekly_conflict, der Planer fragt nach und schickt dann allow_weekly_repeat mit.
+ */
+function assertZugWeeklyFree(PDO $pdo, string $alliance, int $trainNo, string $eventDate, ?string $excludeId, ?string $schaffner, ?string $vip, bool $allowRepeat = false): void {
     if ($schaffner !== null && $schaffner !== '' && $schaffner === $vip) jsonOut(400, ['error' => 'Schaffner und VIP dürfen nicht dieselbe Person sein.']);
-    if ($trainNo === 3) return;
+    if ($trainNo === 3 || $allowRepeat) return;
+    $busy = [];
     foreach ([$schaffner, $vip] as $name) {
         if ($name === null || $name === '') continue;
-        if (hasWeeklyZugRole($pdo, $alliance, $name, $eventDate, $excludeId)) {
-            jsonOut(409, ['error' => "{$name} ist diese Woche bereits als Schaffner oder VIP eingeplant."]);
-        }
+        if (hasWeeklyZugRole($pdo, $alliance, $name, $eventDate, $excludeId)) $busy[] = $name;
+    }
+    if ($busy) {
+        jsonOut(409, ['error' => implode(' und ', $busy) . (count($busy) > 1 ? ' sind' : ' ist') . ' diese Woche bereits als Schaffner oder VIP eingeplant.',
+                      'weekly_conflict' => true, 'names' => $busy]);
     }
 }
 
@@ -368,7 +375,7 @@ function handleCreateZugSchedule(PDO $pdo, string $alliance, array $body): never
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $eventDate)) jsonOut(400, ['error' => 'Ungültiges Datum (YYYY-MM-DD erwartet)']);
     if ($schaffner === '') jsonOut(400, ['error' => 'Schaffner-Name erforderlich']);
     assertZugNamesNotHonor($pdo, $alliance, $schaffner, $vip);
-    assertZugWeeklyFree($pdo, $alliance, $trainNo, $eventDate, null, $schaffner, $vip);
+    assertZugWeeklyFree($pdo, $alliance, $trainNo, $eventDate, null, $schaffner, $vip, !empty($body['allow_weekly_repeat']));
     $id = uuid4();
     try {
         $pdo->prepare("
@@ -397,7 +404,8 @@ function handleUpdateZugSchedule(PDO $pdo, string $alliance, string $id, array $
     assertZugNamesNotHonor($pdo, $alliance, $schaffner !== $entry['schaffner_name'] ? $schaffner : null, $vip !== $entry['vip_name'] ? $vip : null);
     if ($schaffner !== '' && $schaffner === $vip) jsonOut(400, ['error' => 'Schaffner und VIP dürfen nicht dieselbe Person sein.']);
     assertZugWeeklyFree($pdo, $alliance, (int)$entry['train_no'], (string)$entry['event_date'], $id,
-        $schaffner !== $entry['schaffner_name'] ? $schaffner : null, $vip !== $entry['vip_name'] ? $vip : null);
+        $schaffner !== $entry['schaffner_name'] ? $schaffner : null, $vip !== $entry['vip_name'] ? $vip : null,
+        !empty($body['allow_weekly_repeat']));
     $pdo->prepare("UPDATE zug_schedule SET schaffner_name=?,vip_name=?,status=?,notes=? WHERE id=? AND alliance=?")
         ->execute([$schaffner,$vip,$status,$notes,$id,$alliance]);
     jsonOut(200, ['ok' => true]);

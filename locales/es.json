@@ -935,7 +935,9 @@
     "s_s7_hist_cap": "«nueva» = nadie ha estado aún (primera captura pendiente), «Nombre ✓» = ya estuvo allí",
     "s_s7_act_frei_title": "La anterior dueña liberó la casilla para nosotros: en la planificación ya no se marca nada (ni «ZpA✓» ni «nueva»)",
     "s_s7_act_frei": "libre (liberada)",
-    "s_s7_act_nicht_mehr_frei": "ya no liberada"
+    "s_s7_act_nicht_mehr_frei": "ya no liberada",
+    "s_s7_act_linked_hint": "Si una alianza vinculada toma una casilla planificada en su plan hasta hoy, se marca allí automáticamente; si no, queda aquí con su nombre (p. ej. tomada por error).",
+    "s_s7_act_linked_ticked": "{what} marcado en el plan de {by} ({date})"
   },
   "prefixes": {
     "Fehler beim Laden der Wocheneinträge: ": "Error al cargar entradas semanales: ",

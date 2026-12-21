@@ -935,7 +935,9 @@
     "s_s7_hist_cap": "« neuf » = personne n’y est encore allé (première prise ouverte), « Nom ✓ » = y est déjà allée",
     "s_s7_act_frei_title": "L’ancienne détentrice a libéré la case pour nous : la planification n’affiche plus rien dessus (ni « ZpA✓ » ni « neuf »)",
     "s_s7_act_frei": "libre (libérée)",
-    "s_s7_act_nicht_mehr_frei": "plus libérée"
+    "s_s7_act_nicht_mehr_frei": "plus libérée",
+    "s_s7_act_linked_hint": "Si une alliance liée prend une case prévue dans son plan jusqu’à aujourd’hui, elle y est cochée automatiquement ; sinon elle reste ici avec son nom (p. ex. prise par erreur).",
+    "s_s7_act_linked_ticked": "{what} coché dans le plan de {by} ({date})"
   },
   "prefixes": {
     "Fehler beim Laden der Wocheneinträge: ": "Erreur lors du chargement des entrées hebdomadaires : ",

@@ -688,18 +688,28 @@ function seasonActualLoad(PDO $pdo, string $alliance): ?array {
     $me = strtolower($alliance);
     $own = ['sh' => [], 'cities' => []];
     foreach (seasonDoneTiles($pdo, $me) as [$t, $tile]) $own[$t === 's' ? 'sh' : 'cities'][] = $tile;
-    $others = []; $linked = [];
+    $others = []; $linked = []; $ticked = [];
     foreach (seasonLinkedAlliances() as $a) {
         if ($a === $me || !in_array($me, seasonLinkedAlliances(), true)) continue;
         $linked[] = seasonAllianceLabel($a);
-        foreach (seasonDoneTiles($pdo, $a) as [$t, $tile]) $others[] = ['t' => $t, 'a' => $tile[0], 'b' => $tile[1], 'by' => seasonAllianceLabel($a)];
+        foreach (seasonDoneTiles($pdo, $a) as [$t, $tile]) {
+            $others[] = ['t' => $t, 'a' => $tile[0], 'b' => $tile[1], 'by' => seasonAllianceLabel($a)];
+            $ticked[$t . $tile[0] . ',' . $tile[1]] = true;
+        }
     }
+    // gespeicherte: andere Allianzen und was verbundene Allianzen ausserhalb ihrer Haken halten (z. B. aus Versehen
+    // eingenommen); die Haken stehen zuerst und gewinnen bei derselben Kachel
     $stored = seasonOthersLoad($pdo, $me);
-    $skip = array_map('strtolower', [...$linked, seasonAllianceLabel($me)]);
-    foreach ($stored['others'] as $o) if (!in_array(strtolower($o['by']), $skip, true)) $others[] = $o;
+    $skip = strtolower(seasonAllianceLabel($me));
+    foreach ($stored['others'] as $o) if (strtolower($o['by']) !== $skip) $others[] = $o;
     if (!$others && $stored['at'] === null) return null;
     // saeubern wie beim Speichern: doppelte weg, was wir abgehakt haben ist nie fremd
     $state = seasonCleanActual($own + ['others' => $others, 'free' => $stored['free']]);
+    // plan = kommt aus den Haken einer verbundenen Allianz (dort aendern, nicht im Ist-Stand)
+    $labels = array_map('strtolower', $linked);
+    foreach ($state['others'] as $i => $o) {
+        if (isset($ticked[$o['t'] . $o['a'] . ',' . $o['b']]) && in_array(strtolower($o['by']), $labels, true)) $state['others'][$i]['plan'] = true;
+    }
     return $state + ['linked' => $linked, 'at' => $stored['at'], 'versions' => $stored['versions']];
 }
 
@@ -883,6 +893,47 @@ function seasonApplyActual(array $plan, ?int $idx, array $actual): array {
     return $days;
 }
 
+/** Rechnet das Abhaken (ohne Speichern): [Modell mit den neuen Haken, [Schluessel => Tag]]. Siehe seasonTickPlanned. */
+function seasonTickModel(array $model, array $tiles, string $today): array {
+    $out = [];
+    foreach ($model['days'] as $i => $d) {
+        if ((string)($d['date'] ?? '') > $today) break;
+        foreach (['s' => ['takes', 'done'], 'c' => ['cities', 'done_cities']] as $t => [$list, $doneList]) {
+            $done = array_map(static fn($x) => (int)$x[0] . ',' . (int)$x[1], $d[$doneList] ?? []);
+            foreach ($d[$list] ?? [] as $tile) {
+                $k = $t . (int)$tile[0] . ',' . (int)$tile[1];
+                if (!isset($tiles[$k]) || isset($out[$k]) || in_array((int)$tile[0] . ',' . (int)$tile[1], $done, true)) continue;
+                $model['days'][$i][$doneList][] = [(int)$tile[0], (int)$tile[1]];
+                $out[$k] = (string)$d['date'];
+            }
+        }
+    }
+    return [$model, $out];
+}
+
+/**
+ * Kacheln im gueltigen Plan der Allianz $a abhaken, die dort bis heute geplant (Einnahme bzw. Stadt) und noch nicht
+ * abgehakt sind ($tiles: Schluessel 't' + 'a,b'). Jeweils am ersten passenden Tag; neue Planversion mit $by.
+ * Liefert [Schluessel => Tag] der abgehakten.
+ */
+function seasonTickPlanned(PDO $pdo, string $a, array $tiles, ?string $by): array {
+    foreach (seasonPlansForAlliance($pdo, $a) as $plan) {
+        if (($plan['variant'] ?? '') !== '' || !$plan['model']) continue;
+        [$model, $out] = seasonTickModel($plan['model'], $tiles, seasonPlanToday());
+        if (!$out) return [];
+        try {
+            $model = seasonCleanModel($model);
+        } catch (InvalidArgumentException) {
+            return [];
+        }
+        ensureSeasonPlanTable($pdo);
+        $pdo->prepare('INSERT INTO s7_plan_versions (alliance, plan_id, title, model, created_by) VALUES (?, ?, ?, ?, ?)')
+            ->execute([$a, $plan['id'], $plan['title'], json_encode($model, JSON_UNESCAPED_UNICODE), $by]);
+        return $out;
+    }
+    return [];
+}
+
 /**
  * POST /s7-actual {others} – fremde Kacheln (R4/R5). Eigene (sh, cities) werden nicht mehr gespeichert, die kommen
  * aus den Haken; ebenso nicht die Kacheln einer Allianz der Karte (kommen aus deren Haken).
@@ -895,16 +946,38 @@ function handleSeasonActualSave(PDO $pdo, string $alliance, array $body): never 
         jsonOut(400, ['ok' => false, 'error' => $e->getMessage()]);
     }
     $me = strtolower($alliance);
-    $skip = [strtolower(seasonAllianceLabel($me))];
-    if (in_array($me, seasonLinkedAlliances(), true)) foreach (seasonLinkedAlliances() as $a) $skip[] = strtolower(seasonAllianceLabel($a));
+    $skip = strtolower(seasonAllianceLabel($me));
     $mine = [];
     foreach (seasonDoneTiles($pdo, $me) as [$t, $tile]) $mine[$t . $tile[0] . ',' . $tile[1]] = true;
-    $others = array_values(array_filter($state['others'], static fn($o) =>
-        !in_array(strtolower($o['by']), $skip, true) && !isset($mine[$o['t'] . $o['a'] . ',' . $o['b']])));
+    // Verbundene Allianzen (Nxu1, Nxu2, 1DVA): was schon abgehakt ist, kommt aus den Haken und wird nicht gespeichert.
+    // Eine eingenommene Kachel, die in ihrem Plan bis heute geplant und noch nicht abgehakt ist, wird dort abgehakt;
+    // alles andere (z. B. aus Versehen eingenommen) bleibt hier mit ihrem Namen stehen.
+    $linkedBy = [];
+    if (in_array($me, seasonLinkedAlliances(), true)) {
+        foreach (seasonLinkedAlliances() as $a) if ($a !== $me) $linkedBy[strtolower(seasonAllianceLabel($a))] = $a;
+    }
+    $done = []; $toTick = [];
+    foreach ($linkedBy as $a) foreach (seasonDoneTiles($pdo, $a) as [$t, $tile]) $done[$a][$t . $tile[0] . ',' . $tile[1]] = true;
+    $others = [];
+    foreach ($state['others'] as $o) {
+        $k = $o['t'] . $o['a'] . ',' . $o['b'];
+        if (strtolower($o['by']) === $skip || isset($mine[$k])) continue;
+        $a = empty($o['claim']) ? ($linkedBy[strtolower($o['by'])] ?? null) : null;
+        if ($a !== null && isset($done[$a][$k])) continue;
+        if ($a !== null) $toTick[$a][$k] = $o;
+        $others[] = $o;
+    }
+    $ticked = [];
+    foreach ($toTick as $a => $tiles) {
+        foreach (seasonTickPlanned($pdo, $a, $tiles, $by) as $k => $date) {
+            $ticked[] = ['by' => seasonAllianceLabel($a), 't' => $tiles[$k]['t'], 'a' => $tiles[$k]['a'], 'b' => $tiles[$k]['b'], 'date' => $date];
+            $others = array_values(array_filter($others, static fn($o) => $o['t'] . $o['a'] . ',' . $o['b'] !== $k || strtolower($o['by']) !== strtolower(seasonAllianceLabel($a))));
+        }
+    }
     ensureSeasonActualTable($pdo);
     $pdo->prepare('INSERT INTO s7_actual_versions (alliance, state, created_by) VALUES (?, ?, ?)')
         ->execute([seasonOthersKey($me), json_encode(['sh' => [], 'cities' => [], 'others' => $others, 'free' => $state['free']]), $by]);
-    jsonOut(200, ['ok' => true]);
+    jsonOut(200, ['ok' => true, 'ticked' => $ticked]);
 }
 
 /** Fuer Mitglieder nur, was der Tag braucht (keine Warnungen, keine Rasterkoordinaten). */

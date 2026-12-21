@@ -667,13 +667,14 @@ let s7ActClaim = false;            // an: Antippen setzt „beantragt“ (gestri
 const S7_ACT_OWNERS = ['ZpA', 'Wolf', 'Nxu1', 'Nxu2'];
 const S7_ACT_FREE = '*frei';        // „Besitzer“ zum Antippen: Kachel ist fuer uns freigegeben (state.free)
 
-// Andere Allianzen zum Auswaehlen: feste Namen (ohne die eigene) und alle, die schon im Ist-Stand stehen.
-// Ohne die Allianzen derselben Karte (actual.linked): deren Kacheln kommen aus ihren Haken.
+// Andere Allianzen zum Auswaehlen: feste Namen (ohne die eigene), die verbundenen (actual.linked: Nxu1, Nxu2, 1DVA;
+// ihre abgehakten Kacheln sind gesperrt, Einnahmen ausserhalb des Plans lassen sich eintragen, geplante hakt der
+// Server dort ab) und alle, die schon im Ist-Stand stehen.
 function s7ActualOwners() {
   const own = String(typeof getEffectiveAllianceForApi === 'function' ? getEffectiveAllianceForApi() || '' : '').toLowerCase();
-  const names = [...S7_ACT_OWNERS, ...(s7Data?.actual?.others || []).map((o) => o.by)];
+  const names = [...S7_ACT_OWNERS, ...(s7Data?.actual?.linked || []), ...(s7Data?.actual?.others || []).map((o) => o.by)];
   if (s7ActOwner) names.push(s7ActOwner);
-  const seen = new Set((s7Data?.actual?.linked || []).map((n) => String(n).toLowerCase()));
+  const seen = new Set();
   return names.filter((n) => {
     const k = String(n).toLowerCase();
     if (!n || k === own || seen.has(k)) return false;
@@ -706,7 +707,7 @@ function s7ActualGeo() {
 function s7ActualState() {
   const a = s7Data?.actual;
   return { sh: (a?.sh || []).map((t) => [t[0], t[1]]), cities: (a?.cities || []).map((t) => [t[0], t[1]]),
-    others: (a?.others || []).map((o) => ({ t: o.t, a: o.a, b: o.b, by: o.by, ...(o.claim ? { claim: true } : {}) })),
+    others: (a?.others || []).map((o) => ({ t: o.t, a: o.a, b: o.b, by: o.by, ...(o.claim ? { claim: true } : {}), ...(o.plan ? { plan: true } : {}) })),
     free: (a?.free || []).map((o) => ({ t: o.t, a: o.a, b: o.b })) };
 }
 
@@ -719,14 +720,14 @@ function s7ActualTime(at) {
 function s7ActualPanelHtml() {
   if (!s7ActualGeo()) return '';
   const a = s7Data.actual;
-  const linked = new Set((a?.linked || []).map((n) => String(n).toLowerCase()));
-  const entered = (a?.others || []).filter((o) => !linked.has(String(o.by).toLowerCase()));
+  const entered = (a?.others || []).filter((o) => !o.plan); // ohne die aus den Haken verbundener Allianzen
   const info = a && (a.others || []).length
     ? (a.at ? tr('Stand') + ' ' + s7ActualTime(a.at) + ' · ' : '') + trf('{n} fremde Kacheln', { n: a.others.length })
     : tr('Noch keine Kacheln anderer Allianzen eingetragen.');
   const owner = s7ActualOwner();
   const body = s7ActOpen ? `
       <div class="s7-resi-hint">${escHtml(tr('Hier stehen nur Kacheln anderer Allianzen. Was wir halten, kommt aus den Haken im Plan (erledigt); was verbundene Allianzen (Nxu1, Nxu2, 1DVA) abgehakt haben, steht automatisch mit ihrem Namen drin. Speichert sofort und gilt für alle Pläne (bei Nxu1 und Nxu2 für beide gemeinsam): Karte und Warnungen rechnen ab heute damit.'))}</div>
+      <div class="s7-resi-hint">${escHtml(tr('Nimmt eine verbundene Allianz eine Kachel ein, die in ihrem Plan bis heute geplant ist, wird sie dort automatisch abgehakt; sonst bleibt sie hier mit ihrem Namen stehen (z. B. aus Versehen eingenommen).'))}</div>
       <div class="s7-resi-hint">${escHtml(tr('Oben den Namen wählen, dann antippen. Nochmal tippen mit demselben Namen macht die Kachel wieder frei.'))}</div>
       <div class="s7-ed-bar s7-act-bar s7-act-owners">
         <span class="s7-act-label">${escHtml(tr('Antippen setzt Besitzer:'))}</span>
@@ -903,7 +904,10 @@ function s7ActualSave(state, undoState, text) {
   s7ActPending++;
   s7ActQueue = s7ActQueue
     .then(() => s7EdPost('/s7-actual', state))
-    .then(() => {
+    .then((r) => {
+      for (const x of r?.ticked || []) {
+        toast(trf('{what} im Plan von {by} abgehakt ({date})', { what: x.t === 's' ? 'Stronghold' : tr('Stadt'), by: x.by, date: s7ActualTime(x.date + ' 00:00').split(' ')[0] }), 'ok');
+      }
       if (undoState && typeof lwToastUndo === 'function') lwToastUndo(text, () => s7ActualSave(undoState, null, ''));
       else toast(tr('✓ gespeichert'), 'ok');
     })
@@ -923,8 +927,7 @@ function s7ActualMapClick(e) {
   const prevBy = o >= 0 ? state.others[o].by : '';
   const prevClaim = o >= 0 && !!state.others[o].claim;
   // Eigene und die der Allianzen derselben Karte kommen aus den Haken im Plan, hier nicht aenderbar
-  const linked = (s7Data?.actual?.linked || []).map((n) => String(n).toLowerCase());
-  if ((hit.t === 's' ? state.sh : state.cities).some((x) => s7EdKey(x) === k) || linked.includes(prevBy.toLowerCase())) {
+  if ((hit.t === 's' ? state.sh : state.cities).some((x) => s7EdKey(x) === k) || (o >= 0 && state.others[o].plan)) {
     toast(tr('Diese Kachel kommt aus den Haken im Plan (erledigt). Dort ändern.'));
     return;
   }
@@ -957,9 +960,8 @@ window.s7ActualMapClick = s7ActualMapClick;
 
 function s7ActualClear() {
   if (!window.confirm(tr('Ist-Stand ganz leeren?'))) return;
-  const linked = new Set((s7Data?.actual?.linked || []).map((n) => String(n).toLowerCase()));
   const state = s7ActualState();
-  s7ActualSave({ ...state, others: state.others.filter((o) => linked.has(String(o.by).toLowerCase())), free: [] }, s7ActualState(), tr('📍 Ist-Stand geleert'));
+  s7ActualSave({ ...state, others: state.others.filter((o) => o.plan), free: [] }, s7ActualState(), tr('📍 Ist-Stand geleert'));
 }
 window.s7ActualClear = s7ActualClear;
 

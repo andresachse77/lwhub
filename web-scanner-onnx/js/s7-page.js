@@ -56,7 +56,6 @@ function displayName(tag) {
 // Discord-ID wie im LWHub (pages/s7-editor.js schickt sie mit; zaehlt nur, solange der Server Tokens nicht erzwingt)
 const discordId = () => String(LwhubAccess.readStorageJson('iny_auth_state_v1')?.discord_id || '');
 const isOwn = (name) => tagKey(name) === tagKey(alliance());
-const isLinked = (name) => (plan?.actual?.linked || []).some((n) => tagKey(n) === tagKey(name));
 
 // ── Texterkennung ──
 function startOcr() {
@@ -579,21 +578,28 @@ function namesFromActual(m) {
 }
 
 // ── Vergleich mit dem gespeicherten Ist-Stand ──
+// Eingetragene Kacheln (auch verbundene Allianzen ausserhalb ihrer Haken), ohne die aus den Haken (plan) und die eigenen
 function currentOthers() {
-  const linked = new Set((plan?.actual?.linked || []).map(tagKey));
-  return (plan?.actual?.others || []).filter((o) => !linked.has(tagKey(o.by)) && !isOwn(o.by));
+  return (plan?.actual?.others || []).filter((o) => !o.plan && !isOwn(o.by));
+}
+// Kacheln aus den Haken der verbundenen Allianzen: Schluessel → Name
+function plannedLinked() {
+  return new Map((plan?.actual?.others || []).filter((o) => o.plan).map((o) => [o.t + o.a + ',' + o.b, o.by]));
 }
 
 function computeChanges() {
   const prevChecked = new Map(changes.map((c) => [c.key, c.checked]));
   const cur = new Map(currentOthers().map((o) => [o.t + o.a + ',' + o.b, o]));
+  const haken = plannedLinked();
   changes = [];
   for (const tile of merged.tiles) {
     if (tile.owner.startsWith('?')) continue; // unbekannte Farbe: erst benennen
     const key = tile.t + tile.a + ',' + tile.b;
     const name = displayName(tile.owner);
     const old = cur.get(key);
-    const ours = name && (isOwn(name) || isLinked(name));
+    // eigene kommen aus den Haken; eine verbundene Allianz nur, wenn sie die Kachel dort schon abgehakt hat. Sonst
+    // eintragen: der Server hakt sie in deren Plan ab, wenn sie bis heute geplant ist, sonst bleibt sie mit Namen stehen
+    const ours = name && (isOwn(name) || tagKey(haken.get(key) || '') === tagKey(name));
     let kind = null;
     if (name && !ours) {
       if (!old) kind = 'add';
@@ -737,13 +743,13 @@ function renderOwnHints() {
   const own = new Map();
   for (const t of a?.sh || []) own.set('s' + t[0] + ',' + t[1], displayName(alliance()));
   for (const t of a?.cities || []) own.set('c' + t[0] + ',' + t[1], displayName(alliance()));
-  for (const o of a?.others || []) if (isLinked(o.by)) own.set(o.t + o.a + ',' + o.b, o.by);
+  for (const o of a?.others || []) if (o.plan) own.set(o.t + o.a + ',' + o.b, o.by);
   const hints = [];
   for (const tile of merged.tiles) {
     if (tile.owner.startsWith('?')) continue;
     const key = tile.t + tile.a + ',' + tile.b;
     const name = displayName(tile.owner);
-    const ours = name && (isOwn(name) || isLinked(name));
+    const ours = name && isOwn(name); // verbundene Allianzen ohne Haken stehen oben als Aenderung
     const haken = own.get(key);
     if (haken && tagKey(haken) !== tagKey(name)) hints.push(`${tileName(tile.t, tile.a, tile.b)}: im Plan abgehakt für ${haken}, laut Scan ${name || 'frei'}`);
     else if (!haken && ours) hints.push(`${tileName(tile.t, tile.a, tile.b)}: laut Scan ${name}, im Plan nicht abgehakt`);
@@ -780,7 +786,8 @@ async function save() {
     const resp = await fetch(`${apiUrl}/s7-actual?alliance=${encodeURIComponent(alliance())}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...LwhubAccess.authHeaders() },
-      body: JSON.stringify({ others, discord_id: discordId() }),
+      // free (fuer uns freigegeben) unveraendert mitschicken, sonst ginge es beim Speichern verloren
+      body: JSON.stringify({ others, free: plan?.actual?.free || [], discord_id: discordId() }),
     });
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok || !data.ok) throw new Error(data.error || `HTTP ${resp.status}`);
@@ -790,7 +797,9 @@ async function save() {
     computeChanges();
     renderAll();
     box.className = 's7s-result ok';
-    box.textContent = `✓ ${n} Änderung${n === 1 ? '' : 'en'} gespeichert. Im LWHub unter S7 Plan → Ist-Stand rechnen Karte und Warnungen ab jetzt damit.`;
+    const ticked = (data.ticked || []).map((x) => `${tileName(x.t, x.a, x.b)} bei ${x.by}`);
+    box.textContent = `✓ ${n} Änderung${n === 1 ? '' : 'en'} gespeichert. Im LWHub unter S7 Plan → Ist-Stand rechnen Karte und Warnungen ab jetzt damit.`
+      + (ticked.length ? ` Im Plan abgehakt: ${ticked.join(', ')}.` : '');
   } catch (err) {
     box.className = 's7s-result err';
     box.textContent = `Speichern fehlgeschlagen: ${err.message}`;

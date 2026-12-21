@@ -935,7 +935,9 @@
     "s_s7_hist_cap": "„nowe” = jeszcze nikt tam nie był (pierwsze zdobycie otwarte), „Nazwa ✓” = już tam był",
     "s_s7_act_frei_title": "Poprzedni właściciel zwolnił pole dla nas: w planie nic już na nim nie ma (bez „ZpA✓”, bez „nowe”)",
     "s_s7_act_frei": "wolne (zwolnione)",
-    "s_s7_act_nicht_mehr_frei": "już nie zwolnione"
+    "s_s7_act_nicht_mehr_frei": "już nie zwolnione",
+    "s_s7_act_linked_hint": "Jeśli powiązany sojusz zajmie pole zaplanowane w swoim planie do dziś, zostanie ono tam automatycznie odhaczone; w przeciwnym razie zostaje tutaj z jego nazwą (np. zajęte przez pomyłkę).",
+    "s_s7_act_linked_ticked": "{what} odhaczono w planie {by} ({date})"
   },
   "prefixes": {
     "Fehler beim Laden der Wocheneinträge: ": "Błąd podczas ładowania wpisów tygodniowych: ",

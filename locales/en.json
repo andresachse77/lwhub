@@ -944,7 +944,9 @@
     "s_s7_hist_cap": "“new” = nobody has been there yet (first capture open), “Name ✓” = has been there",
     "s_s7_act_frei_title": "The previous holder released the tile for us: the plan then shows nothing on it (no “ZpA✓”, no “new”)",
     "s_s7_act_frei": "free (released)",
-    "s_s7_act_nicht_mehr_frei": "no longer released"
+    "s_s7_act_nicht_mehr_frei": "no longer released",
+    "s_s7_act_linked_hint": "If a linked alliance takes a tile that is planned in its plan up to today, it is checked off there automatically; otherwise it stays here under its name (e.g. taken by mistake).",
+    "s_s7_act_linked_ticked": "{what} checked off in the plan of {by} ({date})"
   },
   "prefixes": {
     "Fehler beim Laden der Wocheneinträge: ": "Error loading weekly entries: ",

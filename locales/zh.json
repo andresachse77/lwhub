@@ -935,7 +935,9 @@
     "s_s7_hist_cap": "“新” = 还没人去过（首占未完成），“名字 ✓” = 已去过",
     "s_s7_act_frei_title": "原占有者已为我们放出该地块：规划中不再在上面显示任何标记（无“ZpA✓”，无“新”）",
     "s_s7_act_frei": "空闲（已放出）",
-    "s_s7_act_nicht_mehr_frei": "不再放出"
+    "s_s7_act_nicht_mehr_frei": "不再放出",
+    "s_s7_act_linked_hint": "关联联盟占领了其计划中截至今天已安排的地块时，会在其计划中自动勾选；否则以其名称保留在这里（例如误占）。",
+    "s_s7_act_linked_ticked": "{what} 已在 {by} 的计划中勾选（{date}）"
   },
   "prefixes": {
     "Fehler beim Laden der Wocheneinträge: ": "加载周条目时出错：",

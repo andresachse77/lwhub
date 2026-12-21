@@ -935,7 +935,9 @@
     "s_s7_hist_cap": "«nuova» = nessuno c’è ancora stato (prima conquista aperta), «Nome ✓» = c’è già stata",
     "s_s7_act_frei_title": "La precedente proprietaria ha liberato la casella per noi: nella pianificazione non c’è più nulla sopra (né «ZpA✓» né «nuova»)",
     "s_s7_act_frei": "libera (liberata)",
-    "s_s7_act_nicht_mehr_frei": "non più liberata"
+    "s_s7_act_nicht_mehr_frei": "non più liberata",
+    "s_s7_act_linked_hint": "Se un’alleanza collegata prende una casella pianificata nel suo piano fino a oggi, viene spuntata lì automaticamente; altrimenti resta qui con il suo nome (p. es. presa per errore).",
+    "s_s7_act_linked_ticked": "{what} spuntato nel piano di {by} ({date})"
   },
   "prefixes": {
     "Fehler beim Laden der Wocheneinträge: ": "Errore durante il caricamento delle voci settimanali: ",

@@ -944,7 +944,9 @@
     "s_s7_hist_cap": "„neu“ = dort war noch keiner (Ersteinnahme offen), „Name ✓“ = war schon dort",
     "s_s7_act_frei_title": "Die Vorbesitzerin hat die Kachel für uns freigegeben: in der Planung steht dann nichts mehr darauf (kein „ZpA✓“, kein „neu“)",
     "s_s7_act_frei": "frei (freigegeben)",
-    "s_s7_act_nicht_mehr_frei": "nicht mehr freigegeben"
+    "s_s7_act_nicht_mehr_frei": "nicht mehr freigegeben",
+    "s_s7_act_linked_hint": "Nimmt eine verbundene Allianz eine Kachel ein, die in ihrem Plan bis heute geplant ist, wird sie dort automatisch abgehakt; sonst bleibt sie hier mit ihrem Namen stehen (z. B. aus Versehen eingenommen).",
+    "s_s7_act_linked_ticked": "{what} im Plan von {by} abgehakt ({date})"
   },
   "prefixes": {
     "Fehler beim Laden der Wocheneinträge: ": "Fehler beim Laden der Wocheneinträge: ",

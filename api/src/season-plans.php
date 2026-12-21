@@ -706,10 +706,14 @@ function seasonActualLoad(PDO $pdo, string $alliance): ?array {
 /**
  * Verlauf: wer war schon wo (fuer die Planung, nur R4/R5). Eine Kachel, die heute leer ist, auf der aber noch keiner
  * war, hat fuer die Ersteinnahme noch Anspruch (z. B. ZpA, map.json first_capture); auf einer, wo die andere Allianz
- * schon war, nicht mehr. Quellen: jede gespeicherte Version der fremden Kacheln (ohne „beantragt“) und alle Haken
+ * schon war, nicht mehr. Quellen: die gespeicherten Versionen der fremden Kacheln (ohne „beantragt“, nur was mindestens
+ * 15 Minuten drin stand) und alle Haken
  * (erledigt) in den gueltigen Plaenen der verbundenen Allianzen, auch der eigenen.
  * [{t, a, b, seen: {Name: 'YYYY-MM-DD' (zuerst gesehen)}}]
  */
+/** So lange muss ein fremder Besitz im Ist-Stand stehen, damit er im Verlauf als „war dort“ zaehlt (15 Minuten). */
+const SEASON_HISTORY_MIN_SECONDS = 900;
+
 function seasonHistory(PDO $pdo, string $alliance): array {
     $me = strtolower($alliance);
     $seen = [];
@@ -724,18 +728,35 @@ function seasonHistory(PDO $pdo, string $alliance): array {
     if ($keys[0] === SEASON_SHARED_KEY) $keys = [...$keys, ...seasonMapAlliances()]; // fruehere Zeilen je Allianz
     try {
         ensureSeasonActualTable($pdo);
-        $stmt = $pdo->prepare('SELECT state, created_at FROM s7_actual_versions WHERE alliance IN ('
-            . implode(',', array_fill(0, count($keys), '?')) . ') ORDER BY id DESC LIMIT 5000');
+        $stmt = $pdo->prepare('SELECT alliance, state, created_at FROM s7_actual_versions WHERE alliance IN ('
+            . implode(',', array_fill(0, count($keys), '?')) . ') ORDER BY id');
         $stmt->execute($keys);
+        $now = strtotime((string)$pdo->query('SELECT NOW()')->fetchColumn()) ?: time();
+        // Je Zeile (alliance) der Reihe nach: wie lange stand ein Besitz (nicht beantragt) ununterbrochen drin? Nur was
+        // mindestens SEASON_HISTORY_MIN_SECONDS blieb, zaehlt. Zwischenstaende beim Antippen (z. B. beantragt → kurz
+        // eingenommen → wieder weg) und gleich zurueckgenommene Eintraege sind kein Besuch.
+        $open = []; // [alliance][t a,b|by] => [Beginn (Unix), Datum, t, a, b, by]
+        $close = static function (array $run, int $end) use ($add): void {
+            if ($end - $run[0] >= SEASON_HISTORY_MIN_SECONDS) $add($run[2], $run[3], $run[4], $run[5], $run[1]);
+        };
         foreach ($stmt->fetchAll() as $row) {
             $state = json_decode((string)$row['state'], true);
+            $at = strtotime((string)$row['created_at']) ?: $now;
             $date = substr((string)$row['created_at'], 0, 10);
+            $line = (string)$row['alliance'];
+            $cur = [];
             foreach ((array)($state['others'] ?? []) as $o) {
                 if (!is_array($o) || !empty($o['claim'])) continue;
-                $add(($o['t'] ?? '') === 'c' ? 'c' : 's', (int)($o['a'] ?? -1), (int)($o['b'] ?? -1),
-                    seasonCut(trim((string)($o['by'] ?? '')), 0, 30), $date);
+                $t = ($o['t'] ?? '') === 'c' ? 'c' : 's';
+                $a = (int)($o['a'] ?? -1); $b = (int)($o['b'] ?? -1);
+                $by = seasonCut(trim((string)($o['by'] ?? '')), 0, 30);
+                $k = "$t$a,$b|" . strtolower($by);
+                $cur[$k] = $open[$line][$k] ?? [$at, $date, $t, $a, $b, $by];
             }
+            foreach ($open[$line] ?? [] as $k => $run) if (!isset($cur[$k])) $close($run, $at);
+            $open[$line] = $cur;
         }
+        foreach ($open as $runs) foreach ($runs as $run) $close($run, $now);
     } catch (\PDOException) {
         // ohne Tabelle nur die Haken
     }

@@ -569,6 +569,21 @@ function seasonCleanActual(mixed $in): array {
         $out['others'][] = ['t' => $t, 'a' => $a, 'b' => $b, 'by' => $by] + (!empty($o['claim']) ? ['claim' => true] : []);
     }
     if (count($out['others']) > 300) throw new InvalidArgumentException('Zu viele Kacheln');
+    // free = von der Vorbesitzerin fuer uns freigegeben (z. B. Stadt, die ZpA schon hatte): ueberdeckt in der Planung
+    // den Verlauf („ZpA✓“, „neu“). Nicht zugleich fremd.
+    $out['free'] = [];
+    $seen = [];
+    foreach (array_values((array)($in['free'] ?? [])) as $o) {
+        if (!is_array($o)) throw new InvalidArgumentException('Ungültige Kachel');
+        $t = ($o['t'] ?? '') === 'c' ? 'c' : 's';
+        $a = (int)($o['a'] ?? -1); $b = (int)($o['b'] ?? -1);
+        [$min, $max] = $t === 's' ? [0, 12] : [1, 12];
+        if ($a < $min || $a > $max || $b < $min || $b > $max) throw new InvalidArgumentException('Kachel außerhalb der Karte');
+        if (isset($seen["$t$a,$b"])) continue;
+        $seen["$t$a,$b"] = true;
+        $out['free'][] = ['t' => $t, 'a' => $a, 'b' => $b];
+    }
+    if (count($out['free']) > 300) throw new InvalidArgumentException('Zu viele Kacheln');
     return $out;
 }
 
@@ -654,14 +669,14 @@ function seasonOthersKey(string $alliance): string {
 function seasonOthersLoad(PDO $pdo, string $alliance): array {
     $key = seasonOthersKey($alliance);
     $row = seasonActualRow($pdo, $key);
-    if ($row !== null) return ['others' => $row['state']['others'], 'at' => $row['at'], 'versions' => $row['versions']];
-    if ($key !== SEASON_SHARED_KEY) return ['others' => [], 'at' => null, 'versions' => 0];
+    if ($row !== null) return ['others' => $row['state']['others'], 'free' => $row['state']['free'], 'at' => $row['at'], 'versions' => $row['versions']];
+    if ($key !== SEASON_SHARED_KEY) return ['others' => [], 'free' => [], 'at' => null, 'versions' => 0];
     $rows = [];
     foreach (seasonMapAlliances() as $a) if (($r = seasonActualRow($pdo, $a)) !== null) $rows[] = $r;
     usort($rows, static fn($x, $y) => strcmp($y['at'], $x['at']));
     $out = [];
     foreach ($rows as $r) foreach ($r['state']['others'] as $o) $out[$o['t'] . $o['a'] . ',' . $o['b']] ??= $o;
-    return ['others' => array_values($out), 'at' => $rows[0]['at'] ?? null, 'versions' => 0];
+    return ['others' => array_values($out), 'free' => [], 'at' => $rows[0]['at'] ?? null, 'versions' => 0];
 }
 
 /**
@@ -684,7 +699,7 @@ function seasonActualLoad(PDO $pdo, string $alliance): ?array {
     foreach ($stored['others'] as $o) if (!in_array(strtolower($o['by']), $skip, true)) $others[] = $o;
     if (!$others && $stored['at'] === null) return null;
     // saeubern wie beim Speichern: doppelte weg, was wir abgehakt haben ist nie fremd
-    $state = seasonCleanActual($own + ['others' => $others]);
+    $state = seasonCleanActual($own + ['others' => $others, 'free' => $stored['free']]);
     return $state + ['linked' => $linked, 'at' => $stored['at'], 'versions' => $stored['versions']];
 }
 
@@ -854,7 +869,7 @@ function seasonApplyActual(array $plan, ?int $idx, array $actual): array {
 function handleSeasonActualSave(PDO $pdo, string $alliance, array $body): never {
     $by = seasonPlanWriter($pdo, $alliance, $body);
     try {
-        $state = seasonCleanActual(['sh' => [], 'cities' => [], 'others' => $body['others'] ?? []]);
+        $state = seasonCleanActual(['sh' => [], 'cities' => [], 'others' => $body['others'] ?? [], 'free' => $body['free'] ?? []]);
     } catch (InvalidArgumentException $e) {
         jsonOut(400, ['ok' => false, 'error' => $e->getMessage()]);
     }
@@ -867,7 +882,7 @@ function handleSeasonActualSave(PDO $pdo, string $alliance, array $body): never 
         !in_array(strtolower($o['by']), $skip, true) && !isset($mine[$o['t'] . $o['a'] . ',' . $o['b']])));
     ensureSeasonActualTable($pdo);
     $pdo->prepare('INSERT INTO s7_actual_versions (alliance, state, created_by) VALUES (?, ?, ?)')
-        ->execute([seasonOthersKey($me), json_encode(['sh' => [], 'cities' => [], 'others' => $others]), $by]);
+        ->execute([seasonOthersKey($me), json_encode(['sh' => [], 'cities' => [], 'others' => $others, 'free' => $state['free']]), $by]);
     jsonOut(200, ['ok' => true]);
 }
 
@@ -953,7 +968,7 @@ function handleSeasonPlans(PDO $pdo, string $alliance): never {
     }
     // Ist-Stand selbst (Rasterkoordinaten) nur fuer R4/R5, Mitglieder sehen ihn ueber 'actual' je Plan
     $actualOut = $caller['full'] && $actual !== null
-        ? ['sh' => $actual['sh'], 'cities' => $actual['cities'], 'others' => $actual['others'], 'linked' => $actual['linked'],
+        ? ['sh' => $actual['sh'], 'cities' => $actual['cities'], 'others' => $actual['others'], 'free' => $actual['free'], 'linked' => $actual['linked'],
            'at' => $actual['at'], 'versions' => $actual['versions']] : null;
     // Schutz-Phase je Stadtstufe (Schild auf der Karte)
     $unlock = [];

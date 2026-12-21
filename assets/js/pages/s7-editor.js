@@ -218,7 +218,7 @@ function s7EdRender() {
           : plan?.versions ? `<button class="flt" type="button" data-action="s7EdReset">⟲ ${escHtml(tr('Startstand wiederherstellen'))}</button>` : ''}
       </div>
       <div class="s7-resi-hint">${escHtml(tr('Tag rechts wählen, dann auf der Karte antippen: neue Kachel nehmen, gehaltene abgeben, nochmal tippen nimmt es zurück. Kacheln lassen sich zwischen Tagen ziehen. Eigene Farbe (wie im Spiel) = gehalten, weiß mit Goldrand = an diesem Tag, grau = wird abgegeben, dunkel = mit der besten Resi noch nicht machbar.'))}</div>
-      ${s7EdHist && s7Data?.history ? `<div class="s7-resi-hint">${escHtml(tr('Wer war wo (freie Kacheln): farbig mit Namen = hält die Allianz gerade, „Name ✓“ = war schon dort (Ersteinnahme erledigt), gestrichelt mit „?“ = beantragt, grau gestrichelt „neu“ = noch keiner dort gewesen, die Ersteinnahme ist noch offen (bei Städten ab Stufe 3 erst ZpA).'))}</div>` : ''}
+      ${s7EdHist && s7Data?.history ? `<div class="s7-resi-hint">${escHtml(tr('Wer war wo (freie Kacheln): farbig mit Namen = hält die Allianz gerade, ohne Markierung = für uns freigegeben (im Ist-Stand „frei“ eintragen), „Name ✓“ = war schon dort (Ersteinnahme erledigt), gestrichelt mit „?“ = beantragt, grau gestrichelt „neu“ = noch keiner dort gewesen, die Ersteinnahme ist noch offen (bei Städten ab Stufe 3 erst ZpA).'))}</div>` : ''}
       <datalist id="s7-ed-to-list"><option value="frei"></option><option value="zpa"></option><option value="Wolf"></option><option value="Nxu2"></option></datalist>
       <div class="s7-full-grid s7-ed-grid">
         <div class="s7-daymap-wrap s7-ed-mapwrap"><canvas id="s7-ed-map" class="s7-daymap s7-ed-map" data-action="s7EdMapClick" data-args="${lwArgs(LW_EVENT)}"></canvas></div>
@@ -305,7 +305,7 @@ function s7EdDrawMap() {
         text(String(nr), x, y, h * 0.6, '#222');
       } else {
         if (st?.state === 'no') rect(x, y, w, h, 'rgba(0,0,0,0.35)', null);
-        if (others && (!beenSh.has(k) || others.now.has('s' + k))) s7EdDrawOthers(ctx, others, 's' + k, x, y, w, h, lw);
+        if (others && (!beenSh.has(k) || others.now.has('s' + k) || others.free.has('s' + k))) s7EdDrawOthers(ctx, others, 's' + k, x, y, w, h, lw, laterSh.has(k));
         if (laterSh.has(k)) text(`${nr} · ${s7EdLabel(s7Ed.model.days[laterSh.get(k)].date).split(' ')[1]}`, x, y + h * 0.3, h * 0.32, S7_ED_DAY_COLORS[laterSh.get(k) % S7_ED_DAY_COLORS.length]);
         if (beenSh.has(k)) s7DrawBeen(ctx, x, y - h * 0.3, h * 0.34, nr, beenSh.get(k), freeAt(goneSh, k), w * 0.95);
       }
@@ -324,7 +324,7 @@ function s7EdDrawMap() {
         rect(x, y, s, s, s7OwnColor() + 'e6', s7OwnDark(), lw * 2.2);
         text(String(no), x, y, s * 0.45, '#222');
       } else {
-        if (others && (!beenCity.has(k) || others.now.has('c' + k))) s7EdDrawOthers(ctx, others, 'c' + k, x, y, s, s, lw);
+        if (others && (!beenCity.has(k) || others.now.has('c' + k) || others.free.has('c' + k))) s7EdDrawOthers(ctx, others, 'c' + k, x, y, s, s, lw, laterCity.has(k));
         if (laterCity.has(k)) text(`${no || ''}`, x, y + s * 0.3, s * 0.3, S7_ED_DAY_COLORS[laterCity.get(k) % S7_ED_DAY_COLORS.length]);
         if (beenCity.has(k)) s7DrawBeen(ctx, x, y - s * 0.3, s * 0.28, no, beenCity.get(k), freeAt(goneCity, k), s * 0.95);
       }
@@ -343,6 +343,7 @@ window.s7EdToggleHist = s7EdToggleHist;
 function s7EdOthers() {
   const own = String(getEffectiveAllianceForApi() || '').toLowerCase();
   const now = new Map(); const claim = new Map(); const seen = new Map();
+  const free = new Set((s7Data?.actual?.free || []).map((o) => o.t + s7EdKey([o.a, o.b])));
   for (const o of s7Data?.actual?.others || []) {
     if (String(o.by).toLowerCase() === own) continue;
     (o.claim ? claim : now).set(o.t + s7EdKey([o.a, o.b]), o.by);
@@ -352,11 +353,13 @@ function s7EdOthers() {
       .sort((x, y) => String(h.seen[x]).localeCompare(String(h.seen[y])));
     seen.set(h.t + s7EdKey([h.a, h.b]), names); // auch leer: dann war nur die eigene Allianz dort (nicht „neu“)
   }
-  return { now, claim, seen };
+  return { now, claim, seen, free };
 }
 
-// Freie Kachel (weder gehalten noch an diesem Tag geplant) bei „Wer war wo“ markieren, Mitte (x, y), Groesse w × h
-function s7EdDrawOthers(ctx, info, key, x, y, w, h, lw) {
+// Freie Kachel (weder gehalten noch an diesem Tag geplant) bei „Wer war wo“ markieren, Mitte (x, y), Groesse w × h.
+// Schilder am Rand, damit Stufe und Typ der Karte lesbar bleiben; freigegebene Kacheln bleiben ganz ohne Markierung.
+function s7EdDrawOthers(ctx, info, key, x, y, w, h, lw, top) {
+  const edge = top ? -1 : 1; // Schild an den unteren Rand, bei spaeter geplanter Kachel (Nummer unten) an den oberen
   const box = (fill, stroke, width, dash) => {
     ctx.save(); ctx.setLineDash(dash || []);
     ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, w === h ? w / 2 : Math.min(w, h) * 0.15);
@@ -364,18 +367,19 @@ function s7EdDrawOthers(ctx, info, key, x, y, w, h, lw) {
     ctx.strokeStyle = stroke; ctx.lineWidth = width; ctx.stroke();
     ctx.restore();
   };
-  const label = (t, color, size, pill) => {
+  const label = (t, color, size, pill, dy = 0) => {
+    const y0 = y + dy;
     ctx.save();
     size = s7FitSize(ctx, t, w * 0.86, size);
     ctx.font = `700 ${Math.round(size)}px Inter, Arial, sans-serif`;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     if (pill) { // weisses Schild, damit der Text nicht in der Beschriftung der Karte untergeht
       const tw = ctx.measureText(t).width;
-      ctx.beginPath(); ctx.roundRect(x - tw / 2 - size * 0.25, y - size * 0.62, tw + size * 0.5, size * 1.24, size * 0.3);
+      ctx.beginPath(); ctx.roundRect(x - tw / 2 - size * 0.25, y0 - size * 0.62, tw + size * 0.5, size * 1.24, size * 0.3);
       ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fill();
     }
-    ctx.lineWidth = Math.max(2, size * 0.18); ctx.strokeStyle = '#fff'; ctx.strokeText(t, x, y);
-    ctx.fillStyle = color; ctx.fillText(t, x, y);
+    ctx.lineWidth = Math.max(2, size * 0.18); ctx.strokeStyle = '#fff'; ctx.strokeText(t, x, y0);
+    ctx.fillStyle = color; ctx.fillText(t, x, y0);
     ctx.restore();
   };
   const round = w === h;
@@ -383,6 +387,8 @@ function s7EdDrawOthers(ctx, info, key, x, y, w, h, lw) {
   if (now) {
     box(s7OwnerColor(now) + '99', s7OwnerDark(now), lw * 1.8);
     label(String(now).slice(0, 6), s7OwnerDark(now), h * (round ? 0.3 : 0.4));
+  } else if (info.free.has(key)) {
+    // fuer uns freigegeben: nichts drueber, nur das Kartenbild wie im Spiel
   } else if (info.claim.has(key)) {
     s7DrawClaim(ctx, x, y, w, h, info.claim.get(key), lw);
   } else if (info.seen.has(key)) {
@@ -390,10 +396,11 @@ function s7EdDrawOthers(ctx, info, key, x, y, w, h, lw) {
     if (!names.length) return;
     const last = names[names.length - 1];
     box(null, s7OwnerColor(last), lw * 1.2);
-    label(names.map((n) => String(n).slice(0, 5)).join('·') + '✓', s7OwnerDark(last), h * (round ? 0.26 : 0.34), true);
+    label(names.map((n) => String(n).slice(0, 5)).join('·') + '✓', s7OwnerDark(last), h * (round ? 0.24 : 0.3), true, edge * h * (round ? 0.34 : 0.36));
   } else {
-    box('rgba(255,255,255,0.35)', '#555', lw * 1.1, [lw * 2, lw * 1.5]);
-    label(tr('neu'), '#444', h * (round ? 0.24 : 0.3), true);
+    // Label unten an den Rand, damit Stufe und Typ der Karte lesbar bleiben
+    box(null, '#555', lw * 1.1, [lw * 2, lw * 1.5]);
+    label(tr('neu'), '#444', h * (round ? 0.22 : 0.28), true, edge * h * (round ? 0.36 : 0.38));
   }
 }
 
@@ -725,6 +732,7 @@ let s7ActPending = 0;
 let s7ActOwner = '';               // gewaehlte andere Allianz ('' = die erste der Liste)
 let s7ActClaim = false;            // an: Antippen setzt „beantragt“ (gestrichelt) statt „eingenommen“
 const S7_ACT_OWNERS = ['ZpA', 'Wolf', 'Nxu1', 'Nxu2'];
+const S7_ACT_FREE = '*frei';        // „Besitzer“ zum Antippen: Kachel ist fuer uns freigegeben (state.free)
 
 // Andere Allianzen zum Auswaehlen: feste Namen (ohne die eigene) und alle, die schon im Ist-Stand stehen.
 // Ohne die Allianzen derselben Karte (actual.linked): deren Kacheln kommen aus ihren Haken.
@@ -765,7 +773,8 @@ function s7ActualGeo() {
 function s7ActualState() {
   const a = s7Data?.actual;
   return { sh: (a?.sh || []).map((t) => [t[0], t[1]]), cities: (a?.cities || []).map((t) => [t[0], t[1]]),
-    others: (a?.others || []).map((o) => ({ t: o.t, a: o.a, b: o.b, by: o.by, ...(o.claim ? { claim: true } : {}) })) };
+    others: (a?.others || []).map((o) => ({ t: o.t, a: o.a, b: o.b, by: o.by, ...(o.claim ? { claim: true } : {}) })),
+    free: (a?.free || []).map((o) => ({ t: o.t, a: o.a, b: o.b })) };
 }
 
 // „2026-12-16 07:12:03“ → „16.12. 07:12“ (Serverzeit, ohne Umrechnung)
@@ -790,12 +799,13 @@ function s7ActualPanelHtml() {
         <span class="s7-act-label">${escHtml(tr('Antippen setzt Besitzer:'))}</span>
         ${s7ActualOwners().map((n) => `<button class="flt s7-own s7-own-${s7OwnerIndex(n)}${owner.toLowerCase() === n.toLowerCase() ? ' on' : ''}" type="button" data-action="s7ActualSetOwner" data-args="${lwArgs(n)}">${escHtml(n)}</button>`).join('')}
         <button class="flt" type="button" data-action="s7ActualNewOwner">＋ ${escHtml(tr('Andere Allianz'))}</button>
+        <button class="flt s7-own-free${owner === S7_ACT_FREE ? ' on' : ''}" type="button" data-action="s7ActualSetOwner" data-args="${lwArgs(S7_ACT_FREE)}" title="${escHtml(tr('Die Vorbesitzerin hat die Kachel für uns freigegeben: in der Planung steht dann nichts mehr darauf (kein „ZpA✓“, kein „neu“)'))}">✓ ${escHtml(tr('frei (freigegeben)'))}</button>
         <button class="flt${s7ActClaim ? ' on' : ''}" type="button" data-action="s7ActualToggleClaim">┅ ${escHtml(tr('nur beantragt (gestrichelt)'))}</button>
       </div>
       <div class="s7-ed-bar s7-act-bar">
         ${s7Data?.world?.cells?.length ? `<button class="flt${s7ActWhole ? ' on' : ''}" type="button" data-action="s7ActualSetWhole" data-args="${lwArgs(!s7ActWhole)}">🗺 ${escHtml(tr('Ganze Karte'))}</button>` : ''}
         <button class="flt${s7ActBig ? ' on' : ''}" type="button" data-action="s7ActualSetBig" data-args="${lwArgs(!s7ActBig)}">🔍 ${escHtml(tr('Groß'))}</button>
-        ${entered.length ? `<button class="flt" type="button" data-action="s7ActualClear">🗑 ${escHtml(tr('Alles leeren'))}</button>` : ''}
+        ${entered.length || (a?.free || []).length ? `<button class="flt" type="button" data-action="s7ActualClear">🗑 ${escHtml(tr('Alles leeren'))}</button>` : ''}
       </div>
       <div class="s7-daymap-wrap s7-act-mapwrap${s7ActBig ? ' s7-zoom' : ''}"><canvas id="s7-act-map" class="s7-daymap s7-ed-map" data-action="s7ActualMapClick" data-args="${lwArgs(LW_EVENT)}"></canvas></div>` : '';
   return `<section class="panel s7-actual" id="s7-actual">
@@ -919,12 +929,36 @@ async function s7ActualDraw() {
     const c = cellAt.get(o.t + s7EdKey([o.a, o.b]));
     if (c) s7DrawClaim(ctx, c.x * W, c.y * H, (o.t === 's' ? m.sh_w : m.city) * W, (o.t === 's' ? m.sh_h : m.city) * W, o.by, lw * 1.5);
   }
+  for (const o of state.free) {
+    const c = cellAt.get(o.t + s7EdKey([o.a, o.b]));
+    if (c && !others.has(o.t + s7EdKey([o.a, o.b]))) s7DrawFree(ctx, c.x * W, c.y * H, (o.t === 's' ? m.sh_w : m.city) * W, (o.t === 's' ? m.sh_h : m.city) * W, lw * 1.5);
+  }
+}
+
+// Fuer uns freigegebene Kachel auf der Ist-Stand-Karte: gruen gestrichelt mit „frei“ (in der Planung bleibt sie leer)
+function s7DrawFree(ctx, x, y, w, h, lw) {
+  ctx.save();
+  ctx.setLineDash([lw * 2.2, lw * 1.4]);
+  ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, w === h ? w / 2 : Math.min(w, h) * 0.15);
+  ctx.fillStyle = 'rgba(46,203,122,0.35)'; ctx.fill();
+  ctx.lineWidth = lw * 1.6; ctx.strokeStyle = '#1b8a4f'; ctx.stroke();
+  ctx.setLineDash([]);
+  const t = tr('frei');
+  let size = h * (w === h ? 0.3 : 0.4);
+  size = s7FitSize(ctx, t, w * 0.86, size);
+  ctx.font = `700 ${Math.round(size)}px Inter, Arial, sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const tw = ctx.measureText(t).width;
+  ctx.beginPath(); ctx.roundRect(x - tw / 2 - size * 0.25, y - size * 0.62, tw + size * 0.5, size * 1.24, size * 0.3);
+  ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fill();
+  ctx.fillStyle = '#0d4d2b'; ctx.fillText(t, x, y);
+  ctx.restore();
 }
 window.s7ActualDraw = s7ActualDraw;
 
 // Speichern (der Reihe nach, damit schnelle Tipps nicht durcheinander ankommen); danach alle Plaene neu laden
 function s7ActualSave(state, undoState, text) {
-  s7Data.actual = { ...(s7Data.actual || { versions: 0 }), sh: state.sh, cities: state.cities, others: state.others };
+  s7Data.actual = { ...(s7Data.actual || { versions: 0 }), sh: state.sh, cities: state.cities, others: state.others, free: state.free };
   s7ActualDraw();
   s7ActPending++;
   s7ActQueue = s7ActQueue
@@ -956,9 +990,20 @@ function s7ActualMapClick(e) {
   }
   const owner = s7ActualOwner();
   if (!owner) return;
+  const what = hit.t === 's' ? `Stronghold L${hit.level}` : `${tr('Stadt')} Lv.${hit.level}`;
+  const f = state.free.findIndex((x) => x.t === hit.t && s7EdKey([x.a, x.b]) === k);
+  if (f >= 0) state.free.splice(f, 1);
+  // „frei“: fuer uns freigegeben (nochmal tippen nimmt es zurueck); ersetzt einen fremden Besitzer bzw. Antrag
+  if (owner === S7_ACT_FREE) {
+    if (f < 0) {
+      if (o >= 0) state.others.splice(o, 1);
+      state.free.push({ t: hit.t, a: hit.a, b: hit.b });
+    }
+    s7ActualSave(state, before, `📍 ${what}: ${f >= 0 ? tr('nicht mehr freigegeben') : tr('frei (freigegeben)')}`);
+    return;
+  }
   // gleicher Besitzer nochmal = frei, sonst neuer Besitzer
   if (o >= 0) state.others.splice(o, 1);
-  const what = hit.t === 's' ? `Stronghold L${hit.level}` : `${tr('Stadt')} Lv.${hit.level}`;
   let msg;
   if (prevBy.toLowerCase() === owner.toLowerCase() && prevClaim === s7ActClaim) {
     msg = tr('frei');
@@ -974,7 +1019,7 @@ function s7ActualClear() {
   if (!window.confirm(tr('Ist-Stand ganz leeren?'))) return;
   const linked = new Set((s7Data?.actual?.linked || []).map((n) => String(n).toLowerCase()));
   const state = s7ActualState();
-  s7ActualSave({ ...state, others: state.others.filter((o) => linked.has(String(o.by).toLowerCase())) }, s7ActualState(), tr('📍 Ist-Stand geleert'));
+  s7ActualSave({ ...state, others: state.others.filter((o) => linked.has(String(o.by).toLowerCase())), free: [] }, s7ActualState(), tr('📍 Ist-Stand geleert'));
 }
 window.s7ActualClear = s7ActualClear;
 

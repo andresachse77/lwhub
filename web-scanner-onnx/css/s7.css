@@ -11,6 +11,11 @@
 .s7s-muted { color: var(--text-muted); font-size: 12px; line-height: 1.5; }
 .s7s-steps { margin: 0 0 12px 18px; color: var(--text-muted); font-size: 13px; line-height: 1.6; }
 
+.s7s-live { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.s7s-live-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.s7s-live-actions .btn { min-height: 44px; }
+.s7s-live-video { width: 100%; max-width: 480px; border-radius: 6px; border: 1px solid var(--border); background: #000; }
+
 .s7s-drop { border: 2px dashed var(--border); border-radius: 8px; padding: 28px 16px; text-align: center; cursor: pointer; display: flex; flex-direction: column; gap: 6px; }
 .s7s-drop:hover, .s7s-drop:focus, .s7s-drop.over { border-color: var(--accent); background: var(--accent-soft); outline: none; }
 .s7s-drop.busy { opacity: 0.5; pointer-events: none; }

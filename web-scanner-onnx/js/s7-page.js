@@ -159,6 +159,41 @@ function shiftOf(a, b, w, h) {
   return { x: fine.x, y: fine.y, ok: fine.d < 18 };
 }
 
+/**
+ * Entscheidet je Vorschaubild, ob ein volles Bild genommen wird: wenn die Karte seit dem letzten Bild weit genug
+ * gewandert ist und gerade stillsteht (oder schon sehr weit, oder die Spur verloren ging). Fuer Video und Live.
+ */
+function makeSampler(W, H) {
+  const mh = Math.round((MOTION_W * H) / W);
+  const small = document.createElement('canvas');
+  small.width = MOTION_W; small.height = mh;
+  const sctx = small.getContext('2d', { willReadFrequently: true });
+  let prev = null, cum = { x: 0, y: 0 }, lost = true, taken = 0;
+  return {
+    get taken() { return taken; },
+    /** true = jetzt ein volles Bild nehmen */
+    feed(source) {
+      sctx.drawImage(source, 0, 0, MOTION_W, mh);
+      const gray = grayOf(sctx, MOTION_W, mh);
+      let still = false;
+      if (prev) {
+        const m = shiftOf(prev, gray, MOTION_W, mh);
+        if (!m.ok) lost = true;
+        else { cum.x += m.x / MOTION_W; cum.y += m.y / mh; still = Math.hypot(m.x / MOTION_W, m.y / mh) < 0.012; }
+      }
+      prev = gray;
+      const far = lost || Math.abs(cum.x) > 0.3 || Math.abs(cum.y) > 0.3;
+      const tooFar = Math.abs(cum.x) > 0.6 || Math.abs(cum.y) > 0.6;
+      if ((far && (still || taken === 0)) || tooFar) {
+        taken++;
+        cum = { x: 0, y: 0 }; lost = false;
+        return true;
+      }
+      return false;
+    },
+  };
+}
+
 async function sampleVideo(file, jobs) {
   const url = URL.createObjectURL(file);
   const v = document.createElement('video');
@@ -171,38 +206,119 @@ async function sampleVideo(file, jobs) {
     const W = v.videoWidth, H = v.videoHeight, dur = v.duration;
     if (!W || !H || !Number.isFinite(dur)) throw new Error(`${file.name}: Video ohne Länge oder Bild`);
     if (Math.max(W, H) < 1500) frames.push({ label: `${file.name}: nur ${W}×${H} – Schrift evtl. zu klein, besser in voller Auflösung aufnehmen`, status: 'bad' });
-    const mh = Math.round((MOTION_W * H) / W);
-    const small = document.createElement('canvas');
-    small.width = MOTION_W; small.height = mh;
-    const sctx = small.getContext('2d', { willReadFrequently: true });
+    const sampler = makeSampler(W, H);
     const seek = (t) => new Promise((r) => { v.onseeked = () => r(); v.currentTime = t; });
     const STEP = 0.2;
-    let prev = null, cum = { x: 0, y: 0 }, lost = true, taken = 0;
     for (let t = 0; t < dur; t += STEP) {
       await seek(Math.min(t, dur - 0.05));
-      sctx.drawImage(v, 0, 0, MOTION_W, mh);
-      const gray = grayOf(sctx, MOTION_W, mh);
-      let still = false;
-      if (prev) {
-        const m = shiftOf(prev, gray, MOTION_W, mh);
-        if (!m.ok) lost = true;
-        else { cum.x += m.x / MOTION_W; cum.y += m.y / mh; still = Math.hypot(m.x / MOTION_W, m.y / mh) < 0.012; }
-      }
-      prev = gray;
-      const far = lost || Math.abs(cum.x) > 0.3 || Math.abs(cum.y) > 0.3;
-      const tooFar = Math.abs(cum.x) > 0.6 || Math.abs(cum.y) > 0.6;
-      if ((far && (still || taken === 0)) || tooFar) {
+      if (sampler.feed(v)) {
         if (frames.length >= MAX_FRAMES) break;
         jobs.push(processCanvas(canvasOf(v, W, H), `${file.name} ${t.toFixed(1)} s`));
-        taken++;
-        cum = { x: 0, y: 0 }; lost = false;
         await backpressure();
       }
-      setProgress(t, dur, `${file.name}: ${t.toFixed(0)} / ${dur.toFixed(0)} s · ${taken} Bilder genommen`);
+      setProgress(t, dur, `${file.name}: ${t.toFixed(0)} / ${dur.toFixed(0)} s · ${sampler.taken} Bilder genommen`);
     }
   } finally {
     URL.revokeObjectURL(url);
   }
+}
+
+// ── Live: Fenster teilen (getDisplayMedia), die Seite nimmt die Bilder selbst ──
+// Geht nur am PC (Chrome/Edge/Firefox); Safari auf iPhone/iPad kann keinen Bildschirm an Webseiten geben.
+const canShareScreen = !!navigator.mediaDevices?.getDisplayMedia;
+let live = null; // { stream, timer, sampler, jobs, done, startedAt }
+
+function setLiveStatus(text) { $('liveStatus').textContent = text; }
+function updateLiveButtons() {
+  $('btnLiveStart').hidden = !!live;
+  $('btnLiveStop').hidden = !live;
+  $('btnLiveStart').disabled = busy && !live;
+}
+
+async function startLive() {
+  if (live || busy) return;
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 10, displaySurface: 'window' }, audio: false });
+  } catch (err) {
+    setLiveStatus(err.name === 'NotAllowedError' ? 'Freigabe abgebrochen.' : `Teilen geht nicht: ${err.message}`);
+    return;
+  }
+  const v = $('liveVideo');
+  v.srcObject = stream;
+  v.hidden = false;
+  try { await v.play(); } catch (_) {}
+  let finish;
+  live = { stream, timer: null, sampler: null, jobs: [], done: new Promise((r) => { finish = r; }), startedAt: Date.now(), ticking: false };
+  live.finish = finish;
+  stream.getVideoTracks()[0].addEventListener('ended', stopLive);
+  updateLiveButtons();
+  setLiveStatus('Texterkennung wird gestartet…');
+  // Als ein Durchgang in die Warteschlange, damit nichts mit hineingezogenen Dateien durcheinanderkommt
+  queue = queue.then(() => runLive(live));
+}
+
+async function runLive(l) {
+  busy = true;
+  $('dropZone').classList.add('busy');
+  try {
+    await startOcr();
+    if (live === l) {
+      setLiveStatus('Aufnahme läuft – jetzt langsam über die Karte wischen und zwischendurch kurz anhalten.');
+      l.timer = setInterval(() => liveTick(l), 200);
+    }
+    await l.done;
+    setProgress(0, 1, 'Texterkennung läuft…');
+    let done = 0;
+    await Promise.all(l.jobs.map((j) => j.then(() => { done++; setProgress(done, l.jobs.length, `Texterkennung: ${done} von ${l.jobs.length} Bildern`); })));
+    if (l.jobs.length) {
+      await finishAnalysis();
+      setLiveStatus(`Aufnahme ausgewertet · ${l.jobs.length} Bilder. Fehlt etwas, einfach noch einmal teilen: die neuen Bilder kommen dazu.`);
+    }
+    else setProgress(0, 1, 'Keine Bilder genommen – die Karte muss sich bewegen und zwischendurch stillstehen.');
+  } catch (err) {
+    setProgress(0, 1, `Fehler: ${err.message}`);
+    stopLive();
+  } finally {
+    busy = false;
+    $('dropZone').classList.remove('busy');
+    updateLiveButtons();
+  }
+}
+
+function liveTick(l) {
+  const v = $('liveVideo');
+  const W = v.videoWidth, H = v.videoHeight;
+  if (live !== l || !W || !H || l.ticking) return;
+  // Nicht zu viele Bilder gleichzeitig: solange die Worker hinterherhinken, nur beobachten
+  if (inflight >= Math.max(2, ocr.size * 2)) { setLiveStatus(`⏳ Kurz warten, die Texterkennung holt auf (${inflight} Bilder offen)…`); return; }
+  if (!l.sampler || l.sampler.W !== W || l.sampler.H !== H) { l.sampler = makeSampler(W, H); l.sampler.W = W; l.sampler.H = H; }
+  l.ticking = true;
+  try {
+    if (l.sampler.feed(v)) {
+      if (frames.length >= MAX_FRAMES) { stopLive(); return; }
+      const sec = ((Date.now() - l.startedAt) / 1000).toFixed(0);
+      l.jobs.push(processCanvas(canvasOf(v, W, H), `Live ${sec} s`));
+    }
+    const small = Math.max(W, H) < 1500 ? ` · Fenster nur ${W}×${H}, größer ziehen liest sich besser` : '';
+    setLiveStatus(`Aufnahme läuft · ${l.jobs.length} Bilder genommen, ${inflight} in Arbeit${small}`);
+  } finally {
+    l.ticking = false;
+  }
+}
+
+function stopLive() {
+  const l = live;
+  if (!l) return;
+  live = null;
+  if (l.timer) clearInterval(l.timer);
+  l.stream.getTracks().forEach((t) => t.stop());
+  const v = $('liveVideo');
+  v.srcObject = null;
+  v.hidden = true;
+  setLiveStatus(l.jobs.length ? `Aufnahme beendet · ${l.jobs.length} Bilder, werden ausgewertet…` : 'Aufnahme beendet.');
+  updateLiveButtons();
+  l.finish();
 }
 
 const isVideo = (f) => f.type.startsWith('video/') || /\.(mp4|mov|m4v|webm|mkv)$/i.test(f.name);
@@ -557,6 +673,13 @@ drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.ad
 drop.addEventListener('dragleave', () => drop.classList.remove('over'));
 drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); handleFiles(e.dataTransfer.files); });
 $('btnReset').addEventListener('click', reset);
+if (canShareScreen) {
+  $('btnLiveStart').addEventListener('click', startLive);
+  $('btnLiveStop').addEventListener('click', stopLive);
+} else {
+  $('btnLiveStart').hidden = true;
+  setLiveStatus('Fenster teilen geht in diesem Browser nicht (z. B. Safari auf iPhone/iPad). Stattdessen eine Bildschirmaufnahme machen und das Video unten hineinziehen.');
+}
 $('btnSave').addEventListener('click', save);
 $('changes').addEventListener('change', (e) => {
   const idx = e.target.dataset.change;

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LWHub S7 Ist-Stand-Scanner</title>
 <link rel="stylesheet" href="css/cockpit.css?v=20261017h">
-<link rel="stylesheet" href="css/s7.css?v=20261220a">
+<link rel="stylesheet" href="css/s7.css?v=20261221a">
 </head>
 <body>
 <div class="app-container">
@@ -39,9 +39,17 @@
         <h2>Ist-Stand von der Karte holen</h2>
         <ol class="s7s-steps">
           <li>Im Spiel die Karte der Kriegszone öffnen, so weit gezoomt, dass man die Namen der Städte lesen kann.</li>
-          <li>Bildschirmaufnahme starten und langsam über die ganze Karte wischen, Reihe für Reihe. Nicht zoomen, zwischendurch kurz anhalten.</li>
-          <li>Die Aufnahme (oder einzelne Screenshots) hier hineinziehen. Bilder und Video bleiben auf diesem Gerät, hochgeladen wird nur das Ergebnis.</li>
+          <li>Am PC: <b>Fenster teilen</b> und das Spielfenster wählen, dann langsam über die ganze Karte wischen, Reihe für Reihe. Nicht zoomen, zwischendurch kurz anhalten. Die Seite nimmt selbst Bilder, sobald die Karte stillsteht.</li>
+          <li>Oder eine Bildschirmaufnahme (bzw. einzelne Screenshots) hier hineinziehen. Bilder und Video bleiben auf diesem Gerät, hochgeladen wird nur das Ergebnis.</li>
         </ol>
+        <div id="liveBox" class="s7s-live">
+          <div class="s7s-live-actions">
+            <button id="btnLiveStart" class="btn btn-primary" type="button">🖥 Fenster teilen und aufnehmen</button>
+            <button id="btnLiveStop" class="btn btn-secondary" type="button" hidden>⏹ Aufnahme beenden und auswerten</button>
+          </div>
+          <div id="liveStatus" class="s7s-muted"></div>
+          <video id="liveVideo" class="s7s-live-video" muted playsinline hidden></video>
+        </div>
         <div id="dropZone" class="s7s-drop" tabindex="0" role="button" aria-label="Bilder oder Video auswählen">
           <div class="s7s-drop-big">📥 Video oder Screenshots hierher ziehen</div>
           <div class="s7s-muted">oder klicken zum Auswählen · mehrere Dateien gehen · erkannt werden die deutschen Namen der Städte</div>
@@ -85,6 +93,6 @@
 <script src="js/lwhub-access.js?v=20261110c"></script>
 <script src="js/ocr-client.js?v=20261220a"></script>
 <script src="js/s7-map.js?v=20261221a"></script>
-<script src="js/s7-page.js?v=20261220a"></script>
+<script src="js/s7-page.js?v=20261221a"></script>
 </body>
 </html>

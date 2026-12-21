@@ -10,6 +10,7 @@
 //   Stadt:      genauso mit Stadt nehmen / zurueckgeben.
 
 let s7Ed = null; // { planId, title, model, active, cells, marker, img, drag }
+let s7EdHist = true; // Karte zeigt, wo andere Allianzen sind, waren und wo noch keiner war (s7Data.history)
 
 const S7_ED_DAY_COLORS = ['#1565c0', '#c62828', '#2e7d32', '#6a1b9a', '#00838f', '#ef6c00', '#ad1457', '#5d4037'];
 
@@ -210,12 +211,14 @@ function s7EdRender() {
         <input id="s7-ed-title" class="s7-input s7-ed-title" value="${escHtml(s7Ed.title)}" data-on-input="s7EdSetTitle" data-args-input="${lwArgs(LW_VALUE)}">
         <button class="flt on" type="button" data-action="s7EdSave">💾 ${escHtml(tr('Speichern'))}${s7Ed.dirty ? ' *' : ''}</button>
         <button class="flt" type="button" data-action="s7EditorClose">${escHtml(tr('Schließen'))}</button>
+        ${s7Data?.history ? `<button class="flt${s7EdHist ? ' on' : ''}" type="button" data-action="s7EdToggleHist" title="${escHtml(tr('Auf freien Kacheln zeigen, welche Allianz sie gerade hält oder schon einmal hatte und wo noch keiner war'))}">👣 ${escHtml(tr('Wer war wo'))}</button>` : ''}
         ${canUndo ? `<button class="flt" type="button" data-action="s7EdUndo">↶ ${escHtml(tr('Letzte Speicherung zurücknehmen'))}</button>` : ''}
         ${plan?.source === 'app'
           ? `<button class="flt" type="button" data-action="s7EdReset">🗑 ${escHtml(tr('Plan löschen'))}</button>`
           : plan?.versions ? `<button class="flt" type="button" data-action="s7EdReset">⟲ ${escHtml(tr('Startstand wiederherstellen'))}</button>` : ''}
       </div>
       <div class="s7-resi-hint">${escHtml(tr('Tag rechts wählen, dann auf der Karte antippen: neue Kachel nehmen, gehaltene abgeben, nochmal tippen nimmt es zurück. Kacheln lassen sich zwischen Tagen ziehen. Eigene Farbe (wie im Spiel) = gehalten, weiß mit Goldrand = an diesem Tag, grau = wird abgegeben, dunkel = mit der besten Resi noch nicht machbar.'))}</div>
+      ${s7EdHist && s7Data?.history ? `<div class="s7-resi-hint">${escHtml(tr('Wer war wo (freie Kacheln): farbig mit Namen = hält die Allianz gerade, „Name ✓“ = war schon dort (Ersteinnahme erledigt), gestrichelt mit „?“ = beantragt, grau gestrichelt „neu“ = noch keiner dort gewesen, die Ersteinnahme ist noch offen (bei Städten ab Stufe 3 erst ZpA).'))}</div>` : ''}
       <datalist id="s7-ed-to-list"><option value="frei"></option><option value="zpa"></option><option value="Wolf"></option><option value="Nxu2"></option></datalist>
       <div class="s7-full-grid s7-ed-grid">
         <div class="s7-daymap-wrap s7-ed-mapwrap"><canvas id="s7-ed-map" class="s7-daymap s7-ed-map" data-action="s7EdMapClick" data-args="${lwArgs(LW_EVENT)}"></canvas></div>
@@ -267,6 +270,7 @@ function s7EdDrawMap() {
     }
   });
   const freeAt = (gone, k) => s7RetakeLeft(gone.get(k), day.date); // Reststunden Abklingzeit
+  const others = s7EdHist && s7Data?.history ? s7EdOthers() : null;
   const lw = W * 0.004;
   const rect = (x, y, w, h, fill, stroke, width, dash) => {
     ctx.save(); ctx.setLineDash(dash || []);
@@ -301,6 +305,7 @@ function s7EdDrawMap() {
         text(String(nr), x, y, h * 0.6, '#222');
       } else {
         if (st?.state === 'no') rect(x, y, w, h, 'rgba(0,0,0,0.35)', null);
+        if (others && (!beenSh.has(k) || others.now.has('s' + k))) s7EdDrawOthers(ctx, others, 's' + k, x, y, w, h, lw);
         if (laterSh.has(k)) text(`${nr} · ${s7EdLabel(s7Ed.model.days[laterSh.get(k)].date).split(' ')[1]}`, x, y + h * 0.3, h * 0.32, S7_ED_DAY_COLORS[laterSh.get(k) % S7_ED_DAY_COLORS.length]);
         if (beenSh.has(k)) s7DrawBeen(ctx, x, y - h * 0.3, h * 0.34, nr, beenSh.get(k), freeAt(goneSh, k), w * 0.95);
       }
@@ -319,10 +324,76 @@ function s7EdDrawMap() {
         rect(x, y, s, s, s7OwnColor() + 'e6', s7OwnDark(), lw * 2.2);
         text(String(no), x, y, s * 0.45, '#222');
       } else {
+        if (others && (!beenCity.has(k) || others.now.has('c' + k))) s7EdDrawOthers(ctx, others, 'c' + k, x, y, s, s, lw);
         if (laterCity.has(k)) text(`${no || ''}`, x, y + s * 0.3, s * 0.3, S7_ED_DAY_COLORS[laterCity.get(k) % S7_ED_DAY_COLORS.length]);
         if (beenCity.has(k)) s7DrawBeen(ctx, x, y - s * 0.3, s * 0.28, no, beenCity.get(k), freeAt(goneCity, k), s * 0.95);
       }
     }
+  }
+}
+
+function s7EdToggleHist() {
+  s7EdHist = !s7EdHist;
+  if (s7Ed) s7EdRender();
+}
+window.s7EdToggleHist = s7EdToggleHist;
+
+// Andere Allianzen auf der Karte (fuer „Wer war wo“): now = haelt gerade (Ist-Stand, auch Haken der verbundenen
+// Allianzen), claim = beantragt, seen = war schon dort (Verlauf), ohne die eigene Allianz. Schluessel 't' + 'a,b'.
+function s7EdOthers() {
+  const own = String(getEffectiveAllianceForApi() || '').toLowerCase();
+  const now = new Map(); const claim = new Map(); const seen = new Map();
+  for (const o of s7Data?.actual?.others || []) {
+    if (String(o.by).toLowerCase() === own) continue;
+    (o.claim ? claim : now).set(o.t + s7EdKey([o.a, o.b]), o.by);
+  }
+  for (const h of s7Data?.history || []) {
+    const names = Object.keys(h.seen || {}).filter((n) => n.toLowerCase() !== own)
+      .sort((x, y) => String(h.seen[x]).localeCompare(String(h.seen[y])));
+    seen.set(h.t + s7EdKey([h.a, h.b]), names); // auch leer: dann war nur die eigene Allianz dort (nicht „neu“)
+  }
+  return { now, claim, seen };
+}
+
+// Freie Kachel (weder gehalten noch an diesem Tag geplant) bei „Wer war wo“ markieren, Mitte (x, y), Groesse w × h
+function s7EdDrawOthers(ctx, info, key, x, y, w, h, lw) {
+  const box = (fill, stroke, width, dash) => {
+    ctx.save(); ctx.setLineDash(dash || []);
+    ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, w === h ? w / 2 : Math.min(w, h) * 0.15);
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    ctx.strokeStyle = stroke; ctx.lineWidth = width; ctx.stroke();
+    ctx.restore();
+  };
+  const label = (t, color, size, pill) => {
+    ctx.save();
+    size = s7FitSize(ctx, t, w * 0.86, size);
+    ctx.font = `700 ${Math.round(size)}px Inter, Arial, sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    if (pill) { // weisses Schild, damit der Text nicht in der Beschriftung der Karte untergeht
+      const tw = ctx.measureText(t).width;
+      ctx.beginPath(); ctx.roundRect(x - tw / 2 - size * 0.25, y - size * 0.62, tw + size * 0.5, size * 1.24, size * 0.3);
+      ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fill();
+    }
+    ctx.lineWidth = Math.max(2, size * 0.18); ctx.strokeStyle = '#fff'; ctx.strokeText(t, x, y);
+    ctx.fillStyle = color; ctx.fillText(t, x, y);
+    ctx.restore();
+  };
+  const round = w === h;
+  const now = info.now.get(key);
+  if (now) {
+    box(s7OwnerColor(now) + '99', s7OwnerDark(now), lw * 1.8);
+    label(String(now).slice(0, 6), s7OwnerDark(now), h * (round ? 0.3 : 0.4));
+  } else if (info.claim.has(key)) {
+    s7DrawClaim(ctx, x, y, w, h, info.claim.get(key), lw);
+  } else if (info.seen.has(key)) {
+    const names = info.seen.get(key);
+    if (!names.length) return;
+    const last = names[names.length - 1];
+    box(null, s7OwnerColor(last), lw * 1.2);
+    label(names.map((n) => String(n).slice(0, 5)).join('·') + '✓', s7OwnerDark(last), h * (round ? 0.26 : 0.34), true);
+  } else {
+    box('rgba(255,255,255,0.35)', '#555', lw * 1.1, [lw * 2, lw * 1.5]);
+    label(tr('neu'), '#444', h * (round ? 0.24 : 0.3), true);
   }
 }
 

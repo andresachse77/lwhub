@@ -927,7 +927,11 @@
     "s_s7_act_andere_allianz": "Autre alliance",
     "s_s7_act_hint_fremd": "Choisir le nom en haut, puis toucher. Toucher à nouveau avec le même nom libère la case.",
     "s_s7_act_name_allianz": "Nom de l’alliance (p. ex. un tag comme ZpA) :",
-    "s_s7_act_aus_haken_aendern": "Cette case vient des coches du plan (fait). La modifier là-bas."
+    "s_s7_act_aus_haken_aendern": "Cette case vient des coches du plan (fait). La modifier là-bas.",
+    "s_s7_ed_wer_war_wo": "Qui était où",
+    "s_s7_ed_wer_war_wo_title": "Afficher sur les cases libres quelle alliance les tient ou les a déjà tenues, et où personne n’est encore allé",
+    "s_s7_ed_wer_war_wo_hint": "Qui était où (cases libres) : en couleur avec nom = l’alliance la tient, « Nom ✓ » = y est déjà allée (première prise faite), pointillé avec « ? » = demandée, gris pointillé « neuf » = personne n’y est encore allé, première prise encore ouverte (villes dès le niveau 3 : d’abord ZpA).",
+    "s_s7_ed_neu": "neuf"
   },
   "prefixes": {
     "Fehler beim Laden der Wocheneinträge: ": "Erreur lors du chargement des entrées hebdomadaires : ",

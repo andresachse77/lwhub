@@ -29,7 +29,7 @@ const LW_ACTIONS = new Set([
   'onTeamSlotDrop', 'openAllianceFeatures', 'openCreateAlliance', 'openCreateApiToken', 'openEditAlliance', 'openEditor',
   'openGrantAdmin', 'openMemberMe', 'openMemberMeInApp', 'openTeamEditor', 'rejectAccessRequest', 'removeMember',
   'restorePlayer', 'revokeAdmin', 's7EdAddDay', 's7EdDeleteDay', 's7EdDragOver', 's7EdDragStart', 's7EdDrop', 's7EdPostpone', 's7EdShiftFrom', 's7EdToggleDone', 's7QuickDone', 's7PickDay', 's7TogglePast', 's7WorldToggle', 's7EdMapClick', 's7EdRemove', 's7EdReset',
-  's7EdSave', 's7EdSelectDay', 's7EdSetDate', 's7EdSetReleaseTo', 's7EdSetDropTo', 's7EdSetTitle', 's7EdUndo', 's7EditorClose', 's7EditorNewPlan',
+  's7EdSave', 's7EdSelectDay', 's7EdToggleHist', 's7EdSetDate', 's7EdSetReleaseTo', 's7EdSetDropTo', 's7EdSetTitle', 's7EdUndo', 's7EditorClose', 's7EditorNewPlan',
   's7EditorOpen', 's7ActualToggle', 's7ActualMapClick', 's7ActualClear', 's7ActualSetOwner', 's7ActualToggleClaim', 's7ActualSetWhole', 's7ActualSetBig', 's7ActualNewOwner', 's7OpenScanner', 's7PickResiPlayer', 's7SaveResi', 's7SaveResiLevels', 's7ToggleImage', 'revokeApiToken', 'saveAllianceSettings', 'saveMeBeruf',
   'saveTeams', 'selectEventView', 'setVerwaltungBeruf', 'showPage',
   'spendeImportFromScanner', 'spendeSet', 'spezialImportFromScanner', 'spezialSaveEvent', 'spezialSet', 'spezialSetNoEvent',

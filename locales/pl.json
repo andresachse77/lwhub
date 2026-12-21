@@ -927,7 +927,11 @@
     "s_s7_act_andere_allianz": "Inny sojusz",
     "s_s7_act_hint_fremd": "Wybierz nazwę u góry, potem dotknij. Ponowne dotknięcie z tą samą nazwą zwalnia pole.",
     "s_s7_act_name_allianz": "Nazwa sojuszu (np. tag jak ZpA):",
-    "s_s7_act_aus_haken_aendern": "To pole wynika z odhaczeń w planie (zrobione). Zmień je tam."
+    "s_s7_act_aus_haken_aendern": "To pole wynika z odhaczeń w planie (zrobione). Zmień je tam.",
+    "s_s7_ed_wer_war_wo": "Kto gdzie był",
+    "s_s7_ed_wer_war_wo_title": "Pokaż na wolnych polach, który sojusz je teraz trzyma lub już miał, i gdzie jeszcze nikt nie był",
+    "s_s7_ed_wer_war_wo_hint": "Kto gdzie był (wolne pola): kolor z nazwą = sojusz trzyma je teraz, „Nazwa ✓” = już tam był (pierwsze zdobycie za nami), przerywane z „?” = zgłoszone, szare przerywane „nowe” = jeszcze nikt tam nie był, pierwsze zdobycie otwarte (miasta od poziomu 3: najpierw ZpA).",
+    "s_s7_ed_neu": "nowe"
   },
   "prefixes": {
     "Fehler beim Laden der Wocheneinträge: ": "Błąd podczas ładowania wpisów tygodniowych: ",

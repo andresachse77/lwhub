@@ -927,7 +927,11 @@
     "s_s7_act_andere_allianz": "其他联盟",
     "s_s7_act_hint_fremd": "先在上方选择名称，再点选。用同一名称再点一次即恢复为空。",
     "s_s7_act_name_allianz": "联盟名称（例如 ZpA 这样的标签）：",
-    "s_s7_act_aus_haken_aendern": "该格子来自计划中的勾选（已完成），请在计划中修改。"
+    "s_s7_act_aus_haken_aendern": "该格子来自计划中的勾选（已完成），请在计划中修改。",
+    "s_s7_ed_wer_war_wo": "谁去过哪里",
+    "s_s7_ed_wer_war_wo_title": "在空闲地块上显示哪个联盟正在占有或曾经占有，以及哪里还没人去过",
+    "s_s7_ed_wer_war_wo_hint": "谁去过哪里（空闲地块）：带名字的彩色 = 该联盟正在占有，“名字 ✓” = 已去过（首占已完成），带“?”的虚线 = 已申请，灰色虚线“新” = 还没人去过，首占仍未完成（3级及以上城市：ZpA优先）。",
+    "s_s7_ed_neu": "新"
   },
   "prefixes": {
     "Fehler beim Laden der Wocheneinträge: ": "加载周条目时出错：",

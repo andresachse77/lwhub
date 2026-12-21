@@ -689,6 +689,69 @@ function seasonActualLoad(PDO $pdo, string $alliance): ?array {
 }
 
 /**
+ * Verlauf: wer war schon wo (fuer die Planung, nur R4/R5). Eine Kachel, die heute leer ist, auf der aber noch keiner
+ * war, hat fuer die Ersteinnahme noch Anspruch (z. B. ZpA, map.json first_capture); auf einer, wo die andere Allianz
+ * schon war, nicht mehr. Quellen: jede gespeicherte Version der fremden Kacheln (ohne „beantragt“) und alle Haken
+ * (erledigt) in den gueltigen Plaenen der verbundenen Allianzen, auch der eigenen.
+ * [{t, a, b, seen: {Name: 'YYYY-MM-DD' (zuerst gesehen)}}]
+ */
+function seasonHistory(PDO $pdo, string $alliance): array {
+    $me = strtolower($alliance);
+    $seen = [];
+    $add = static function (string $t, int $a, int $b, string $by, string $date) use (&$seen): void {
+        if ($by === '' || $date === '') return;
+        $k = "$t$a,$b";
+        $seen[$k] ??= ['t' => $t, 'a' => $a, 'b' => $b, 'seen' => []];
+        $old = $seen[$k]['seen'][$by] ?? null;
+        if ($old === null || $date < $old) $seen[$k]['seen'][$by] = $date;
+    };
+    $keys = [seasonOthersKey($me)];
+    if ($keys[0] === SEASON_SHARED_KEY) $keys = [...$keys, ...seasonMapAlliances()]; // fruehere Zeilen je Allianz
+    try {
+        ensureSeasonActualTable($pdo);
+        $stmt = $pdo->prepare('SELECT state, created_at FROM s7_actual_versions WHERE alliance IN ('
+            . implode(',', array_fill(0, count($keys), '?')) . ') ORDER BY id DESC LIMIT 5000');
+        $stmt->execute($keys);
+        foreach ($stmt->fetchAll() as $row) {
+            $state = json_decode((string)$row['state'], true);
+            $date = substr((string)$row['created_at'], 0, 10);
+            foreach ((array)($state['others'] ?? []) as $o) {
+                if (!is_array($o) || !empty($o['claim'])) continue;
+                $add(($o['t'] ?? '') === 'c' ? 'c' : 's', (int)($o['a'] ?? -1), (int)($o['b'] ?? -1),
+                    seasonCut(trim((string)($o['by'] ?? '')), 0, 30), $date);
+            }
+        }
+    } catch (\PDOException) {
+        // ohne Tabelle nur die Haken
+    }
+    $alliances = in_array($me, seasonLinkedAlliances(), true) ? seasonLinkedAlliances() : [$me];
+    $today = seasonPlanToday();
+    foreach ($alliances as $a) {
+        foreach (seasonPlansForAlliance($pdo, $a) as $plan) {
+            if (($plan['variant'] ?? '') !== '' || !$plan['model']) continue;
+            foreach ($plan['model']['days'] as $d) {
+                $date = (string)($d['date'] ?? '');
+                if ($date > $today) continue;
+                foreach ($d['done'] ?? [] as $t) $add('s', (int)$t[0], (int)$t[1], seasonAllianceLabel($a), $date);
+                foreach ($d['done_cities'] ?? [] as $t) $add('c', (int)$t[0], (int)$t[1], seasonAllianceLabel($a), $date);
+            }
+            break;
+        }
+    }
+    // gleiche Namen in anderer Schreibweise (zpa/ZpA) zusammenlegen, die zuerst gesehene Schreibweise bleibt
+    foreach ($seen as $k => $x) {
+        $merged = [];
+        foreach ($x['seen'] as $by => $date) {
+            $low = strtolower($by);
+            $prev = $merged[$low] ?? null;
+            if ($prev === null || $date < $prev[1]) $merged[$low] = [$prev[0] ?? $by, $date];
+        }
+        $seen[$k]['seen'] = (object)array_column(array_values($merged), 1, 0);
+    }
+    return array_values($seen);
+}
+
+/**
  * Gesamtkarte (ganze Serverkarte map.json full) mit allem, was eingetragen bzw. abgehakt ist: eigene Allianz
  * aus den Haken, die anderen Allianzen der Karte aus ihren Haken, alle weiteren aus dem Ist-Stand.
  * {cells, marker, axes, tiles: [{t, a, b, by, claim?}], at} oder null ohne Gesamtkarte.
@@ -897,6 +960,7 @@ function handleSeasonPlans(PDO $pdo, string $alliance): never {
     for ($lv = 1; $lv <= 7; $lv++) if (($u = seasonCityUnlock($lv)) !== null) $unlock[$lv] = $u;
     jsonOut(200, ['ok' => true, 'today' => $today, 'full' => $caller['full'], 'plans' => $out, 'resi' => $resi, 'actual' => $actualOut,
         'city_unlock' => (object)$unlock, 'hold_max' => seasonMap()['hold_max'] ?? null,
+        'history' => $caller['full'] ? seasonHistory($pdo, $alliance) : null,
         'world' => seasonWorld($pdo, $alliance, $actual)]);
 }
 

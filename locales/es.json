@@ -927,7 +927,11 @@
     "s_s7_act_andere_allianz": "Otra alianza",
     "s_s7_act_hint_fremd": "Elige el nombre arriba y toca. Tocar de nuevo con el mismo nombre la deja libre.",
     "s_s7_act_name_allianz": "Nombre de la alianza (p. ej. una etiqueta como ZpA):",
-    "s_s7_act_aus_haken_aendern": "Esta casilla sale de las marcas del plan (hecho). Cámbiala allí."
+    "s_s7_act_aus_haken_aendern": "Esta casilla sale de las marcas del plan (hecho). Cámbiala allí.",
+    "s_s7_ed_wer_war_wo": "Quién estuvo dónde",
+    "s_s7_ed_wer_war_wo_title": "Mostrar en casillas libres qué alianza las tiene ahora o ya las tuvo, y dónde aún no ha estado nadie",
+    "s_s7_ed_wer_war_wo_hint": "Quién estuvo dónde (casillas libres): en color con nombre = la alianza la tiene ahora, «Nombre ✓» = ya estuvo allí (primera captura hecha), discontinuo con «?» = solicitada, gris discontinuo «nueva» = nadie ha estado aún, primera captura pendiente (ciudades desde nivel 3: primero ZpA).",
+    "s_s7_ed_neu": "nueva"
   },
   "prefixes": {
     "Fehler beim Laden der Wocheneinträge: ": "Error al cargar entradas semanales: ",

@@ -936,7 +936,11 @@
     "s_s7_act_andere_allianz": "Other alliance",
     "s_s7_act_hint_fremd": "Pick the name above, then tap. Tapping again with the same name frees the tile.",
     "s_s7_act_name_allianz": "Alliance name (e.g. a tag like ZpA):",
-    "s_s7_act_aus_haken_aendern": "This tile comes from the checkmarks in the plan (done). Change it there."
+    "s_s7_act_aus_haken_aendern": "This tile comes from the checkmarks in the plan (done). Change it there.",
+    "s_s7_ed_wer_war_wo": "Who was where",
+    "s_s7_ed_wer_war_wo_title": "Show on free tiles which alliance holds them now or has held them before, and where nobody has been yet",
+    "s_s7_ed_wer_war_wo_hint": "Who was where (free tiles): coloured with name = the alliance holds it now, “Name ✓” = has been there (first capture done), dashed with “?” = requested, grey dashed “new” = nobody has been there yet, first capture still open (cities from level 3: ZpA first).",
+    "s_s7_ed_neu": "new"
   },
   "prefixes": {
     "Fehler beim Laden der Wocheneinträge: ": "Error loading weekly entries: ",

@@ -936,7 +936,11 @@
     "s_s7_act_andere_allianz": "Andere Allianz",
     "s_s7_act_hint_fremd": "Oben den Namen wählen, dann antippen. Nochmal tippen mit demselben Namen macht die Kachel wieder frei.",
     "s_s7_act_name_allianz": "Name der Allianz (z. B. Tag wie ZpA):",
-    "s_s7_act_aus_haken_aendern": "Diese Kachel kommt aus den Haken im Plan (erledigt). Dort ändern."
+    "s_s7_act_aus_haken_aendern": "Diese Kachel kommt aus den Haken im Plan (erledigt). Dort ändern.",
+    "s_s7_ed_wer_war_wo": "Wer war wo",
+    "s_s7_ed_wer_war_wo_title": "Auf freien Kacheln zeigen, welche Allianz sie gerade hält oder schon einmal hatte und wo noch keiner war",
+    "s_s7_ed_wer_war_wo_hint": "Wer war wo (freie Kacheln): farbig mit Namen = hält die Allianz gerade, „Name ✓“ = war schon dort (Ersteinnahme erledigt), gestrichelt mit „?“ = beantragt, grau gestrichelt „neu“ = noch keiner dort gewesen, die Ersteinnahme ist noch offen (bei Städten ab Stufe 3 erst ZpA).",
+    "s_s7_ed_neu": "neu"
   },
   "prefixes": {
     "Fehler beim Laden der Wocheneinträge: ": "Fehler beim Laden der Wocheneinträge: ",

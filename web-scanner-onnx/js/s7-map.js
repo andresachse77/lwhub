@@ -9,6 +9,10 @@
  *     CENTER_EXTRA breiter.
  *  3. Wo das Bild auf der Karte liegt: Name und Stufe der Schilder gegen das feste Raster (12 x 12 Staedte,
  *     Tempel, Handelsposten, Konsolen) – die Lage mit den meisten passenden Schildern gewinnt.
+ *     Dieser erste Durchgang liest das ganze (verkleinerte) Bild und dient nur der Lage.
+ *  3b. Wem eine Stadt gehoert, steht im Kuerzel auf ihrem Schild: zweiter Durchgang nur auf Ausschnitten um die
+ *     Schilder, vergroessert (labelRegions, ocrRegions, cityLabels). Text ausserhalb der Kacheln (Allianzzentren,
+ *     Spielernamen) zaehlt nie.
  *  4. Farbe jeder sichtbaren Kachel: Strongholds (Kreuze zwischen den Staedten) in der Mitte und auf den Armen,
  *     Staedte in den Ecken ihres Quadrats.
  * Ueber alle Bilder (merge): Kuerzel auf den Staedten lehren die Farben der Allianzen; Strongholds und Staedte
@@ -70,7 +74,8 @@
 
   // ── Texterkennung der Schilder ──
   // Zeichen, die die Texterkennung leicht verwechselt, kosten weniger
-  const CONFUSE = new Set(['il', 'li', 'i1', '1i', 'l1', '1l', 'o0', '0o', 'tf', 'ft', 'pd', 'dp', 'ij', 'ji', 'lj', 'jl', 'uv', 'vu', 'nu', 'un', 'rn', 'nr']);
+  const CONFUSE = new Set(['il', 'li', 'i1', '1i', 'l1', '1l', 'o0', '0o', 'tf', 'ft', 'pd', 'dp', 'ij', 'ji', 'lj', 'jl', 'uv', 'vu', 'nu', 'un', 'rn', 'nr',
+    'z2', '2z', 't1', '1t', 'od', 'do', '0d', 'd0', 'ef', 'fe', 'cp', 'pc', 'n1', '1n']); // kleine Schrift: „[NxUz]“ = NxU2, „[NxUT]“ = NxU1
   function editCost(a, b) {
     const m = a.length, n = b.length;
     let prev = new Array(n + 1), cur = new Array(n + 1);
@@ -93,14 +98,20 @@
   function matchTag(raw, known) {
     const k = tagKey(raw);
     if (k.length < 2) return null;
-    let best = null, bestCost = Infinity;
+    let best = null, bestCost = Infinity, second = Infinity;
+    const seen = new Set(); // dasselbe Kuerzel in anderer Schreibweise (NxU1/Nxu1) ist kein Gleichstand
     for (const tag of known) {
-      const c = editCost(k, tagKey(tag));
-      if (c < bestCost) { bestCost = c; best = tag; }
+      const tk = tagKey(tag);
+      if (seen.has(tk)) continue;
+      seen.add(tk);
+      const c = editCost(k, tk);
+      if (c < bestCost) { second = bestCost; bestCost = c; best = tag; }
+      else if (c < second) second = c;
     }
-    if (best && bestCost <= (k.length >= 4 ? 1 : 0.5)) return best;
+    // Passt gleich gut zu zwei Kuerzeln (z. B. „NxUn“ zu NxU1 und NxU2): nicht raten, dann entscheidet die Farbe
+    if (best && bestCost <= (k.length >= 4 ? 1 : 0.5)) return second - bestCost < 0.25 ? null : best;
     // ein Zeichen verloren (z. B. „[DVA]“ statt „[1DVA]“)
-    if (k.length >= 3) { const hit = known.filter((tag) => tagKey(tag).includes(k) && tagKey(tag).length === k.length + 1); if (hit.length === 1) return hit[0]; }
+    if (k.length >= 2) { const hit = known.filter((tag) => tagKey(tag).includes(k) && tagKey(tag).length === k.length + 1); if (hit.length === 1) return hit[0]; }
     return null;
   }
 
@@ -131,6 +142,8 @@
     let prefix = compact.slice(0, compact.length - best.len);
     const bracket = /^[[({]/.test(prefix);
     if (prefix && !bracket && prefix.length > 6) return null; // langer Text davor: kein Schild
+    // ein, zwei Zeichen ohne Klammer davor: das Stufen-Wappen links vom Schild („mStadt“), kein Kuerzel
+    if (prefix && !bracket && (prefix.length <= 2 || /^\d+$/.test(prefix))) prefix = ''; // auch „776“ aus „Kriegszone #776“
     let rawTag = '';
     if (prefix) {
       // schliessende Klammer, oft als j, J, ) oder | gelesen
@@ -402,8 +415,10 @@
         // Unter dem Symbol ist die Fuellfarbe gleichmaessig; zum Rand hin wird sie heller (Leuchtrand)
         const pts = samplePoints([[X - 0.12, Y + 0.16], [X, Y + 0.16], [X + 0.12, Y + 0.16]]);
         if (pts.length < 2) continue;
-        const l = labelAt.get(i + ',' + j);
-        out.cities.push({ i, j, x: center.x, y: center.y, points: pts, label: l ? { tag: l.tag, known: l.known, full: l.full, text: l.text } : null });
+        let label = null;
+        if (opts.cityLabels) label = opts.cityLabels.get(i + ',' + j) || null; // aus dem Ausschnitt der Kachel
+        else { const l = labelAt.get(i + ',' + j); if (l) label = { tag: l.tag, known: l.known, full: l.full, text: l.text }; }
+        out.cities.push({ i, j, x: center.x, y: center.y, points: pts, label });
       }
     }
     for (let c = 0; c <= N; c++) {
@@ -419,7 +434,102 @@
       }
     }
     out.toPx = (X, Y) => toPx(X, Y);
+    out.extra = extra;
     return out;
+  }
+
+  // ── Schilder der Staedte einzeln lesen ──
+  // Der erste Durchgang (ganzes Bild, verkleinert) dient nur der Lage auf der Karte. Wem eine Stadt gehoert, wird
+  // aus einem Ausschnitt um ihr Schild gelesen, vergroessert wie im Ranglisten-Scanner: So stoert kein Text
+  // ausserhalb der Kacheln (Allianzzentren, Spielernamen, Hinweise), und die kleine Schrift wird sicher gelesen.
+  const LABEL_BOX = { x0: -0.38, x1: 0.38, y0: ANCHOR.y - 0.1, y1: ANCHOR.y + 0.08 }; // um das Schild, Karten-Einheiten
+  const LABEL_TEXT_H = 0.067; // Schrifthoehe in Stadt-Abstaenden
+  const LABEL_TEXT_PX = 36;   // darauf bringen (gut fuer Texterkennung, Tafel bleibt klein)
+
+  /** Ausschnitte um die Schilder der sichtbaren Staedte: [{ i, j, x0, y0, x1, y1, scale }] in Bildpixeln. */
+  function labelRegions(res) {
+    if (!res || !res.ok || !res.toPx) return [];
+    const w = res.width, h = res.height, extra = res.extra ?? CENTER_EXTRA;
+    const out = [];
+    for (const c of res.cities) {
+      const X = W(c.i, extra), Y = W(c.j, extra);
+      const corners = [[LABEL_BOX.x0, LABEL_BOX.y0], [LABEL_BOX.x1, LABEL_BOX.y0], [LABEL_BOX.x0, LABEL_BOX.y1], [LABEL_BOX.x1, LABEL_BOX.y1]]
+        .map(([dx, dy]) => res.toPx(X + dx, Y + dy));
+      const mid = res.toPx(X, Y + ANCHOR.y);
+      if (mid.x < 0 || mid.y < 0 || mid.x > w || mid.y > h || inUi(mid.x, mid.y, w, h)) continue;
+      const x0 = Math.max(0, Math.floor(Math.min(...corners.map((p) => p.x))));
+      const x1 = Math.min(w, Math.ceil(Math.max(...corners.map((p) => p.x))));
+      const y0 = Math.max(0, Math.floor(Math.min(...corners.map((p) => p.y))));
+      const y1 = Math.min(h, Math.ceil(Math.max(...corners.map((p) => p.y))));
+      if (x1 - x0 < 16 || y1 - y0 < 8) continue;
+      const unit = res.toPx(X + 0.5, Y).x - res.toPx(X - 0.5, Y).x; // Pixel je Stadt-Abstand hier
+      const scale = Math.min(3, Math.max(0.75, LABEL_TEXT_PX / (LABEL_TEXT_H * unit)));
+      out.push({ i: c.i, j: c.j, x0, y0, x1, y1, scale: Math.round(scale * 100) / 100 });
+    }
+    return out;
+  }
+
+  /**
+   * Texterkennung der Ausschnitte (im Worker bzw. in Node): image = { w, h, data } (RGB wie ocr-engine.js),
+   * resize = LwOcrEngine.resizeLanczos. Jeder Ausschnitt wird auf gut lesbare Schriftgroesse gebracht, alle
+   * zusammen auf eine Tafel gelegt und in einem Durchgang gelesen (einzeln wuerde die Texterkennung jeden kleinen
+   * Ausschnitt auf 736 px Hoehe aufblasen und braucht ein Vielfaches). Liefert je Ausschnitt [{ text, score, box }]
+   * in Bildpixeln.
+   */
+  async function ocrRegions(engine, image, regions, resize) {
+    const PAD = 24, MAXW = 1960;
+    const cells = regions.map((r) => {
+      const cw = r.x1 - r.x0, ch = r.y1 - r.y0;
+      let crop = { w: cw, h: ch, data: new Uint8Array(cw * ch * 3) };
+      for (let y = 0; y < ch; y++) crop.data.set(image.data.subarray(((r.y0 + y) * image.w + r.x0) * 3, ((r.y0 + y) * image.w + r.x1) * 3), y * cw * 3);
+      const k = r.scale || 1;
+      if (k !== 1) crop = resize(crop, Math.max(1, Math.round(cw * k)), Math.max(1, Math.round(ch * k)));
+      return { r, k, crop };
+    });
+    const out = regions.map(() => []);
+    // Regal-Packung: Zeilen bis MAXW breit, Tafeln bis MAXW hoch
+    let boards = [], board = null, x = 0, y = 0, rowH = 0;
+    for (const c of cells) {
+      const cw = Math.min(c.crop.w, MAXW - 2 * PAD);
+      if (!board || x + cw + PAD > MAXW) { y += rowH + PAD; x = PAD; rowH = 0; }
+      if (!board || y + c.crop.h + PAD > MAXW) { board = { cells: [], w: 0, h: 0 }; boards.push(board); x = PAD; y = PAD; rowH = 0; }
+      c.bx = x; c.by = y;
+      board.cells.push(c);
+      x += cw + PAD; rowH = Math.max(rowH, c.crop.h);
+      board.w = Math.max(board.w, x); board.h = Math.max(board.h, y + rowH + PAD);
+    }
+    for (const b of boards) {
+      const img = { w: b.w, h: b.h, data: new Uint8Array(b.w * b.h * 3).fill(128) };
+      for (const c of b.cells) {
+        const cw = Math.min(c.crop.w, b.w - c.bx);
+        for (let yy = 0; yy < c.crop.h; yy++) img.data.set(c.crop.data.subarray(yy * c.crop.w * 3, (yy * c.crop.w + cw) * 3), ((c.by + yy) * b.w + c.bx) * 3);
+      }
+      const lines = await engine.ocr(img);
+      for (const l of lines) {
+        const mx = l.box.reduce((a, p) => a + p[0], 0) / 4, my = l.box.reduce((a, p) => a + p[1], 0) / 4;
+        const c = b.cells.find((q) => mx >= q.bx && mx < q.bx + q.crop.w && my >= q.by && my < q.by + q.crop.h);
+        if (!c) continue;
+        out[cells.indexOf(c)].push({ text: l.text, score: l.score, box: l.box.map(([px, py]) => [c.r.x0 + (px - c.bx) / c.k, c.r.y0 + (py - c.by) / c.k]) });
+      }
+    }
+    return out;
+  }
+
+  /** Schild je Stadt aus den gelesenen Ausschnitten: Map 'i,j' → { tag, known, full, text } (fehlt = nichts gelesen). */
+  function cityLabels(regions, regionLines, tags = DEFAULT_TAGS) {
+    const map = new Map();
+    regions.forEach((r, k) => {
+      const lines = (regionLines?.[k] || []).slice().sort((a, b) => Math.min(...a.box.map((p) => p[0])) - Math.min(...b.box.map((p) => p[0])));
+      const want = cityType(r.i, r.j);
+      const cands = [];
+      for (const l of lines) { const p = parseLabel(l.text, tags); if (p) cands.push({ p, text: l.text }); }
+      // Kuerzel und Name als getrennte Zeilen gelesen: zusammen versuchen (ohne die Stufe im Wappen davor)
+      const joined = lines.map((l) => l.text).filter((t) => !/^\d{1,2}$/.test(t.trim())).join('');
+      if (joined) { const p = parseLabel(joined, tags); if (p) cands.push({ p, text: joined }); }
+      const best = cands.find((c) => c.p.type === want && c.p.tag) || cands.find((c) => c.p.type === want) || cands.find((c) => c.p.tag);
+      if (best) map.set(r.i + ',' + r.j, { tag: best.p.tag, known: best.p.known, full: best.p.full, text: best.text });
+    });
+    return map;
   }
 
   // ── Zusammenfuehren ──
@@ -553,6 +663,6 @@
   return {
     N, CAPITOL, CENTER_EXTRA, SPECIAL, LEVEL_NAMES, SPECIAL_NAMES, DEFAULT_TAGS,
     cityLevel, cityType, isSpecial, parseLabel, matchTag, tagKey,
-    analyzeFrame, merge, sessionCamera, srgbToLab, hex,
+    analyzeFrame, merge, sessionCamera, srgbToLab, hex, labelRegions, ocrRegions, cityLabels,
   };
 });

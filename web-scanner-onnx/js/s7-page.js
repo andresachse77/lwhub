@@ -103,7 +103,10 @@ async function processCanvas(canvas, label) {
     const img = canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, canvas.width, canvas.height);
     fr.lines = res.lines || [];
     fr.blob = blob;
-    fr.result = S7Map.analyzeFrame(fr.lines, img, { tags: [...S7Map.DEFAULT_TAGS, ...knownNames()] });
+    // 1. Durchgang (ganzes Bild) nur fuer die Lage; Besitzer aus den Schildern der Kacheln (2. Durchgang)
+    const first = S7Map.analyzeFrame(fr.lines, img, { tags: allTags() });
+    if (first.ok) await readCityLabels(fr, first, canvas);
+    fr.result = analyzeWithLabels(fr, img);
     fr.status = fr.result.ok ? 'ok' : 'bad';
   } catch (err) {
     fr.status = 'bad';
@@ -112,6 +115,22 @@ async function processCanvas(canvas, label) {
     inflight--;
     renderFrames();
   }
+}
+
+const allTags = () => [...S7Map.DEFAULT_TAGS, ...knownNames()];
+
+// Schilder der sichtbaren Staedte ausschneiden, vergroessern und lesen (nur dort, kein Text ausserhalb der Kacheln)
+async function readCityLabels(fr, res, source) {
+  const regions = S7Map.labelRegions(res);
+  if (!regions.length) { fr.regions = []; fr.regionLines = []; return; }
+  const out = await ocr.process(source, true, { mode: 'regions', regions });
+  fr.regions = regions;
+  fr.regionLines = out.regions || [];
+}
+function analyzeWithLabels(fr, img, extra = {}) {
+  const tags = allTags();
+  const cityLabels = fr.regions ? S7Map.cityLabels(fr.regions, fr.regionLines, tags) : new Map();
+  return S7Map.analyzeFrame(fr.lines, img, { ...extra, tags, cityLabels });
 }
 
 // Nicht zu viele Bilder gleichzeitig im Speicher (je ~9 MB): warten, bis die Worker nachkommen
@@ -203,6 +222,12 @@ async function sampleVideo(file, jobs) {
       v.onloadeddata = resolve;
       v.onerror = () => reject(new Error(`${file.name}: Video kann nicht gelesen werden (Format?)`));
     });
+    // Aufnahmen aus dem Browser (MediaRecorder, auch unsere eigene) haben keine Laenge im Kopf: ans Ende springen,
+    // dann kennt der Browser sie
+    if (!Number.isFinite(v.duration)) {
+      await new Promise((r) => { v.ondurationchange = () => { if (Number.isFinite(v.duration)) r(); }; v.currentTime = 1e9; setTimeout(r, 10000); });
+      v.ondurationchange = null;
+    }
     const W = v.videoWidth, H = v.videoHeight, dur = v.duration;
     if (!W || !H || !Number.isFinite(dur)) throw new Error(`${file.name}: Video ohne Länge oder Bild`);
     if (Math.max(W, H) < 1500) frames.push({ label: `${file.name}: nur ${W}×${H} – Schrift evtl. zu klein, besser in voller Auflösung aufnehmen`, status: 'bad' });
@@ -226,7 +251,7 @@ async function sampleVideo(file, jobs) {
 // ── Live: Fenster teilen (getDisplayMedia), die Seite nimmt die Bilder selbst ──
 // Geht nur am PC (Chrome/Edge/Firefox); Safari auf iPhone/iPad kann keinen Bildschirm an Webseiten geben.
 const canShareScreen = !!navigator.mediaDevices?.getDisplayMedia;
-let live = null; // { stream, timer, sampler, jobs, done, startedAt }
+let live = null; // { stream, timer, sampler, jobs, pending, taken, stopped, startedAt, recorder }
 
 function setLiveStatus(text) { $('liveStatus').textContent = text; }
 function updateLiveButtons() {
@@ -324,6 +349,7 @@ async function saveFrames() {
     const info = withImg.map((f, k) => ({
       file: files[k].name, label: f.label, status: f.status, error: f.error || null,
       reason: f.result?.reason || null, origin: f.result?.origin || null, lines: f.lines || [],
+      regions: f.regions || [], regionLines: f.regionLines || [],
     }));
     files.push({ name: 'frames.json', data: JSON.stringify({ alliance: alliance(), at: new Date().toISOString(), frames: info }, null, 1) });
     download(await makeZip(files), `s7-bilder-${stamp()}.zip`);
@@ -345,15 +371,16 @@ async function startLive() {
   v.srcObject = stream;
   v.hidden = false;
   try { await v.play(); } catch (_) {}
-  let finish;
-  live = { stream, timer: null, sampler: null, jobs: [], done: new Promise((r) => { finish = r; }), startedAt: Date.now(), ticking: false };
-  live.finish = finish;
+  live = { stream, timer: null, sampler: null, jobs: [], pending: [], taken: 0, stopped: false, startedAt: Date.now(), ticking: false };
   live.recorder = startRecorder(stream);
   stream.getVideoTracks()[0].addEventListener('ended', stopLive);
+  const l = live;
+  // Bilder gleich nehmen, auch waehrend die Texterkennung noch laedt (beim ersten Mal die Modelle)
+  l.timer = setInterval(() => liveTick(l), 200);
   updateLiveButtons();
-  setLiveStatus('Texterkennung wird gestartet…');
+  setLiveStatus('Aufnahme läuft – jetzt langsam über die Karte wischen und zwischendurch kurz anhalten.');
   // Als ein Durchgang in die Warteschlange, damit nichts mit hineingezogenen Dateien durcheinanderkommt
-  queue = queue.then(() => runLive(live));
+  queue = queue.then(() => runLive(l));
 }
 
 async function runLive(l) {
@@ -361,11 +388,18 @@ async function runLive(l) {
   $('dropZone').classList.add('busy');
   try {
     await startOcr();
-    if (live === l) {
-      setLiveStatus('Aufnahme läuft – jetzt langsam über die Karte wischen und zwischendurch kurz anhalten.');
-      l.timer = setInterval(() => liveTick(l), 200);
+    // Genommene Bilder nacheinander erkennen; die Aufnahme laeuft dabei weiter und verliert nichts
+    const limit = Math.max(2, ocr.size * 2);
+    while (!(l.stopped && !l.pending.length)) {
+      if (!l.pending.length || inflight >= limit) { await new Promise((r) => setTimeout(r, 100)); continue; }
+      const p = l.pending.shift();
+      const blob = await p.blob;
+      if (!blob) continue;
+      const bmp = await createImageBitmap(blob);
+      l.jobs.push(processCanvas(canvasOf(bmp, bmp.width, bmp.height), p.label));
+      bmp.close?.();
+      if (!live) setLiveStatus(`Aufnahme beendet · ${l.pending.length} Bilder warten noch auf die Texterkennung…`);
     }
-    await l.done;
     setProgress(0, 1, 'Texterkennung läuft…');
     let done = 0;
     await Promise.all(l.jobs.map((j) => j.then(() => { done++; setProgress(done, l.jobs.length, `Texterkennung: ${done} von ${l.jobs.length} Bildern`); })));
@@ -384,22 +418,25 @@ async function runLive(l) {
   }
 }
 
+// Jede Stelle, an der die Karte nach einer Bewegung stillsteht, gleich als JPEG festhalten (auch wenn die
+// Texterkennung hinterherhinkt): frueher wurde in der Zeit nicht hingeschaut, und ganze Bereiche fehlten.
 function liveTick(l) {
   const v = $('liveVideo');
   const W = v.videoWidth, H = v.videoHeight;
   if (live !== l || !W || !H || l.ticking) return;
-  // Nicht zu viele Bilder gleichzeitig: solange die Worker hinterherhinken, nur beobachten
-  if (inflight >= Math.max(2, ocr.size * 2)) { setLiveStatus(`⏳ Kurz warten, die Texterkennung holt auf (${inflight} Bilder offen)…`); return; }
   if (!l.sampler || l.sampler.W !== W || l.sampler.H !== H) { l.sampler = makeSampler(W, H); l.sampler.W = W; l.sampler.H = H; }
   l.ticking = true;
   try {
     if (l.sampler.feed(v)) {
-      if (frames.length >= MAX_FRAMES) { stopLive(); return; }
+      if (frames.length + l.pending.length >= MAX_FRAMES) { stopLive(); return; }
       const sec = ((Date.now() - l.startedAt) / 1000).toFixed(0);
-      l.jobs.push(processCanvas(canvasOf(v, W, H), `Live ${sec} s`));
+      const c = canvasOf(v, W, H);
+      l.pending.push({ blob: new Promise((r) => c.toBlob(r, 'image/jpeg', 0.92)), label: `Live ${sec} s` });
+      l.taken++;
     }
     const small = Math.max(W, H) < 1500 ? ` · Fenster nur ${W}×${H}, größer ziehen liest sich besser` : '';
-    setLiveStatus(`Aufnahme läuft · ${l.jobs.length} Bilder genommen, ${inflight} in Arbeit${small}`);
+    const wait = l.pending.length ? `, ${l.pending.length} warten` : '';
+    setLiveStatus(`Aufnahme läuft · ${l.taken} Bilder genommen (${inflight} in Arbeit${wait})${small}`);
   } finally {
     l.ticking = false;
   }
@@ -415,9 +452,9 @@ function stopLive() {
   const v = $('liveVideo');
   v.srcObject = null;
   v.hidden = true;
-  setLiveStatus(l.jobs.length ? `Aufnahme beendet · ${l.jobs.length} Bilder, werden ausgewertet…` : 'Aufnahme beendet.');
+  setLiveStatus(l.taken ? `Aufnahme beendet · ${l.taken} Bilder, werden ausgewertet…` : 'Aufnahme beendet.');
   updateLiveButtons();
-  l.finish();
+  l.stopped = true;
 }
 
 const isVideo = (f) => f.type.startsWith('video/') || /\.(mp4|mov|m4v|webm|mkv)$/i.test(f.name);
@@ -477,7 +514,16 @@ async function finishAnalysis() {
       k++;
       setProgress(k, withLines.length, `Auswertung: ${k} von ${withLines.length}`);
       const img = await imageDataOf(fr.blob);
-      const r = S7Map.analyzeFrame(fr.lines, img, { camera: cam, tags: [...S7Map.DEFAULT_TAGS, ...knownNames()] });
+      let r = analyzeWithLabels(fr, img, { camera: cam });
+      // erst mit der Kamera der Sitzung gefunden: Schilder jetzt lesen
+      if (r.ok && !fr.regions) {
+        try {
+          const bmp = await createImageBitmap(fr.blob);
+          await readCityLabels(fr, r, bmp);
+          bmp.close?.();
+          r = analyzeWithLabels(fr, img, { camera: cam });
+        } catch (_) {}
+      }
       if (r.ok || !fr.result?.ok) fr.result = r;
       fr.status = fr.result.ok ? 'ok' : 'bad';
     }

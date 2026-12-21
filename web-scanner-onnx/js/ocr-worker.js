@@ -5,6 +5,8 @@
  *                { type: 'process', id, bitmap }                   (ImageBitmap, transferred)
  *                { type: 'process', id, width, height, buffer }   (RGBA pixels, fallback without OffscreenCanvas)
  *                … mit mode: 'text': nur Texterkennung, result = { width, height, lines: [{ text, score, box }] }
+ *                … mit mode: 'regions', regions: [{ x0, y0, x1, y1, scale }]: nur diese Ausschnitte (vergroessert)
+ *                  lesen, result = { width, height, regions: [[{ text, score, box }]] } (S7-Scanner, js/s7-map.js)
  * Messages out:  { type: 'progress', text, ratio }   model download progress
  *                { type: 'ready', backend, threads, ms }
  *                { type: 'result', id, result, ms }   result = processFrame() JSON
@@ -103,8 +105,12 @@ async function createEngine() {
 // A failed WebGPU frame usually means the GPU device is gone (e.g. iOS reclaims it under memory
 // pressure: "mapAsync was not successful"), after which every further frame fails too. Rebuild
 // this worker's engine on the CPU and retry the frame there once.
-async function processWithFallback(image, mode) {
+async function processWithFallback(image, mode, regions) {
   const run = async () => {
+    if (mode === 'regions') {
+      if (!self.S7Map) importScripts('s7-map.js' + self.location.search);
+      return { width: image.w, height: image.h, regions: await self.S7Map.ocrRegions(engine, image, regions || [], LwOcrEngine.resizeLanczos) };
+    }
     if (mode !== 'text') return LwScannerPipeline.processFrame(engine, image);
     const lines = await engine.ocr(image);
     return { width: image.w, height: image.h, lines: lines.map(({ text, score, box }) => ({ text, score, box })) };
@@ -149,7 +155,7 @@ self.onmessage = async (ev) => {
       } else {
         image = LwOcrEngine.fromRGBA(new Uint8ClampedArray(msg.buffer), msg.width, msg.height);
       }
-      const result = await processWithFallback(image, msg.mode);
+      const result = await processWithFallback(image, msg.mode, msg.regions);
       self.postMessage({ type: 'result', id: msg.id, result, ms: performance.now() - t0 });
     } catch (err) {
       self.postMessage({ type: 'error', id: msg.id, message: err && err.message ? err.message : String(err) });

@@ -7,7 +7,7 @@ const path = require('path');
 const ort = require('onnxruntime-node');
 const jpeg = require('jpeg-js');
 const { PNG } = require('pngjs');
-const { OcrEngine, fromRGBA } = require('../js/ocr-engine.js');
+const { OcrEngine, fromRGBA, resizeLanczos } = require('../js/ocr-engine.js');
 const S7Map = require('../js/s7-map.js');
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')).map(([k, v]) => [k, v ?? true]));
@@ -19,33 +19,61 @@ async function main() {
   const files = fs.readdirSync(DIR).filter((f) => /^karte-\d+\.jpg$/.test(f)).sort((a, b) => parseInt(a.slice(6)) - parseInt(b.slice(6)));
   const cache = fs.existsSync(CACHE) ? JSON.parse(fs.readFileSync(CACHE, 'utf8')) : {};
   let engine = null;
+  const getEngine = async () => (engine ??= await OcrEngine.create({
+    ort,
+    detModel: path.join(MODELS, 'ch_PP-OCRv4_det_infer.onnx'),
+    recModel: path.join(MODELS, 'ch_PP-OCRv4_rec_infer.onnx'),
+    keysText: fs.readFileSync(path.join(MODELS, 'ppocr_keys_v1.txt'), 'utf8'),
+  }));
   const frames = [];
   for (const f of files) {
     const img = jpeg.decode(fs.readFileSync(path.join(DIR, f)), { useTArray: true });
     const key = f + ':' + fs.statSync(path.join(DIR, f)).size;
     if (!cache[key]) {
-      engine ??= await OcrEngine.create({
-        ort,
-        detModel: path.join(MODELS, 'ch_PP-OCRv4_det_infer.onnx'),
-        recModel: path.join(MODELS, 'ch_PP-OCRv4_rec_infer.onnx'),
-        keysText: fs.readFileSync(path.join(MODELS, 'ppocr_keys_v1.txt'), 'utf8'),
-      });
+      await getEngine();
       cache[key] = (await engine.ocr(fromRGBA(img.data, img.width, img.height))).map((l) => ({ text: l.text, box: l.box }));
       fs.writeFileSync(CACHE, JSON.stringify(cache));
     }
-    frames.push({ f, img: { width: img.width, height: img.height, data: img.data }, lines: cache[key] });
+    frames.push({ f, key, img: { width: img.width, height: img.height, data: img.data }, lines: cache[key] });
   }
 
+  // 2. Durchgang wie auf der Seite: Schilder der Staedte einzeln ausschneiden, vergroessern, lesen
+  // (--pass1: Besitzer aus dem ersten Durchgang wie frueher)
+  const readLabels = async (fr, res) => {
+    const regions = S7Map.labelRegions(res);
+    const rk = fr.key + ':regions';
+    if (!cache[rk] || JSON.stringify(cache[rk].regions) !== JSON.stringify(regions)) {
+      await getEngine();
+      cache[rk] = { regions, lines: await S7Map.ocrRegions(engine, fromRGBA(fr.img.data, fr.img.width, fr.img.height), regions, resizeLanczos) };
+      fs.writeFileSync(CACHE, JSON.stringify(cache));
+    }
+    fr.regions = cache[rk].regions; fr.regionLines = cache[rk].lines;
+  };
+  const analyze = (fr, extra = {}) => S7Map.analyzeFrame(fr.lines, fr.img, { ...extra, ...(fr.regions && !args.pass1 ? { cityLabels: S7Map.cityLabels(fr.regions, fr.regionLines) } : {}) });
+
   // 1. Durchgang je Bild, 2. Durchgang mit der Kamera der Sitzung
-  let results = frames.map((fr) => S7Map.analyzeFrame(fr.lines, fr.img));
+  let results = [];
+  for (const fr of frames) {
+    const r = S7Map.analyzeFrame(fr.lines, fr.img);
+    if (r.ok) await readLabels(fr, r);
+    results.push(analyze(fr));
+  }
   const cam = S7Map.sessionCamera(results);
-  if (cam) results = frames.map((fr) => S7Map.analyzeFrame(fr.lines, fr.img, { camera: cam }));
+  if (cam) {
+    const again = [];
+    for (const fr of frames) {
+      let r = analyze(fr, { camera: cam });
+      if (r.ok && !fr.regions) { await readLabels(fr, r); r = analyze(fr, { camera: cam }); }
+      again.push(r);
+    }
+    results = again;
+  }
   console.log('Kamera:', cam && Object.fromEntries(Object.entries(cam).map(([k, v]) => [k, +v.toFixed(4)])));
   results.forEach((r, k) => {
     const o = r.origin ? `Mitte (${r.origin.X.toFixed(2)}, ${r.origin.Y.toFixed(2)})` : '';
     console.log(`${frames[k].f}: ${r.ok ? 'ok' : 'FEHLER ' + r.reason} ${o} Punkte ${r.score ?? '-'} (2. ${r.rival ?? '-'}), Rest ${r.residual?.toFixed(3) ?? '-'}, ` +
       `${r.labels.length} Schilder, ${r.cities.length} Staedte, ${r.strongholds.length} Strongholds`);
-    if (args.verbose) for (const l of r.labels) console.log(`    ${l.full ? '■' : '□'} ${l.text} → ${l.type} ${l.tag ? '[' + l.tag + ']' : ''}`);
+    if (args.verbose) for (const c of r.cities) if (c.label) console.log(`    c${c.i},${c.j} „${c.label.text}“ → ${c.label.tag || 'frei'}${c.label.known === false ? ' (unbekannt)' : ''}`);
   });
 
   const merged = S7Map.merge(results);

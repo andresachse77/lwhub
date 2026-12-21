@@ -932,6 +932,7 @@
     "s_s7_ed_wer_war_wo_title": "Pokaż na wolnych polach, który sojusz je teraz trzyma lub już miał, i gdzie jeszcze nikt nie był",
     "s_s7_ed_wer_war_wo_hint": "Kto gdzie był (wolne pola): kolor z nazwą = sojusz trzyma je teraz, bez oznaczenia = zwolnione dla nas (zaznacz „wolne” w stanie faktycznym), „Nazwa ✓” = już tam był (pierwsze zdobycie za nami), przerywane z „?” = zgłoszone, szare przerywane „nowe” = jeszcze nikt tam nie był, pierwsze zdobycie otwarte (miasta od poziomu 3: najpierw ZpA).",
     "s_s7_ed_neu": "nowe",
+    "s_s7_hist_cap": "„nowe” = jeszcze nikt tam nie był (pierwsze zdobycie otwarte), „Nazwa ✓” = już tam był",
     "s_s7_act_frei_title": "Poprzedni właściciel zwolnił pole dla nas: w planie nic już na nim nie ma (bez „ZpA✓”, bez „nowe”)",
     "s_s7_act_frei": "wolne (zwolnione)",
     "s_s7_act_nicht_mehr_frei": "już nie zwolnione"

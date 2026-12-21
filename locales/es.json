@@ -932,6 +932,7 @@
     "s_s7_ed_wer_war_wo_title": "Mostrar en casillas libres qué alianza las tiene ahora o ya las tuvo, y dónde aún no ha estado nadie",
     "s_s7_ed_wer_war_wo_hint": "Quién estuvo dónde (casillas libres): en color con nombre = la alianza la tiene ahora, sin marca = liberada para nosotros (marcar «libre» en el estado actual), «Nombre ✓» = ya estuvo allí (primera captura hecha), discontinuo con «?» = solicitada, gris discontinuo «nueva» = nadie ha estado aún, primera captura pendiente (ciudades desde nivel 3: primero ZpA).",
     "s_s7_ed_neu": "nueva",
+    "s_s7_hist_cap": "«nueva» = nadie ha estado aún (primera captura pendiente), «Nombre ✓» = ya estuvo allí",
     "s_s7_act_frei_title": "La anterior dueña liberó la casilla para nosotros: en la planificación ya no se marca nada (ni «ZpA✓» ni «nueva»)",
     "s_s7_act_frei": "libre (liberada)",
     "s_s7_act_nicht_mehr_frei": "ya no liberada"

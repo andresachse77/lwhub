@@ -969,6 +969,8 @@ function handleSeasonPlans(PDO $pdo, string $alliance): never {
             'has_base' => $plan['base_image'] !== '',
             'marker'   => $plan['crop'] ? seasonMarker($plan['crop']) : null,
             'axes'     => $plan['crop'] ? seasonAxes($plan['crop']) : null,
+            // Raster (Lage jeder Kachel) fuer „Wer war wo“ auf allen Karten
+            'cells'    => ($plan['crop'] && $plan['model'] !== null) ? seasonCells($plan['crop']) : [],
         ];
         if ($caller['full']) {
             $item['days'] = $plan['days'];
@@ -978,7 +980,6 @@ function handleSeasonPlans(PDO $pdo, string $alliance): never {
             $item['versions'] = $plan['versions'];
             $item['saved_at'] = $plan['saved_at'];
             $item['model'] = $plan['model'];
-            $item['cells'] = ($plan['crop'] && $plan['model'] !== null) ? seasonCells($plan['crop']) : [];
         }
         $out[] = $item;
     }
@@ -996,7 +997,8 @@ function handleSeasonPlans(PDO $pdo, string $alliance): never {
     for ($lv = 1; $lv <= 7; $lv++) if (($u = seasonCityUnlock($lv)) !== null) $unlock[$lv] = $u;
     jsonOut(200, ['ok' => true, 'today' => $today, 'full' => $caller['full'], 'plans' => $out, 'resi' => $resi, 'actual' => $actualOut,
         'city_unlock' => (object)$unlock, 'hold_max' => seasonMap()['hold_max'] ?? null,
-        'history' => $caller['full'] ? seasonHistory($pdo, $alliance) : null,
+        // Verlauf (wer war wo) und fuer uns freigegebene Kacheln: alle Karten, auch fuer Mitglieder (ohne Beantragtes)
+        'history' => seasonHistory($pdo, $alliance), 'free' => $actual['free'] ?? [],
         'world' => seasonWorld($pdo, $alliance, $actual)]);
 }
 

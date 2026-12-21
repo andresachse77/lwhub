@@ -272,6 +272,117 @@ function s7DrawClaim(ctx, x, y, w, h, by, lw) {
   ctx.fillStyle = s7OwnerDark(by); ctx.fillText(`${String(by).slice(0, 6)}?`, x, y);
   ctx.restore();
 }
+// ── Wer war wo (alle Karten) ──
+// Auf freien Kacheln: wer haelt sie gerade (Name), wer hat sie beantragt (gestrichelt mit ?), wer war schon dort
+// („Name ✓“, s7Data.history: Besitz, der mindestens 15 Minuten im Ist-Stand stand, und Haken der verbundenen
+// Allianzen) und wo noch keiner war („neu“: Ersteinnahme offen). Fuer uns freigegebene Kacheln (Ist-Stand „frei“)
+// bleiben ohne Markierung. Schilder am Rand, damit Stufe und Typ auf dem Kartenbild lesbar bleiben.
+// Der Editor (pages/s7-editor.js) schaltet es mit „Wer war wo“ fuer alle Karten an und aus.
+let s7HistOn = true;
+
+// now/claim = haelt bzw. beantragt gerade (Ist-Stand, Gesamtkarte), seen = Namen, die schon dort waren, free =
+// freigegeben; immer ohne die eigene Allianz. Schluessel 't' + 'a,b'.
+function s7HistInfo() {
+  const own = String(getEffectiveAllianceForApi() || '').toLowerCase();
+  const k = (o) => o.t + o.a + ',' + o.b;
+  const now = new Map(); const claim = new Map(); const seen = new Map();
+  const free = new Set((s7Data?.actual?.free || s7Data?.free || []).map(k));
+  for (const o of [...(s7Data?.world?.tiles || []), ...(s7Data?.actual?.others || [])]) {
+    if (!o.by || String(o.by).toLowerCase() === own) continue;
+    (o.claim ? claim : now).set(k(o), o.by);
+  }
+  for (const h of s7Data?.history || []) {
+    const names = Object.keys(h.seen || {}).filter((n) => n.toLowerCase() !== own)
+      .sort((x, y) => String(h.seen[x]).localeCompare(String(h.seen[y])));
+    seen.set(k(h), names); // auch leer: dann war nur die eigene Allianz dort (nicht „neu“)
+  }
+  return { now, claim, seen, free };
+}
+
+// Eine Kachel markieren, Mitte (x, y), Groesse w × h. top: Schild an den oberen statt unteren Rand (unten steht
+// schon etwas, z. B. ein spaeterer Plantermin). opts.now / opts.claim = false: Besitzer bzw. Antrag zeichnet die Karte
+// selbst (oder zeigt ihn bewusst nicht), dann bleibt die Kachel hier leer.
+function s7DrawHistCell(ctx, info, key, x, y, w, h, lw, top, opts = {}) {
+  const edge = top ? -1 : 1;
+  const box = (fill, stroke, width, dash) => {
+    ctx.save(); ctx.setLineDash(dash || []);
+    ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, w === h ? w / 2 : Math.min(w, h) * 0.15);
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    ctx.strokeStyle = stroke; ctx.lineWidth = width; ctx.stroke();
+    ctx.restore();
+  };
+  const label = (t, color, size, pill, dy = 0) => {
+    const y0 = y + dy;
+    ctx.save();
+    size = s7FitSize(ctx, t, w * 0.86, size);
+    ctx.font = `700 ${Math.round(size)}px Inter, Arial, sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    if (pill) { // weisses Schild, damit der Text nicht in der Beschriftung der Karte untergeht
+      const tw = ctx.measureText(t).width;
+      ctx.beginPath(); ctx.roundRect(x - tw / 2 - size * 0.25, y0 - size * 0.62, tw + size * 0.5, size * 1.24, size * 0.3);
+      ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fill();
+    }
+    ctx.lineWidth = Math.max(2, size * 0.18); ctx.strokeStyle = '#fff'; ctx.strokeText(t, x, y0);
+    ctx.fillStyle = color; ctx.fillText(t, x, y0);
+    ctx.restore();
+  };
+  const round = w === h;
+  const now = info.now.get(key);
+  if (now) {
+    if (opts.now === false) return;
+    box(s7OwnerColor(now) + '99', s7OwnerDark(now), lw * 1.8);
+    label(String(now).slice(0, 6), s7OwnerDark(now), h * (round ? 0.3 : 0.4));
+  } else if (info.free.has(key)) {
+    // fuer uns freigegeben: nichts drueber, nur das Kartenbild wie im Spiel
+  } else if (info.claim.has(key)) {
+    if (opts.claim !== false) s7DrawClaim(ctx, x, y, w, h, info.claim.get(key), lw);
+  } else if (info.seen.has(key)) {
+    const names = info.seen.get(key);
+    if (!names.length) return;
+    const last = names[names.length - 1];
+    box(null, s7OwnerColor(last), lw * 1.2);
+    label(names.map((n) => String(n).slice(0, 5)).join('·') + '✓', s7OwnerDark(last), h * (round ? 0.24 : 0.3), true, edge * h * (round ? 0.34 : 0.36));
+  } else {
+    box(null, '#555', lw * 1.1, [lw * 2, lw * 1.5]);
+    label(tr('neu'), '#444', h * (round ? 0.22 : 0.28), true, edge * h * (round ? 0.36 : 0.38));
+  }
+}
+
+// Lage einer Kachel als Schluessel (Typ + Position auf dem Bild): Mitglieder bekommen bei Plan-Kacheln keine
+// Rasterkoordinaten, nur x/y, und die stimmen mit den Rasterpunkten (cells) ueberein.
+function s7PosKey(t, x, y) { return t + Math.round(x * 10000) + ',' + Math.round(y * 10000); }
+
+// Zusatz fuer die Bildunterschrift, solange „Wer war wo“ an ist
+function s7HistCap() {
+  return s7HistOn && s7Data?.history ? ' · ' + tr('„neu“ = dort war noch keiner (Ersteinnahme offen), „Name ✓“ = war schon dort') : '';
+}
+
+// Lagen, die eine Plankarte selbst zeigt: Ist-Stand/Bestand (plan.actual bzw. plan.owned) und Kacheln der Tage
+// (days = Liste der Tage, z. B. nur [plan.current]).
+function s7PlanPos(plan, days) {
+  const out = new Set();
+  const put = (t, o) => { if (o && o.x != null) out.add(s7PosKey(t, o.x, o.y)); };
+  for (const o of [...(plan.actual || []), ...(plan.owned || [])]) put(o.t, o);
+  for (const d of days || []) {
+    for (const o of d.strongholds || []) put('s', o);
+    for (const o of d.release || []) put('s', o);
+    for (const o of d.cities || []) put('c', o);
+    for (const o of d.cities_return_items || []) put('c', o);
+  }
+  return out;
+}
+
+// Ganze Karte: jede Kachel aus cells markieren, die die Karte nicht schon selbst zeigt (skip = Set von s7PosKey).
+function s7DrawHistLayer(ctx, cells, W, H, m, lw, skip, opts = {}) {
+  if (!s7HistOn || !s7Data?.history || !cells?.length) return;
+  const info = s7HistInfo();
+  for (const c of cells) {
+    if (skip?.has(s7PosKey(c.t, c.x, c.y))) continue;
+    const w = (c.t === 's' ? m.sh_w : m.city) * W, h = (c.t === 's' ? m.sh_h : m.city) * W;
+    s7DrawHistCell(ctx, info, c.t + c.a + ',' + c.b, c.x * W, c.y * H, w, h, lw, false, opts);
+  }
+}
+
 function s7DrawClaims(ctx, plan, W, H, m, lw) {
   for (const o of plan.actual || []) {
     if (o.state !== 'claim' || o.x == null) continue;
@@ -526,11 +637,14 @@ async function s7DrawWorld() {
     ctx.strokeStyle = s7OwnerDark(o.by); ctx.lineWidth = lw * 2.2; ctx.stroke();
     text(String(o.by).slice(0, o.t === 's' ? 6 : 4), x, y, bh * (o.t === 's' ? 0.42 : 0.3), s7OwnerDark(o.by));
   }
+  // Wer war wo auf den uebrigen Kacheln (Besitzer stehen schon da, Beantragtes zeigt diese Karte nie)
+  s7DrawHistLayer(ctx, w.cells, W, H, m, lw, new Set(tiles.map((o) => o.t + o.a + ',' + o.b).filter((k) => cellAt.has(k))
+    .map((k) => s7PosKey(cellAt.get(k).t, cellAt.get(k).x, cellAt.get(k).y))), { now: false, claim: false });
   if (cap) {
     cap.textContent = (w.at ? tr('Stand') + ' ' + s7AtText(w.at) + ' · ' : '')
       + (s7Data?.full
         ? tr('Farben wie im Spiel · fehlt etwas, im Ist-Stand eintragen · antippen zum Vergrößern')
-        : tr('Farben wie im Spiel · antippen zum Vergrößern'));
+        : tr('Farben wie im Spiel · antippen zum Vergrößern')) + s7HistCap();
   }
 }
 
@@ -561,7 +675,7 @@ async function s7DrawOverview(plan) {
   const picked = s7PickedDay[plan.id];
   if (picked != null && plan.days[picked]) {
     s7DrawOverviewDay(ctx, plan, picked, W, H, m); // zeichnet die Koordinaten selbst, vor dem Datum
-    if (cap) cap.textContent = tr('Eigene Farbe = gehalten, weiß/gold = Ziele dieses Tages, grau gestrichelt = wird abgegeben, mit Namen = andere Allianz, gestrichelt mit ? = beantragt · Tag nochmal antippen = ganzer Plan');
+    if (cap) cap.textContent = tr('Eigene Farbe = gehalten, weiß/gold = Ziele dieses Tages, grau gestrichelt = wird abgegeben, mit Namen = andere Allianz, gestrichelt mit ? = beantragt · Tag nochmal antippen = ganzer Plan') + s7HistCap();
     return;
   }
   const colors = ['#1565c0', '#c62828', '#2e7d32', '#6a1b9a', '#00838f', '#ef6c00', '#ad1457', '#5d4037'];
@@ -590,9 +704,10 @@ async function s7DrawOverview(plan) {
       if (c.first_by && !c.done) s7DrawFirst(ctx, c.x * W, c.y * H, sz, c.first_by, lw * 1.5);
     }
   });
+  s7DrawHistLayer(ctx, plan.cells, W, H, m, lw, s7PlanPos(plan, plan.days), { claim: false }); // Beantragtes: s7DrawClaims
   s7DrawClaims(ctx, plan, W, H, m, lw * 1.5);
   s7DrawAxes(ctx, plan, W, H);
-  if (cap) cap.textContent = tr('Ganzer Plan aus den aktuellen Daten · Tag in der Liste antippen, um nur ihn zu zeigen · Karte antippen zum Vergrößern');
+  if (cap) cap.textContent = tr('Ganzer Plan aus den aktuellen Daten · Tag in der Liste antippen, um nur ihn zu zeigen · Karte antippen zum Vergrößern') + s7HistCap();
 }
 
 // Schriftgroesse, damit der Text in die Breite passt (hoechstens size)
@@ -769,6 +884,7 @@ function s7DrawOverviewDay(ctx, plan, idx, W, H, m) {
       text(String(s.nr), x - w * 0.18, y, h * 0.72, '#c62828'); text('L' + s.level, x + w * 0.25, y, h * 0.36, '#333');
     }
   }
+  s7DrawHistLayer(ctx, plan.cells, W, H, m, lw, s7PlanPos(plan, plan.days), { claim: false }); // Beantragtes: s7DrawClaims
   s7DrawClaims(ctx, plan, W, H, m, lw * 1.5);
   for (const [x, y, sz, shield] of shields) s7DrawShield(ctx, x, y, sz, shield);
   s7DrawAxes(ctx, plan, W, H); // vor dem Datum, damit sie es nicht ueberdecken
@@ -966,11 +1082,14 @@ async function s7DrawDayMap(plan) {
     box(o.x * W, o.y * H, w * 1.08, h * (o.t === 'c' ? 1.08 : 1.12), null, s7OwnerDark(o.by), lw * 1.8, [lw * 2, lw * 1.5]);
     text(String(o.by).slice(0, 8), o.x * W, o.y * H - h * 0.62, h * 0.34, s7OwnerDark(o.by));
   }
+  // Wer war wo auf den uebrigen Kacheln; Beantragtes hier nie (Mitglieder, Screenshots)
+  s7DrawHistLayer(ctx, plan.cells, W, H, m, lw, s7PlanPos(plan, [day]), { claim: false });
   s7DrawAxes(ctx, plan, W, H);
   if (cap) {
     cap.textContent = plan.actual
       ? tr('Farben wie im Spiel: eigene Farbe = Ist-Stand, schwarz gestrichelt = nicht im Plan, rot gestrichelt = laut Plan da, fehlt aber, mit Namen = andere Allianz, weiß = Ziele dieses Tages · antippen zum Vergrößern')
       : tr('Eigene Farbe (wie im Spiel) = schon gehalten, weiß = Ziele dieses Tages · antippen zum Vergrößern');
+    cap.textContent += s7HistCap();
   }
 }
 

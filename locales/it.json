@@ -932,6 +932,7 @@
     "s_s7_ed_wer_war_wo_title": "Mostra sulle caselle libere quale alleanza le tiene ora o le ha già tenute, e dove non è ancora stato nessuno",
     "s_s7_ed_wer_war_wo_hint": "Chi era dove (caselle libere): colorata con nome = l’alleanza la tiene ora, senza segno = liberata per noi (segnare «libera» nello stato attuale), «Nome ✓» = c’è già stata (prima conquista fatta), tratteggiata con «?» = richiesta, grigia tratteggiata «nuova» = nessuno c’è ancora stato, prima conquista ancora aperta (città dal livello 3: prima ZpA).",
     "s_s7_ed_neu": "nuova",
+    "s_s7_hist_cap": "«nuova» = nessuno c’è ancora stato (prima conquista aperta), «Nome ✓» = c’è già stata",
     "s_s7_act_frei_title": "La precedente proprietaria ha liberato la casella per noi: nella pianificazione non c’è più nulla sopra (né «ZpA✓» né «nuova»)",
     "s_s7_act_frei": "libera (liberata)",
     "s_s7_act_nicht_mehr_frei": "non più liberata"

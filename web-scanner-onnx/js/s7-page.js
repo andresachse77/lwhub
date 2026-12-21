@@ -235,6 +235,103 @@ function updateLiveButtons() {
   $('btnLiveStart').disabled = busy && !live;
 }
 
+// ── Speichern: Aufnahme als Video und genommene Bilder als ZIP (zum Nachstellen von Fehlern) ──
+let recording = null; // { blob, ext, at } der letzten Freigabe
+
+function stamp(d = new Date()) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
+}
+function download(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+/** Schneidet die Freigabe mit (hohe Bitrate, damit die Schrift lesbar bleibt). null, wenn der Browser es nicht kann. */
+function startRecorder(stream) {
+  if (typeof MediaRecorder === 'undefined') return null;
+  const types = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
+  const mimeType = types.find((t) => MediaRecorder.isTypeSupported?.(t));
+  let rec;
+  try { rec = new MediaRecorder(stream, { ...(mimeType ? { mimeType } : {}), videoBitsPerSecond: 8000000 }); } catch (_) { return null; }
+  const chunks = [];
+  const at = new Date();
+  rec.ondataavailable = (e) => { if (e.data?.size) chunks.push(e.data); };
+  rec.onstop = () => {
+    if (!chunks.length) return;
+    const type = rec.mimeType || mimeType || 'video/webm';
+    recording = { blob: new Blob(chunks, { type }), ext: type.includes('mp4') ? 'mp4' : 'webm', at };
+    $('btnSaveVideo').hidden = false;
+    $('btnSaveVideo').textContent = `💾 Aufnahme als Video speichern (${(recording.blob.size / 1048576).toFixed(0)} MB)`;
+  };
+  rec.start(1000);
+  return rec;
+}
+
+function saveVideo() {
+  if (recording) download(recording.blob, `s7-aufnahme-${stamp(recording.at)}.${recording.ext}`);
+}
+
+// ZIP ohne Kompression (JPEGs lassen sich ohnehin kaum packen)
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+  return t;
+})();
+function crc32(bytes) {
+  let c = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+async function makeZip(files) { // [{ name, data: Blob|string }]
+  const enc = new TextEncoder();
+  const parts = [], central = [];
+  let offset = 0;
+  for (const f of files) {
+    const data = typeof f.data === 'string' ? enc.encode(f.data) : new Uint8Array(await f.data.arrayBuffer());
+    const name = enc.encode(f.name);
+    const crc = crc32(data);
+    const head = new DataView(new ArrayBuffer(30));
+    head.setUint32(0, 0x04034b50, true); head.setUint16(4, 20, true); head.setUint16(6, 0x0800, true);
+    head.setUint32(14, crc, true); head.setUint32(18, data.length, true); head.setUint32(22, data.length, true);
+    head.setUint16(26, name.length, true);
+    parts.push(head, name, data);
+    const cd = new DataView(new ArrayBuffer(46));
+    cd.setUint32(0, 0x02014b50, true); cd.setUint16(4, 20, true); cd.setUint16(6, 20, true); cd.setUint16(8, 0x0800, true);
+    cd.setUint32(16, crc, true); cd.setUint32(20, data.length, true); cd.setUint32(24, data.length, true);
+    cd.setUint16(28, name.length, true); cd.setUint32(42, offset, true);
+    central.push(cd, name);
+    offset += 30 + name.length + data.length;
+  }
+  const size = central.reduce((s, p) => s + p.byteLength, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+  end.setUint32(12, size, true); end.setUint32(16, offset, true);
+  return new Blob([...parts, ...central, end], { type: 'application/zip' });
+}
+
+/** Alle genommenen Bilder plus das, was die Texterkennung darin gelesen hat (frames.json). */
+async function saveFrames() {
+  const withImg = frames.filter((f) => f.blob);
+  if (!withImg.length) return;
+  const btn = $('btnSaveFrames');
+  btn.disabled = true;
+  try {
+    const files = withImg.map((f, k) => ({ name: `bild-${String(k + 1).padStart(3, '0')}.jpg`, data: f.blob }));
+    const info = withImg.map((f, k) => ({
+      file: files[k].name, label: f.label, status: f.status, error: f.error || null,
+      reason: f.result?.reason || null, origin: f.result?.origin || null, lines: f.lines || [],
+    }));
+    files.push({ name: 'frames.json', data: JSON.stringify({ alliance: alliance(), at: new Date().toISOString(), frames: info }, null, 1) });
+    download(await makeZip(files), `s7-bilder-${stamp()}.zip`);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 async function startLive() {
   if (live || busy) return;
   let stream;
@@ -251,6 +348,7 @@ async function startLive() {
   let finish;
   live = { stream, timer: null, sampler: null, jobs: [], done: new Promise((r) => { finish = r; }), startedAt: Date.now(), ticking: false };
   live.finish = finish;
+  live.recorder = startRecorder(stream);
   stream.getVideoTracks()[0].addEventListener('ended', stopLive);
   updateLiveButtons();
   setLiveStatus('Texterkennung wird gestartet…');
@@ -312,6 +410,7 @@ function stopLive() {
   if (!l) return;
   live = null;
   if (l.timer) clearInterval(l.timer);
+  if (l.recorder && l.recorder.state !== 'inactive') l.recorder.stop();
   l.stream.getTracks().forEach((t) => t.stop());
   const v = $('liveVideo');
   v.srcObject = null;
@@ -673,6 +772,8 @@ drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.ad
 drop.addEventListener('dragleave', () => drop.classList.remove('over'));
 drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); handleFiles(e.dataTransfer.files); });
 $('btnReset').addEventListener('click', reset);
+$('btnSaveFrames').addEventListener('click', saveFrames);
+$('btnSaveVideo').addEventListener('click', saveVideo);
 if (canShareScreen) {
   $('btnLiveStart').addEventListener('click', startLive);
   $('btnLiveStop').addEventListener('click', stopLive);

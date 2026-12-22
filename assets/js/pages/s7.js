@@ -80,16 +80,19 @@ function s7Chips(day, planId) {
   const goneTag = (x) => x.done ? ` <span class="s7-done-tag">✓ ${escHtml(tr('abgegeben'))}</span>` : '';
   const goneBtn = (kind, x) => quick && x.nr ? ` <button type="button" class="s7-done-btn" title="${escHtml(x.done ? tr('Doch nicht abgegeben') : tr('Als abgegeben bestätigen'))}"
       data-action="s7QuickDone" data-args="${lwArgs(planId, day.date, kind, x.nr)}">${x.done ? '↺' : '✓'}</button>` : '';
+  const rel = (x) => x.quick ? tr('gleich wieder abgeben') : tr('abgeben');
   for (const r of day.release || []) {
     const to = String(r.to || '').toLowerCase() === 'frei' ? tr('freigeben') : `${tr('an')} ${escHtml(r.to)}`;
-    chips.push(`<span class="s7-chip s7-chip-release${r.done ? ' s7-chip-done' : ''}">↪ ${escHtml(tr('abgeben'))}: Stronghold ${escHtml(r.nr)} ${to}${goneTag(r)}${r.done ? s7HandoverTag(r.tile, r.to, 's') : ''}${goneBtn('release', r)}</span>`);
+    chips.push(`<span class="s7-chip s7-chip-release${r.done ? ' s7-chip-done' : ''}">↪ ${escHtml(rel(r))}: Stronghold ${escHtml(r.nr)} ${to}${goneTag(r)}${r.done ? s7HandoverTag(r.tile, r.to, 's') : ''}${goneBtn('release', r)}</span>`);
   }
   const drops = day.cities_return_items || (day.cities_return || []).map((nr) => ({ nr }));
   const dropTo = (c) => c.to && String(c.to).toLowerCase() !== 'frei' ? ` ${escHtml(tr('an'))} ${escHtml(c.to)}` : '';
   if (drops.length && quick) {
-    for (const c of drops) chips.push(`<span class="s7-chip s7-chip-release${c.done ? ' s7-chip-done' : ''}">↩ ${escHtml(tr('Stadt zurückgeben'))}: ${escHtml(c.nr)}${dropTo(c)}${goneTag(c)}${c.done ? s7HandoverTag(c.tile, c.to, 'c') : ''}${goneBtn('drops', c)}</span>`);
+    for (const c of drops) chips.push(`<span class="s7-chip s7-chip-release${c.done ? ' s7-chip-done' : ''}">↩ ${escHtml(c.quick ? tr('Stadt gleich wieder abgeben') : tr('Stadt zurückgeben'))}: ${escHtml(c.nr)}${dropTo(c)}${goneTag(c)}${c.done ? s7HandoverTag(c.tile, c.to, 'c') : ''}${goneBtn('drops', c)}</span>`);
   } else if (drops.length) {
-    chips.push(`<span class="s7-chip s7-chip-release">↩ ${escHtml(tr('Städte zurückgeben'))}: ${drops.map((c) => escHtml(c.nr) + dropTo(c)).join(' + ')}</span>`);
+    for (const [list, label] of [[drops.filter((c) => !c.quick), tr('Städte zurückgeben')], [drops.filter((c) => c.quick), tr('Stadt gleich wieder abgeben')]]) {
+      if (list.length) chips.push(`<span class="s7-chip s7-chip-release">↩ ${escHtml(label)}: ${list.map((c) => escHtml(c.nr) + dropTo(c)).join(' + ')}</span>`);
+    }
   }
   return chips.join('');
 }
@@ -450,7 +453,7 @@ function s7ActualDiffHtml(plan) {
   // (nur Ziele ab heute: eine schon abgegebene Kachel, die jetzt die andere Allianz haelt, ist kein Problem)
   const todayIso = s7Data?.today || new Date().toLocaleDateString('sv-SE');
   const ahead = new Set((plan.days || []).filter((d) => d.date >= todayIso)
-    .flatMap((d) => [...(d.strongholds || []).map((s) => 's' + s.nr), ...(d.cities || []).map((c) => 'c' + c.nr)]));
+    .flatMap((d) => [...(d.strongholds || []).filter((s) => !s.gone).map((s) => 's' + s.nr), ...(d.cities || []).filter((c) => !c.gone).map((c) => 'c' + c.nr)]));
   const blocked = plan.actual.filter((x) => x.state === 'foreign' && x.nr && ahead.has(x.t + x.nr)).map(name);
   const claimed = plan.actual.filter((x) => x.state === 'claim' && x.nr).map(name);
   const parts = [];
@@ -787,12 +790,15 @@ function s7DrawOverviewDay(ctx, plan, idx, W, H, m) {
     for (const c of d.cities_return_items || []) ci.delete(key(c.tile || []));
     for (const c of d.cities || []) if (c.tile && c.x != null) ci.set(key(c.tile), c);
     for (const s of d.strongholds || []) if (s.tile && s.x != null) sh.set(key(s.tile), s);
+    // gleich wieder abgegeben (quick): danach nicht im Bestand
+    for (const s of d.strongholds || []) if (s.quick) sh.delete(key(s.tile || []));
+    for (const c of d.cities || []) if (c.quick) ci.delete(key(c.tile || []));
   });
   const day = plan.days[idx];
   for (const r of day.release || []) if (r.done) sh.delete(key(r.tile || []));
   for (const c of day.cities_return_items || []) if (c.done) ci.delete(key(c.tile || []));
   const mine = new Set([...sh.keys()].map((k) => 's' + k).concat([...ci.keys()].map((k) => 'c' + k),
-    (day.strongholds || []).map((s) => 's' + key(s.tile || [])), (day.cities || []).map((c) => 'c' + key(c.tile || []))));
+    (day.strongholds || []).filter((s) => !s.gone).map((s) => 's' + key(s.tile || [])), (day.cities || []).filter((c) => !c.gone).map((c) => 'c' + key(c.tile || []))));
   // andere Allianzen (Ist-Stand jetzt), soweit nicht laut Plan unsere
   for (const o of plan.actual || []) {
     if (o.state !== 'foreign' || o.x == null || (o.tile && mine.has(o.t + key(o.tile)))) continue;
@@ -847,14 +853,15 @@ function s7DrawOverviewDay(ctx, plan, idx, W, H, m) {
   }
   // Abgaben und Rueckgaben dieses Tages
   for (const r of day.release || []) {
-    if (r.x == null || (r.done && s7ForeignAt(plan, 's', r.tile))) continue;
+    if (r.x == null || (r.quick && !r.done) || (r.done && s7ForeignAt(plan, 's', r.tile))) continue; // quick: steht noch als Ziel da
     const w = m.sh_w * W, h = m.sh_h * W;
     box(r.x * W, r.y * H, w, h, 'rgba(220,220,220,0.95)', '#333', lw * 1.8, [lw * 2, lw * 1.5]);
     const label = `${r.nr} ↪ ${String(r.to || '').toLowerCase() === 'frei' ? tr('frei') : r.to}${r.done ? ' ✓' : ''}`;
     text(label, r.x * W, r.y * H, s7FitSize(ctx, label, w * 0.92, h * 0.4), '#333');
   }
   for (const c of day.cities_return_items || []) {
-    const at = ci.get(key(c.tile || [])) || (c.done && !s7ForeignAt(plan, 'c', c.tile) ? c : null);
+    if (c.quick && !c.done) continue;
+    const at = (c.quick && !s7ForeignAt(plan, 'c', c.tile) ? (day.cities || []).find((x) => x.nr === c.nr) : null) || ci.get(key(c.tile || [])) || (c.done && !s7ForeignAt(plan, 'c', c.tile) ? c : null);
     if (!at || at.x == null) continue;
     const sz = m.city * W;
     box(at.x * W, at.y * H, sz, sz, 'rgba(220,220,220,0.95)', '#333', lw * 1.8, [lw * 2, lw * 1.5]);
@@ -863,20 +870,25 @@ function s7DrawOverviewDay(ctx, plan, idx, W, H, m) {
   // Ziele des Tages (Schilde zuletzt, damit ihr Text nicht unter einer Kachel verschwindet)
   const shields = [];
   for (const c of day.cities || []) {
-    if (c.x == null) continue;
+    if (c.x == null || c.gone) continue;
+    const back = c.quick ? '↩' : '';
     const sz = m.city * W;
-    if (c.done) { box(c.x * W, c.y * H, sz, sz, own + 'e6', ownDark, lw * 2.4); text(`${c.nr}✓`, c.x * W, c.y * H, sz * 0.46, '#222'); }
+    if (c.done) { box(c.x * W, c.y * H, sz, sz, own + 'e6', ownDark, lw * 2.4); text(`${c.nr}✓${back}`, c.x * W, c.y * H, sz * (back ? 0.36 : 0.46), '#222'); }
     else {
-      box(c.x * W, c.y * H, sz * 1.06, sz * 1.06, '#fff3b0', '#f0a500', lw * 2.8); text(String(c.nr), c.x * W, c.y * H, sz * 0.55, '#a05a00');
+      box(c.x * W, c.y * H, sz * 1.06, sz * 1.06, '#fff3b0', '#f0a500', lw * 2.8); text(c.nr + back, c.x * W, c.y * H, sz * (back ? 0.42 : 0.55), '#a05a00');
       const shield = s7CityShield(c.level, day.date);
       if (shield) shields.push([c.x * W, c.y * H, sz, shield]);
       if (c.first_by) s7DrawFirst(ctx, c.x * W, c.y * H, sz, c.first_by, lw * 1.5);
     }
   }
   for (const s of day.strongholds || []) {
-    if (s.x == null) continue;
+    if (s.x == null || s.gone) continue;
     const x = s.x * W, y = s.y * H, w = m.sh_w * W, h = m.sh_h * W;
-    if (s.done) {
+    if (s.quick) {
+      if (s.done) box(x, y, w, h, own + 'e6', ownDark, lw * 2.4); else box(x, y, w * 1.06, h * 1.1, '#ffffff', '#f0a500', lw * 2.8);
+      const label = `${s.nr}${s.done ? '✓' : ''} ↪`;
+      text(label, x, y, s7FitSize(ctx, label, w * 0.92, h * 0.62), s.done ? '#222' : '#c62828');
+    } else if (s.done) {
       box(x, y, w, h, own + 'e6', ownDark, lw * 2.4);
       text(String(s.nr), x - w * 0.18, y, h * 0.7, '#222'); text('✓', x + w * 0.25, y, h * 0.5, '#222');
     } else {
@@ -1010,7 +1022,7 @@ async function s7DrawDayMap(plan) {
   // schon gehalten: gruen, damit man sieht, was schon steht. Mit Ist-Stand (plan.actual) dieser, sonst die Haken.
   // Ist-Stand: orange umrandet = steht nicht im Plan, rot gestrichelt = laut Plan schon da, fehlt aber.
   const ownedLater = [];
-  const inDay = new Set([...(day.strongholds || []).map((s) => 's' + s.nr), ...(day.cities || []).map((c) => 'c' + c.nr)]);
+  const inDay = new Set([...(day.strongholds || []).filter((s) => !s.gone).map((s) => 's' + s.nr), ...(day.cities || []).filter((c) => !c.gone).map((c) => 'c' + c.nr)]);
   const heldNow = new Set();
   const blockedToday = []; // Ziele dieses Tages, die laut Ist-Stand eine andere Allianz haelt
   const owned = plan.actual || plan.owned || [];
@@ -1047,7 +1059,7 @@ async function s7DrawDayMap(plan) {
   }
   const lw = W * 0.006;
   for (const r of day.release || []) {
-    if (r.x == null || (r.done && s7ForeignAt(plan, 's', r.tile))) continue; // abgegeben und uebernommen: die fremde Kachel steht schon da
+    if (r.x == null || (r.quick && !r.done) || (r.done && s7ForeignAt(plan, 's', r.tile))) continue; // quick: steht noch als Ziel da; abgegeben und uebernommen: die fremde Kachel steht schon da
     const x = r.x * W, y = r.y * H, w = m.sh_w * W, h = m.sh_h * W;
     box(x, y, w, h, 'rgba(255,255,255,0.75)', '#555', lw, [lw * 2, lw * 1.5]);
     const label = `${r.nr} ↪ ${String(r.to || '').toLowerCase() === 'frei' ? tr('frei') : r.to}${r.done ? ' ✓' : ''}`;
@@ -1056,16 +1068,21 @@ async function s7DrawDayMap(plan) {
   for (const c of day.cities || []) {
     if (c.x == null) continue;
     const x = c.x * W, y = c.y * H, s = m.city * W;
+    const back = c.quick ? '↩' : '';
+    if (c.gone) { // gleich wieder abgegeben
+      if (s7ForeignAt(plan, 'c', c.tile)) continue;
+      box(x, y, s, s, 'rgba(255,255,255,0.75)', '#555', lw, [lw * 2, lw * 1.5]); text(`${c.nr} ↩ ✓`, x, y, s * 0.3, '#444'); continue;
+    }
     // schon eingenommen: wie die anderen eigenen Staedte (Allianzfarbe, Nummer mit ✓)
-    if (c.done || heldNow.has('c' + c.nr)) { box(x, y, s, s, own + 'e6', ownDark, W * 0.007); text(`${c.nr}✓`, x, y, s * 0.46, '#222'); continue; }
+    if (c.done || heldNow.has('c' + c.nr)) { box(x, y, s, s, own + 'e6', ownDark, W * 0.007); text(`${c.nr}✓${back}`, x, y, s * (back ? 0.36 : 0.46), '#222'); continue; }
     box(x, y, s, s, '#fff3b0', '#e09a00', lw * 1.3);
-    text(String(c.nr), x, y, s * 0.55, '#a05a00');
+    text(c.nr + back, x, y, s * (back ? 0.42 : 0.55), '#a05a00');
     const shield = s7CityShield(c.level, day.date);
     if (shield) s7DrawShield(ctx, x, y, s, shield);
     if (c.first_by) s7DrawFirst(ctx, x, y, s, c.first_by, lw);
   }
   for (const s of day.strongholds || []) {
-    if (s.x == null) continue;
+    if (s.x == null || s.gone) continue; // gone: gleich wieder abgegeben, steht als Abgabe da
     const x = s.x * W, y = s.y * H, w = m.sh_w * W, h = m.sh_h * W;
     // hell = machbar (bester Resi-Stand reicht), grau = noch nicht; ohne Resi-Daten wie bisher gold
     const done = s.done || heldNow.has('s' + s.nr);
@@ -1075,6 +1092,7 @@ async function s7DrawDayMap(plan) {
     text(String(s.nr), x - w * 0.18, y, h * 0.75, ok ? '#c62828' : '#ddd');
     text('L' + s.level, x + w * 0.25, y - (st ? h * 0.2 : 0), h * 0.32, ok ? '#333' : '#eee');
     if (done) { box(x, y, w, h, own + 'e6', ownDark, lw * 1.8); text(String(s.nr), x - w * 0.18, y, h * 0.75, '#222'); text('✓', x + w * 0.25, y, h * 0.5, '#222'); } else if (st) text(st === 'ok' ? '✓' : st === 'soon' ? '~' : '✗', x + w * 0.25, y + h * 0.24, h * 0.3, st === 'ok' ? '#1b8a4f' : ok ? '#a66b00' : '#ffb3b3');
+    if (s.quick) text('↪', x + w * 0.42, y - h * 0.32, h * 0.42, '#444');
   }
   // Beantragtes anderer Allianzen (z. B. ZpA) hier nie zeichnen: diese Karte sehen auch Mitglieder (Screenshots)
   for (const o of blockedToday) {

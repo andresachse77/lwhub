@@ -8,6 +8,8 @@
 //   Stronghold: neu → an diesem Tag nehmen · heute genommen → wieder weg · gehalten → an diesem Tag abgeben
 //               (nochmal → Abgabe weg) · an einem spaeteren Tag geplant → auf diesen Tag vorziehen
 //   Stadt:      genauso mit Stadt nehmen / zurueckgeben.
+// Knopf „gleich wieder abgeben“ an einer Einnahme (s7EdQuick): dieselbe Kachel steht am selben Tag in takes und release
+// (Stadt: cities und drops). Sie zaehlt als Einnahme, aber nicht zum Bestand am Tagesende.
 
 let s7Ed = null; // { planId, title, model, active, cells, marker, img, drag }
 
@@ -43,6 +45,38 @@ function s7EdNormalize(model) {
   return model;
 }
 
+// Am selben Tag eingenommen und gleich wieder abgegeben (wie seasonQuick im Server): { s, c } = Schluessel der Kacheln
+function s7EdQuickSets(d) {
+  const rel = new Set(d.release.map((r) => s7EdKey(r.t))); const drops = new Set(d.drops.map(s7EdKey));
+  return { s: new Set(d.takes.map(s7EdKey).filter((k) => rel.has(k))), c: new Set(d.cities.map(s7EdKey).filter((k) => drops.has(k))) };
+}
+
+// Einnahme k (kind takes/cities) aus dem Tag nehmen, samt „gleich wieder abgeben“. Liefert { item, to } (to = Empfaenger oder null)
+function s7EdCutTake(d, kind, k) {
+  const [item] = d[kind].splice(k, 1);
+  if (!item) return null;
+  const key = s7EdKey(item);
+  let to = null;
+  if (kind === 'takes') {
+    const n = d.release.findIndex((r) => s7EdKey(r.t) === key);
+    if (n >= 0) to = d.release.splice(n, 1)[0].to;
+  } else {
+    const n = d.drops.findIndex((c) => s7EdKey(c) === key);
+    if (n >= 0) { d.drops.splice(n, 1); to = d.drops_to?.[key] || 'frei'; }
+  }
+  return { item, to };
+}
+function s7EdPutTake(d, kind, cut, first) {
+  if (first) d[kind].unshift(cut.item); else d[kind].push(cut.item);
+  if (cut.to) s7EdAddQuick(d, kind, cut.item, cut.to);
+}
+function s7EdAddQuick(d, kind, t, to) {
+  if (kind === 'takes') { d.release.push({ t: [...t], to }); return; }
+  d.drops.push([...t]);
+  if (!d.drops_to || Array.isArray(d.drops_to)) d.drops_to = {};
+  d.drops_to[s7EdKey(t)] = to;
+}
+
 function s7EdAddDays(iso, n) {
   const d = new Date(iso + 'T12:00:00Z');
   d.setUTCDate(d.getUTCDate() + n);
@@ -63,18 +97,26 @@ function s7EdBuild(model) {
   for (const d of model.days) {
     const warn = [];
     const before = { held: new Map(held), cities: new Map(cities) };
+    const quick = s7EdQuickSets(d); // erst einnehmen, dann gleich aufgeben
+    const took = { s: new Set((d.done || []).map(s7EdKey)), c: new Set((d.done_cities || []).map(s7EdKey)) };
     for (const r of d.release) {
+      if (quick.s.has(s7EdKey(r.t))) continue;
       if (!held.has(s7EdKey(r.t))) warn.push(tr('Abgabe einer Kachel, die nicht gehalten wird'));
       held.delete(s7EdKey(r.t));
     }
     for (const c of d.drops) {
+      if (quick.c.has(s7EdKey(c))) continue;
       if (!cities.has(s7EdKey(c))) warn.push(tr('Rückgabe einer Stadt, die nicht gehalten wird'));
       cities.delete(s7EdKey(c));
     }
+    const citiesBase = cities.size;
     for (const c of d.cities) {
-      if (!s7EdCitySh(c).some((s) => held.has(s7EdKey(s)))) warn.push(trf('Stadt {n} grenzt an keinen eigenen Stronghold', { n: cityNo.get(s7EdKey(c)) || cityNo.size + 1 }));
+      const isQuick = quick.c.has(s7EdKey(c));
+      if (!(isQuick && took.c.has(s7EdKey(c))) && !s7EdCitySh(c).some((s) => held.has(s7EdKey(s)))) warn.push(trf('Stadt {n} grenzt an keinen eigenen Stronghold', { n: cityNo.get(s7EdKey(c)) || cityNo.size + 1 }));
       if (!cityNo.has(s7EdKey(c))) cityNo.set(s7EdKey(c), cityNo.size + 1);
-      cities.set(s7EdKey(c), c);
+      if (!isQuick) { cities.set(s7EdKey(c), c); continue; }
+      if (cities.has(s7EdKey(c))) { warn.push(trf('Stadt {n} wird schon gehalten', { n: cityNo.get(s7EdKey(c)) })); cities.delete(s7EdKey(c)); }
+      else if (citiesBase + 1 > 8 && !took.c.has(s7EdKey(c))) warn.push(trf('Kein Platz, um Stadt {n} kurz zu halten: {a} von {b}', { n: cityNo.get(s7EdKey(c)), a: citiesBase + 1, b: 8 }));
     }
     if (cities.size > 8) warn.push(tr('Mehr als 8 Städte'));
     // wie seasonHoldCap im Server: 6 + 1 je Stadt, vor hold_max.until hoechstens hold_max.max
@@ -88,8 +130,19 @@ function s7EdBuild(model) {
       if (!order.has(s7EdKey(t))) order.set(s7EdKey(t), order.size + 1);
       if (held.has(s7EdKey(t))) warn.push(trf('Stronghold {n} wird schon gehalten', { n: order.get(s7EdKey(t)) }));
     }
+    for (const k of quick.s) held.delete(k);
+    // gleich wieder abgegeben: vor oder nach den anderen Einnahmen, es muss angrenzen und ein Platz frei sein
+    const quickOk = new Map();
+    const tryQuick = () => {
+      for (const t of d.takes) {
+        const k = s7EdKey(t);
+        if (!quick.s.has(k) || !adjacent(t)) continue;
+        quickOk.set(k, Math.min(quickOk.get(k) ?? Infinity, held.size + 1)); // so viele waeren es dabei
+      }
+    };
+    tryQuick();
     // Reihenfolge innerhalb des Tages egal: so lange nehmen, wie etwas angrenzt
-    let open = d.takes.filter((t) => !held.has(s7EdKey(t)));
+    let open = d.takes.filter((t) => !held.has(s7EdKey(t)) && !quick.s.has(s7EdKey(t)));
     for (let progress = true; open.length && progress;) {
       progress = false;
       for (const t of open) if (adjacent(t)) { held.set(s7EdKey(t), t); progress = true; }
@@ -98,6 +151,12 @@ function s7EdBuild(model) {
     for (const t of open) {
       warn.push(trf('Stronghold {n} grenzt nicht an eigenes Gebiet', { n: order.get(s7EdKey(t)) }));
       held.set(s7EdKey(t), t);
+    }
+    tryQuick();
+    for (const k of quick.s) {
+      if (took.s.has(k)) continue;
+      if (!quickOk.has(k)) warn.push(trf('Stronghold {n} grenzt nicht an eigenes Gebiet', { n: order.get(k) }));
+      else if (quickOk.get(k) > cap) warn.push(trf('Kein Platz, um Stronghold {n} kurz zu halten: {a} von {b}', { n: order.get(k), a: quickOk.get(k), b: cap }));
     }
     if (held.size > cap) warn.push(trf('Zu viele Strongholds: {a} von {b}', { a: held.size, b: cap }));
     out.push({ before, held: new Map(held), cities: new Map(cities), cap, warnings: [...new Set(warn)] });
@@ -159,8 +218,11 @@ function s7EdRender() {
     const d = s7Ed.model.days[i]; const done = isDone(d, kind, d[kind][k]);
     const doneBtn = kind === 'takes' || kind === 'cities'
       ? `<button type="button" class="s7-done-btn" title="${escHtml(done ? tr('Doch nicht erledigt') : tr('Als erledigt bestätigen'))}" data-action="s7EdToggleDone" data-args="${lwArgs(i, kind, k)}" data-stop="click">${done ? '↺' : '✓'}</button>` : '';
+    const isTake = kind === 'takes' || kind === 'cities';
+    const quickBtn = isTake && i === s7Ed.active && !s7EdQuickSets(d)[kind === 'takes' ? 's' : 'c'].has(s7EdKey(d[kind][k]))
+      ? `<button type="button" class="s7-done-btn s7-quick-btn" title="${escHtml(tr('Kurz einnehmen und am selben Tag gleich wieder abgeben'))}" data-action="s7EdQuick" data-args="${lwArgs(i, kind, k)}" data-stop="click">↪ ${escHtml(tr('gleich wieder abgeben'))}</button>` : '';
     return `<span class="s7-chip ${cls}${done ? ' s7-chip-done' : ''}" draggable="true"
-      data-on-dragstart="s7EdDragStart" data-args-dragstart="${lwArgs(i, kind, k)}">${text}${done ? ` <span class="s7-done-tag">✓ ${escHtml(tr('erledigt'))}</span>` : ''}${doneBtn}
+      data-on-dragstart="s7EdDragStart" data-args-dragstart="${lwArgs(i, kind, k)}">${text}${done ? ` <span class="s7-done-tag">✓ ${escHtml(tr('erledigt'))}</span>` : ''}${doneBtn}${quickBtn}
       <button type="button" class="s7-ed-x" title="${escHtml(tr('Entfernen'))}" data-action="s7EdRemove" data-args="${lwArgs(i, kind, k)}" data-stop="click">✕</button></span>`;
   };
   // vor heute, alles abgehakt, nicht gewaehlt: eingeklappt (Knopf „frühere Tage“, pages/s7.js)
@@ -169,6 +231,8 @@ function s7EdRender() {
   const pastCount = s7Ed.model.days.filter(pastClosed).length;
   const days = s7Ed.model.days.map((d, i) => {
     const b = built.days[i];
+    const quick = s7EdQuickSets(d);
+    const again = (on) => on ? escHtml(tr('gleich wieder')) + ' ' : '';
     const chips = [
       ...d.cities.map((c, k) => chip(i, 'cities', k, `🏙 ${escHtml(tr('Stadt'))} ${cityOf(c)} · Lv.${s7EdCityLevel(c[0], c[1])}`, 's7-chip-city')),
       ...d.takes.map((t, k) => {
@@ -176,11 +240,11 @@ function s7EdRender() {
         return chip(i, 'takes', k, `🏯 SH ${nrOf(t)} · L${s7EdShLevel(t[0], t[1])}${st ? ` <span class="s7-res-tag">${escHtml(st.text)}</span>` : ''}`, 's7-chip-sh' + (st ? ' s7-res-' + st.state : ''));
       }),
       ...d.release.map((r, k) => `<span class="s7-chip s7-chip-release${isDone(d, 'release', r.t) ? ' s7-chip-done' : ''}" draggable="true" data-on-dragstart="s7EdDragStart" data-args-dragstart="${lwArgs(i, 'release', k)}">
-          ↪ SH ${nrOf(r.t)} ${escHtml(tr('an'))}
+          ↪ SH ${nrOf(r.t)} ${again(quick.s.has(s7EdKey(r.t)))}${escHtml(tr('an'))}
           <input class="s7-ed-to" list="s7-ed-to-list" value="${escHtml(r.to)}" data-on-change="s7EdSetReleaseTo" data-args-change="${lwArgs(i, k, LW_VALUE)}" data-stop="click">${goneBits(i, 'release', k, r.t, r.to, 's')}
           <button type="button" class="s7-ed-x" data-action="s7EdRemove" data-args="${lwArgs(i, 'release', k)}" data-stop="click">✕</button></span>`),
       ...d.drops.map((c, k) => `<span class="s7-chip s7-chip-release${isDone(d, 'drops', c) ? ' s7-chip-done' : ''}" draggable="true" data-on-dragstart="s7EdDragStart" data-args-dragstart="${lwArgs(i, 'drops', k)}">
-          ↩ ${escHtml(tr('Stadt'))} ${cityOf(c)} ${escHtml(tr('zurück'))} ${escHtml(tr('an'))}
+          ↩ ${escHtml(tr('Stadt'))} ${cityOf(c)} ${again(quick.c.has(s7EdKey(c)))}${escHtml(tr('zurück'))} ${escHtml(tr('an'))}
           <input class="s7-ed-to" list="s7-ed-to-list" value="${escHtml(d.drops_to?.[s7EdKey(c)] || 'frei')}" data-on-change="s7EdSetDropTo" data-args-change="${lwArgs(i, k, LW_VALUE)}" data-stop="click">${goneBits(i, 'drops', k, c, d.drops_to?.[s7EdKey(c)] || 'frei', 'c')}
           <button type="button" class="s7-ed-x" data-action="s7EdRemove" data-args="${lwArgs(i, 'drops', k)}" data-stop="click">✕</button></span>`),
     ].join('');
@@ -249,6 +313,9 @@ function s7EdDrawMap() {
   const releasedToday = new Set(day.release.map((r) => s7EdKey(r.t)));
   const citiesToday = new Set(day.cities.map(s7EdKey));
   const dropsToday = new Set(day.drops.map(s7EdKey));
+  // gleich wieder abgegeben und schon abgehakt: grau wie andere Abgaben, sonst als Ziel mit Pfeil
+  const quick = s7EdQuickSets(day);
+  const goneNow = { s: new Set((day.released || []).map(s7EdKey)), c: new Set((day.dropped || []).map(s7EdKey)) };
   // spaeter geplante Kacheln → erster Tag (Strongholds und Staedte getrennt: gleiche Koordinaten, anderes Raster)
   const laterSh = new Map(); const laterCity = new Map();
   s7Ed.model.days.forEach((d, k) => {
@@ -291,10 +358,11 @@ function s7EdDrawMap() {
       const w = m.sh_w * W, h = m.sh_h * W;
       const nr = built.order.get(k);
       const st = s7LevelState(c.level, day.date);
-      if (takenToday.has(k)) {
+      if (takenToday.has(k) && !(quick.s.has(k) && goneNow.s.has(k))) {
+        const back = quick.s.has(k) ? ' ↪' : '';
         const done = day.done.some((t) => s7EdKey(t) === k);
         rect(x, y, w, h, done ? 'rgba(180,240,200,0.95)' : 'rgba(255,255,255,0.92)', done ? '#1b8a4f' : '#f0a500', lw * 2.2);
-        text(done ? `${nr} ✓` : String(nr), x, y, h * 0.7, done ? '#0d4d2b' : '#c62828');
+        text((done ? `${nr} ✓` : String(nr)) + back, x, y, h * (back ? 0.55 : 0.7), done ? '#0d4d2b' : '#c62828');
       } else if (releasedToday.has(k)) {
         const gone = (day.released || []).some((t) => s7EdKey(t) === k);
         rect(x, y, w, h, 'rgba(200,200,200,0.85)', gone ? '#1b8a4f' : '#444', lw * 1.5, gone ? null : [lw * 3, lw * 2]);
@@ -311,9 +379,9 @@ function s7EdDrawMap() {
     } else {
       const s = m.city * W;
       const no = built.cityNo.get(k);
-      if (citiesToday.has(k)) {
+      if (citiesToday.has(k) && !(quick.c.has(k) && goneNow.c.has(k))) {
         rect(x, y, s, s, 'rgba(255,243,176,0.95)', '#e09a00', lw * 2.2);
-        text(String(no), x, y, s * 0.5, '#a05a00');
+        text(quick.c.has(k) ? `${no} ↩` : String(no), x, y, s * (quick.c.has(k) ? 0.38 : 0.5), '#a05a00');
         const shield = typeof s7CityShield === 'function' ? s7CityShield(c.level, day.date) : null;
         if (shield) s7DrawShield(ctx, x, y, s, shield);
       } else if (dropsToday.has(k)) {
@@ -418,14 +486,18 @@ function s7EdPostpone(i) {
   let target = days.find((x) => x.date === next);
   if (!target) { target = s7EdEmptyDay(next); days.splice(i + 1, 0, target); }
   const doneT = new Set(d.done.map(s7EdKey)); const doneC = new Set(d.done_cities.map(s7EdKey));
-  const moveT = d.takes.filter((t) => !doneT.has(s7EdKey(t)));
-  const moveC = d.cities.filter((t) => !doneC.has(s7EdKey(t)));
-  d.takes = d.takes.filter((t) => doneT.has(s7EdKey(t)));
-  d.cities = d.cities.filter((t) => doneC.has(s7EdKey(t)));
-  target.takes.unshift(...moveT); target.cities.unshift(...moveC);
+  // von hinten nach vorn, damit die Reihenfolge bleibt; „gleich wieder abgeben“ wandert mit
+  let moved = 0;
+  for (const [kind, done] of [['takes', doneT], ['cities', doneC]]) {
+    for (let k = d[kind].length - 1; k >= 0; k--) {
+      if (done.has(s7EdKey(d[kind][k]))) continue;
+      s7EdPutTake(target, kind, s7EdCutTake(d, kind, k), true);
+      moved++;
+    }
+  }
   s7Ed.active = days.indexOf(target);
   s7EdChanged();
-  toast(trf('{n} Einträge auf {d} verschoben. Passt der Tag danach nicht mehr, „ab hier +1 Tag“ nutzen.', { n: moveT.length + moveC.length, d: s7EdLabel(next) }));
+  toast(trf('{n} Einträge auf {d} verschoben. Passt der Tag danach nicht mehr, „ab hier +1 Tag“ nutzen.', { n: moved, d: s7EdLabel(next) }));
 }
 window.s7EdPostpone = s7EdPostpone;
 
@@ -438,10 +510,22 @@ function s7EdShiftFrom(i) {
 window.s7EdShiftFrom = s7EdShiftFrom;
 
 function s7EdRemove(i, kind, k) {
-  s7Ed.model.days[i][kind].splice(k, 1);
+  const d = s7Ed.model.days[i];
+  if (kind === 'takes' || kind === 'cities') s7EdCutTake(d, kind, k); else d[kind].splice(k, 1);
   s7EdChanged();
 }
 window.s7EdRemove = s7EdRemove;
+
+// Einnahme am selben Tag gleich wieder abgeben (Empfaenger im Abgabe-Chip, erst mal frei). Weg: ✕ an der Abgabe
+function s7EdQuick(i, kind, k) {
+  const d = s7Ed?.model.days[i];
+  const t = d?.[kind]?.[k];
+  if (!t || s7EdQuickSets(d)[kind === 'takes' ? 's' : 'c'].has(s7EdKey(t))) return;
+  s7EdAddQuick(d, kind, t, 'frei');
+  s7Ed.active = i;
+  s7EdChanged();
+}
+window.s7EdQuick = s7EdQuick;
 
 function s7EdSetReleaseTo(i, k, value) {
   s7Ed.model.days[i].release[k].to = String(value || '').trim() || 'frei';
@@ -469,9 +553,10 @@ function s7EdDrop(target, e) {
   if (!drag) return;
   e?.preventDefault();
   if (drag.i === target) return;
-  const [item] = s7Ed.model.days[drag.i]?.[drag.kind]?.splice(drag.k, 1) || [];
-  if (!item) return;
-  s7Ed.model.days[target][drag.kind].push(item);
+  const from = s7Ed.model.days[drag.i];
+  if (!from?.[drag.kind]?.[drag.k]) return;
+  if (drag.kind === 'takes' || drag.kind === 'cities') s7EdPutTake(s7Ed.model.days[target], drag.kind, s7EdCutTake(from, drag.kind, drag.k));
+  else s7Ed.model.days[target][drag.kind].push(...from[drag.kind].splice(drag.k, 1));
   s7Ed.active = target;
   s7EdChanged();
 }
@@ -513,31 +598,32 @@ function s7EdToggle(cell) {
   const k = s7EdKey(t);
   const built = s7EdBuild(s7Ed.model);
   const before = built.days[i].before;
+  let cut = { item: t, to: null };
   const idxIn = (list, fn = s7EdKey) => list.findIndex((x) => fn(x) === k);
   if (cell.t === 's') {
     let n;
-    if ((n = idxIn(day.takes)) >= 0) day.takes.splice(n, 1);
+    if ((n = idxIn(day.takes)) >= 0) s7EdCutTake(day, 'takes', n);
     else if ((n = idxIn(day.release, (r) => s7EdKey(r.t))) >= 0) day.release.splice(n, 1);
     else if (before.held.has(k)) day.release.push({ t, to: 'frei' });
     else {
       // spaeter geplant? dann auf diesen Tag vorziehen
       for (let d = i + 1; d < days.length; d++) {
         const p = days[d].takes.findIndex((x) => s7EdKey(x) === k);
-        if (p >= 0) { days[d].takes.splice(p, 1); break; }
+        if (p >= 0) { cut = s7EdCutTake(days[d], 'takes', p); break; }
       }
-      day.takes.push(t);
+      s7EdPutTake(day, 'takes', cut);
     }
   } else {
     let n;
-    if ((n = idxIn(day.cities)) >= 0) day.cities.splice(n, 1);
+    if ((n = idxIn(day.cities)) >= 0) s7EdCutTake(day, 'cities', n);
     else if ((n = idxIn(day.drops)) >= 0) day.drops.splice(n, 1);
     else if (before.cities.has(k)) day.drops.push(t);
     else {
       for (let d = i + 1; d < days.length; d++) {
         const p = days[d].cities.findIndex((x) => s7EdKey(x) === k);
-        if (p >= 0) { days[d].cities.splice(p, 1); break; }
+        if (p >= 0) { cut = s7EdCutTake(days[d], 'cities', p); break; }
       }
-      day.cities.push(t);
+      s7EdPutTake(day, 'cities', cut);
     }
   }
   s7EdChanged();

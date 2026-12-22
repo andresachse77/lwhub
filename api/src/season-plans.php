@@ -12,6 +12,8 @@ declare(strict_types=1);
 //
 // Modell eines Tages: { date, takes: [[c,r]], cities: [[i,j]], release: [{ t: [c,r], to }], drops: [[i,j]],
 //   drops_to: { "i,j": Name } (optional: wer eine zurueckgegebene Stadt bekommt, fehlt = frei) }
+//   Dieselbe Kachel am selben Tag in takes UND release (bzw. cities UND drops) = „gleich wieder abgeben“: kurz
+//   einnehmen und sofort aufgeben (seasonQuick). Zaehlt als Einnahme des Tages, nicht zum Bestand am Tagesende.
 //   c/r = Stronghold-Raster 0..12, i/j = Stadt-Raster 1..12 (zwischen den Strongholds).
 // Daraus rechnet der Server Nummern, Stufen (Ring: Rand = L1), Positionen, Zusammenfassung und Warnungen.
 //
@@ -135,6 +137,17 @@ function seasonCells(array $crop): array {
 }
 
 // ── Modell → Tage ──
+/** Am selben Tag eingenommen und gleich wieder abgegeben: ['s' => ['c,r' => Kachel], 'c' => ['i,j' => Kachel]]. */
+function seasonQuick(array $d): array {
+    $key = static fn(array $t) => $t[0] . ',' . $t[1];
+    $rel = array_map(static fn($r) => $key($r['t']), $d['release'] ?? []);
+    $drops = array_map($key, $d['drops'] ?? []);
+    $out = ['s' => [], 'c' => []];
+    foreach ($d['takes'] ?? [] as $t) if (in_array($key($t), $rel, true)) $out['s'][$key($t)] = $t;
+    foreach ($d['cities'] ?? [] as $c) if (in_array($key($c), $drops, true)) $out['c'][$key($c)] = $c;
+    return $out;
+}
+
 function seasonDayLabel(string $date, ?string $firstMonth): string {
     $ts = strtotime($date . ' 12:00:00 UTC');
     $label = SEASON_WEEKDAYS[(int)gmdate('w', $ts)] . ' ' . (int)gmdate('j', $ts) . '.';
@@ -232,32 +245,49 @@ function seasonBuildDays(array $model, array $crop, ?array $actual = null, int $
             foreach ($actual['cities'] as $c) $cities[$key($c)] = $c;
         }
         $foreignNow = $actual !== null && $i >= $from;
+        // gleich wieder abgegeben: erst einnehmen, dann aufgeben; schon Abgehaktes braucht keine Pruefung mehr
+        $quick = seasonQuick($d);
+        $gave = ['s' => array_map($key, $d['released'] ?? []), 'c' => array_map($key, $d['dropped'] ?? [])];
+        $took = ['s' => array_map($key, $d['done'] ?? []), 'c' => array_map($key, $d['done_cities'] ?? [])];
+        if ($fresh) {
+            foreach ($quick['s'] as $k => $_) unset($held[$k]);
+            foreach ($quick['c'] as $k => $_) unset($cities[$k]);
+        }
         foreach ($d['release'] as $r) {
+            if (isset($quick['s'][$key($r['t'])])) continue;
             if (!$fresh && !isset($held[$key($r['t'])])) $warn[] = 'Abgabe einer Kachel, die nicht gehalten wird';
             unset($held[$key($r['t'])]);
             $gone['s'][$key($r['t'])] = $d['date'];
         }
         foreach ($d['drops'] as $c) {
+            if (isset($quick['c'][$key($c)])) continue;
             if (!$fresh && !isset($cities[$key($c)])) $warn[] = 'Rückgabe einer Stadt, die nicht gehalten wird';
             unset($cities[$key($c)]);
             $gone['c'][$key($c)] = $d['date'];
         }
+        $citiesBase = count($cities);
         foreach ($d['cities'] as $c) {
             if (seasonIsSpecialCity($c[0], $c[1])) $warn[] = 'Keine Stadt (Tempel/Handelsposten)';
             $adj = false;
             foreach ([[$c[0] - 1, $c[1] - 1], [$c[0], $c[1] - 1], [$c[0] - 1, $c[1]], [$c[0], $c[1]]] as $s) {
                 if (isset($held[$key($s)])) $adj = true;
             }
-            if (!$adj) $warn[] = 'Stadt ' . ($cityNo[$key($c)] ?? count($cityNo) + 1) . ' grenzt an keinen eigenen Stronghold';
+            $isQuick = isset($quick['c'][$key($c)]);
+            if (!$adj && !($isQuick && in_array($key($c), $took['c'], true))) $warn[] = 'Stadt ' . ($cityNo[$key($c)] ?? count($cityNo) + 1) . ' grenzt an keinen eigenen Stronghold';
             $cityNo[$key($c)] ??= count($cityNo) + 1;
-            if ($foreignNow && isset($foreign['c'][$key($c)])) $warn[] = "Stadt {$cityNo[$key($c)]} gehört {$foreign['c'][$key($c)]} (Stand jetzt)";
+            if ($foreignNow && isset($foreign['c'][$key($c)]) && !in_array($key($c), $gave['c'], true)) $warn[] = "Stadt {$cityNo[$key($c)]} gehört {$foreign['c'][$key($c)]} (Stand jetzt)";
             if ($foreignNow && isset($claimed['c'][$key($c)])) $warn[] = "Stadt {$cityNo[$key($c)]} hat {$claimed['c'][$key($c)]} beantragt";
             $unlock = seasonCityUnlock(seasonCityLevel($c[0], $c[1]));
             if ($unlock !== null && $d['date'] < substr($unlock, 0, 10)) {
                 $warn[] = "Stadt {$cityNo[$key($c)]} hat noch Schutz bis " . gmdate('d.m. H:i', (int)strtotime($unlock . ' UTC'));
             }
             if ($w = $retake('c', $c, $d['date'], "Stadt {$cityNo[$key($c)]}")) $warn[] = $w;
-            $cities[$key($c)] = $c;
+            if (!$isQuick) { $cities[$key($c)] = $c; continue; }
+            if (isset($cities[$key($c)])) { $warn[] = "Stadt {$cityNo[$key($c)]} wird schon gehalten"; unset($cities[$key($c)]); }
+            elseif ($citiesBase + 1 > SEASON_MAX_CITIES && !in_array($key($c), $took['c'], true)) {
+                $warn[] = "Kein Platz, um Stadt {$cityNo[$key($c)]} kurz zu halten: " . ($citiesBase + 1) . ' von ' . SEASON_MAX_CITIES;
+            }
+            $gone['c'][$key($c)] = $d['date'];
         }
         if (count($cities) > SEASON_MAX_CITIES) $warn[] = 'Mehr als ' . SEASON_MAX_CITIES . ' Städte';
         $cap = seasonHoldCap($d['date'], count($cities));
@@ -277,12 +307,26 @@ function seasonBuildDays(array $model, array $crop, ?array $actual = null, int $
         foreach ($d['takes'] as $t) {
             $order[$key($t)] ??= count($order) + 1;
             if (!$fresh && isset($held[$key($t)])) $warn[] = "Stronghold {$order[$key($t)]} wird schon gehalten";
-            if ($foreignNow && isset($foreign['s'][$key($t)])) $warn[] = "Stronghold {$order[$key($t)]} gehört {$foreign['s'][$key($t)]} (Stand jetzt)";
+            if ($foreignNow && isset($foreign['s'][$key($t)]) && !in_array($key($t), $gave['s'], true)) $warn[] = "Stronghold {$order[$key($t)]} gehört {$foreign['s'][$key($t)]} (Stand jetzt)";
             if ($foreignNow && isset($claimed['s'][$key($t)])) $warn[] = "Stronghold {$order[$key($t)]} hat {$claimed['s'][$key($t)]} beantragt";
             if ($w = $retake('s', $t, $d['date'], "Stronghold {$order[$key($t)]}")) $warn[] = $w;
         }
+        foreach ($quick['s'] as $k => $_) unset($held[$k]);
+        // gleich wieder abgegeben: vor oder nach den anderen Einnahmen, es muss angrenzen und ein Platz frei sein
+        $quickOk = [];
+        $tryQuick = static function () use (&$quickOk, &$held, $quick, $adjacent, $cap): void {
+            foreach ($quick['s'] as $k => $t) {
+                $q = $quickOk[$k] ?? ['adj' => false, 'ok' => false, 'n' => 0];
+                if ($adjacent($t)) {
+                    $n = count($held) + 1;
+                    $q = ['adj' => true, 'ok' => $q['ok'] || $n <= $cap, 'n' => $q['adj'] ? min($q['n'], $n) : $n];
+                }
+                $quickOk[$k] = $q;
+            }
+        };
+        $tryQuick();
         // Reihenfolge innerhalb des Tages egal: so lange nehmen, wie etwas angrenzt
-        $open = array_values(array_filter($d['takes'], static fn($t) => !isset($held[$key($t)])));
+        $open = array_values(array_filter($d['takes'], static fn($t) => !isset($held[$key($t)]) && !isset($quick['s'][$key($t)])));
         for ($progress = true; $open && $progress;) {
             $progress = false;
             foreach ($open as $t) {
@@ -294,27 +338,37 @@ function seasonBuildDays(array $model, array $crop, ?array $actual = null, int $
             $warn[] = "Stronghold {$order[$key($t)]} grenzt nicht an eigenes Gebiet";
             $held[$key($t)] = $t;
         }
+        $tryQuick();
+        foreach ($quick['s'] as $k => $t) {
+            $gone['s'][$k] = $d['date'];
+            if (in_array($k, $took['s'], true)) continue;
+            if (!$quickOk[$k]['adj']) $warn[] = "Stronghold {$order[$k]} grenzt nicht an eigenes Gebiet";
+            elseif (!$quickOk[$k]['ok']) $warn[] = "Kein Platz, um Stronghold {$order[$k]} kurz zu halten: {$quickOk[$k]['n']} von {$cap}";
+        }
         if (count($held) > $cap) $warn[] = 'Zu viele Strongholds: ' . count($held) . " von {$cap}";
 
+        // quick = gleich wieder abgeben, gone = davon schon als abgegeben bestaetigt
+        $quickInfo = static fn(string $t, array $tile): array => isset($quick[$t][$key($tile)])
+            ? ['quick' => true, 'gone' => in_array($key($tile), $gave[$t], true)] : [];
         $e = [
             'date' => $d['date'],
             'label' => seasonDayLabel($d['date'], $firstMonth),
             'strongholds' => array_map(static fn($t) => ['nr' => $order[$key($t)], 'level' => seasonShLevel($t[0], $t[1]),
                 'done' => in_array($t, $d['done'] ?? [], true), 'needs_zpa_clear' => seasonShLevel($t[0], $t[1]) >= 2, 'tile' => $t,
-                'xy' => seasonGameXY($t[0], $t[1])] + seasonShPos($crop, $t[0], $t[1]), $d['takes']),
+                'xy' => seasonGameXY($t[0], $t[1])] + $quickInfo('s', $t) + seasonShPos($crop, $t[0], $t[1]), $d['takes']),
             'cities' => array_map(static fn($c) => ['nr' => $cityNo[$key($c)], 'level' => seasonCityLevel($c[0], $c[1]),
                 'done' => in_array($c, $d['done_cities'] ?? [], true), 'tile' => $c,
                 // Ersteinnahme durch eine andere Allianz: wir bekommen die Stadt erst danach (Termin offen)
                 'first_by' => seasonFirstBy(seasonCityLevel($c[0], $c[1])), 'xy' => seasonGameXY($c[0] - 0.5, $c[1] - 0.5)]
-                + seasonCityPos($crop, $c[0], $c[1]), $d['cities']),
+                + $quickInfo('c', $c) + seasonCityPos($crop, $c[0], $c[1]), $d['cities']),
             'release' => array_map(static fn($r) => ['nr' => $order[$key($r['t'])] ?? 0, 'to' => $r['to'], 'tile' => $r['t'],
                 'done' => in_array($r['t'], $d['released'] ?? [], true), 'at' => $d['gone_at']['s' . $key($r['t'])] ?? null]
-                + seasonShPos($crop, $r['t'][0], $r['t'][1]), $d['release']),
+                + $quickInfo('s', $r['t']) + seasonShPos($crop, $r['t'][0], $r['t'][1]), $d['release']),
             'cities_return' => array_map(static fn($c) => $cityNo[$key($c)] ?? 0, $d['drops']),
             // dieselben Staedte mit Kachel und Bestaetigung (fuer den Knopf „abgegeben“)
             'cities_return_items' => array_map(static fn($c) => ['nr' => $cityNo[$key($c)] ?? 0, 'tile' => $c,
                 'to' => $d['drops_to'][$key($c)] ?? 'frei', 'done' => in_array($c, $d['dropped'] ?? [], true),
-                'at' => $d['gone_at']['c' . $key($c)] ?? null], $d['drops']),
+                'at' => $d['gone_at']['c' . $key($c)] ?? null] + $quickInfo('c', $c), $d['drops']),
             'held' => count($held), 'max' => $cap, 'city_count' => count($cities),
             'warnings' => array_values(array_unique($warn)),
         ];
@@ -496,6 +550,11 @@ function seasonPlanOwned(array $plan, ?int $idx, string $today, bool $withTiles 
         }
         foreach ($d['done'] ?? [] as $t) $sh[$key($t)] = $t;
         foreach ($d['done_cities'] ?? [] as $t) $cities[$key($t)] = $t;
+        // gleich wieder abgegeben: wie andere Abgaben spaetestens mit dem naechsten Tag weg
+        if ($idx === null || $i < $idx) {
+            $quick = seasonQuick($d);
+            $sh = array_diff_key($sh, $quick['s']); $cities = array_diff_key($cities, $quick['c']);
+        }
         // als abgegeben bestaetigt: ab sofort frei, auch am aktuellen Tag
         foreach ($d['released'] ?? [] as $t) unset($sh[$key($t)]);
         foreach ($d['dropped'] ?? [] as $t) unset($cities[$key($t)]);
@@ -826,6 +885,8 @@ function seasonPlannedBefore(array $model, int $idx): array {
         foreach ($d['drops'] as $c) unset($cities[$key($c)]);
         foreach ($d['cities'] as $c) $cities[$key($c)] = $c;
         foreach ($d['takes'] as $t) $sh[$key($t)] = $t;
+        $quick = seasonQuick($d);
+        $sh = array_diff_key($sh, $quick['s']); $cities = array_diff_key($cities, $quick['c']);
     }
     return ['sh' => $sh, 'cities' => $cities];
 }

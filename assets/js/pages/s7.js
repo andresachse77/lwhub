@@ -723,16 +723,16 @@ function s7FitSize(ctx, label, maxW, size) {
 // Frueher gehaltene, inzwischen abgegebene Kachel: klein „7✓“ (Haken gruen) ueber der Mitte (x, y), bei mehreren
 // Einnahmen dahinter die Tage („7✓15.,19.“). dates = Einnahme-Tage 'YYYY-MM-DD'. Auch vom Editor benutzt.
 // left (Stunden, optional): Abklingzeit laeuft noch → „41h“ in Orange.
-const S7_RETAKE_DAYS = 3; // wie SEASON_RETAKE_DAYS im Server
-const S7_ABANDON_HOURS = 1; // Aufgeben dauert im Spiel 1 Stunde, erst dann ist die Kachel weg; die Abklingzeit kommt dazu
-// Reststunden bis wieder einnehmbar: Haken + 1 h Aufgeben + Abklingzeit. gone = { date: Abgabe-Tag, at: Zeitpunkt des Hakens (Unix-Sekunden, aeltere Haken ohne) },
+const S7_CITY_RETAKE_HOURS = 120; // nur Staedte (wie SEASON_CITY_RETAKE_DAYS im Server); Strongholds haben keine Abklingzeit
+const S7_ABANDON_HOURS = 1; // Aufgeben dauert im Spiel 1 Stunde, erst dann ist die Kachel weg; bei Staedten kommt die Abklingzeit dazu
+// Reststunden bis wieder einnehmbar: Haken + 1 h Aufgeben + bei Staedten (kind 'c') die Abklingzeit. gone = { date: Abgabe-Tag, at: Zeitpunkt des Hakens (Unix-Sekunden, aeltere Haken ohne) },
 // gezaehlt ab jetzt bzw. bei einem spaeteren Tag ab dessen Beginn. 0 = wieder einnehmbar.
 // Haken ohne Zeitpunkt (vor 19.12.2026): 19:00 am Abgabe-Tag (abgegeben wird meist kurz vor 19 Uhr).
-function s7RetakeLeft(gone, viewDate) {
+function s7RetakeLeft(gone, viewDate, kind) {
   if (!gone) return 0;
   const from = gone.at ? gone.at * 1000 : new Date(gone.date + 'T19:00:00').getTime();
   const ref = Math.max(Date.now(), new Date(viewDate + 'T00:00:00').getTime());
-  const left = from + (S7_ABANDON_HOURS + S7_RETAKE_DAYS * 24) * 3600000 - ref;
+  const left = from + (S7_ABANDON_HOURS + (kind === 'c' ? S7_CITY_RETAKE_HOURS : 0)) * 3600000 - ref;
   return left > 0 ? Math.ceil(left / 3600000) : 0;
 }
 // Kompakt („4✓52h“, „4✓15.,17. 52h“) und hoechstens maxW breit (Kachelbreite): die Schrift wird dafuer kleiner,
@@ -828,7 +828,7 @@ function s7DrawOverviewDay(ctx, plan, idx, W, H, m) {
     if (mine.has(k)) continue;
     const h = t === 's' ? m.sh_h * W : m.city * W;
     const tw = (t === 's' ? m.sh_w : m.city) * W;
-    s7DrawBeen(ctx, o.x * W, o.y * H - h * 0.85, h * 0.42, o.nr, dates, s7RetakeLeft(goneAt.get(k), day.date), tw * 0.95);
+    s7DrawBeen(ctx, o.x * W, o.y * H - h * 0.85, h * 0.42, o.nr, dates, s7RetakeLeft(goneAt.get(k), day.date, t), tw * 0.95);
   }
   // spaetere Ziele: klein mit Nummer und Tag
   const seen = new Set();

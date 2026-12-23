@@ -335,7 +335,7 @@ function s7EdDrawMap() {
       for (const t of list) map.set(s7EdKey(t), [...(map.get(s7EdKey(t)) || []), d.date]);
     }
   });
-  const freeAt = (gone, k) => s7RetakeLeft(gone.get(k), day.date); // Reststunden Abklingzeit
+  const freeAt = (gone, k) => s7RetakeLeft(gone.get(k), day.date, gone === goneCity ? 'c' : 's'); // Reststunden bis wieder einnehmbar
   const others = s7HistOn && s7Data?.history ? s7HistInfo() : null;
   const lw = W * 0.004;
   const rect = (x, y, w, h, fill, stroke, width, dash) => {

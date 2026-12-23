@@ -25,7 +25,11 @@ const SEASON_PLAN_TZ = 'Europe/Berlin';
 const SEASON_BASE_HOLD = 6;   // Strongholds ohne Staedte (im Spiel geprueft: 6 + 1 je Stadt)
 const SEASON_MAX_CITIES = 8;
 const SEASON_MAX_TAKES = 2; // hoechstens 2 Strongholds und 2 Staedte am Tag einnehmen (Spielregel)
-const SEASON_RETAKE_DAYS = 3; // aufgegebene Kachel/Stadt erst nach 3 Tagen wieder einnehmbar (Spielregel)
+// Wieder einnehmen (Antwort des Spiel-Supports vom 23.12.2026): eine aufgegebene Stadt erst 120 Stunden nach dem Aufgeben
+// (das dauert selbst 1 Stunde). Strongholds haben keine Sperre, nur ihr Schutz nach einem Kampf (bis zu 36 Stunden)
+// laeuft weiter. Aufgeben startet nirgends einen neuen Schutz.
+const SEASON_CITY_RETAKE_DAYS = 5;
+const SEASON_SH_SHIELD_DAYS = 2; // 36 Stunden ab der Einnahme am Abend: am uebernaechsten Tag sicher vorbei
 const SEASON_RESI_TOLERANCE = 500; // so weit unter dem benoetigten Wert gilt eine Stufe schon als machbar
 const SEASON_WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 
@@ -222,13 +226,20 @@ function seasonBuildDays(array $model, array $crop, ?array $actual = null, int $
     $held = []; $cities = [];
     $firstMonth = null;
     $out = [];
-    // aufgegeben am (Tag): eigene Kachel/Stadt erst SEASON_RETAKE_DAYS Tage danach wieder einnehmbar
-    $gone = ['s' => [], 'c' => []];
-    $retake = static function (string $kind, array $t, string $date, string $label) use (&$gone, $key): ?string {
-        $at = $gone[$kind][$key($t)] ?? null;
-        if ($at === null) return null;
-        $ok = gmdate('Y-m-d', (int)strtotime($at . ' UTC') + SEASON_RETAKE_DAYS * 86400);
-        return $date < $ok ? "$label erst ab " . gmdate('d.m.', (int)strtotime($ok . ' UTC')) . ' wieder einnehmbar (aufgegeben ' . gmdate('d.m.', (int)strtotime($at . ' UTC')) . ')' : null;
+    // aufgegeben am (Tag): Stadt erst SEASON_CITY_RETAKE_DAYS Tage danach wieder einnehmbar. Stronghold: keine Sperre,
+    // aber der Schutz seit der letzten eigenen Einnahme ($lastTake) kann noch laufen
+    $gone = ['s' => [], 'c' => []]; $lastTake = [];
+    $plus = static fn(string $date, int $days): string => gmdate('Y-m-d', (int)strtotime($date . ' UTC') + $days * 86400);
+    $dm = static fn(string $date): string => gmdate('d.m.', (int)strtotime($date . ' UTC'));
+    $retakeCity = static function (array $c, string $date, string $label) use (&$gone, $key, $plus, $dm): ?string {
+        $at = $gone['c'][$key($c)] ?? null;
+        if ($at === null || $date >= ($ok = $plus($at, SEASON_CITY_RETAKE_DAYS))) return null;
+        return "$label erst ab {$dm($ok)} wieder einnehmbar (aufgegeben {$dm($at)})";
+    };
+    $retakeSh = static function (array $t, string $date, string $label) use (&$gone, &$lastTake, $key, $plus, $dm): ?string {
+        $took = $lastTake[$key($t)] ?? null;
+        if ($took === null || !isset($gone['s'][$key($t)]) || $date >= $plus($took, SEASON_SH_SHIELD_DAYS)) return null;
+        return "$label kann noch Schutz haben (bis zu 36 Stunden nach der Einnahme am {$dm($took)})";
     };
     $foreign = ['s' => [], 'c' => []]; $claimed = ['s' => [], 'c' => []];
     foreach ($actual['others'] ?? [] as $o) {
@@ -281,7 +292,7 @@ function seasonBuildDays(array $model, array $crop, ?array $actual = null, int $
             if ($unlock !== null && $d['date'] < substr($unlock, 0, 10)) {
                 $warn[] = "Stadt {$cityNo[$key($c)]} hat noch Schutz bis " . gmdate('d.m. H:i', (int)strtotime($unlock . ' UTC'));
             }
-            if ($w = $retake('c', $c, $d['date'], "Stadt {$cityNo[$key($c)]}")) $warn[] = $w;
+            if (!in_array($key($c), $took['c'], true) && ($w = $retakeCity($c, $d['date'], "Stadt {$cityNo[$key($c)]}"))) $warn[] = $w;
             if (!$isQuick) { $cities[$key($c)] = $c; continue; }
             if (isset($cities[$key($c)])) { $warn[] = "Stadt {$cityNo[$key($c)]} wird schon gehalten"; unset($cities[$key($c)]); }
             elseif ($citiesBase + 1 > SEASON_MAX_CITIES && !in_array($key($c), $took['c'], true)) {
@@ -309,7 +320,8 @@ function seasonBuildDays(array $model, array $crop, ?array $actual = null, int $
             if (!$fresh && isset($held[$key($t)])) $warn[] = "Stronghold {$order[$key($t)]} wird schon gehalten";
             if ($foreignNow && isset($foreign['s'][$key($t)]) && !in_array($key($t), $gave['s'], true)) $warn[] = "Stronghold {$order[$key($t)]} gehört {$foreign['s'][$key($t)]} (Stand jetzt)";
             if ($foreignNow && isset($claimed['s'][$key($t)])) $warn[] = "Stronghold {$order[$key($t)]} hat {$claimed['s'][$key($t)]} beantragt";
-            if ($w = $retake('s', $t, $d['date'], "Stronghold {$order[$key($t)]}")) $warn[] = $w;
+            if (!in_array($key($t), $took['s'], true) && ($w = $retakeSh($t, $d['date'], "Stronghold {$order[$key($t)]}"))) $warn[] = $w;
+            $lastTake[$key($t)] = $d['date'];
         }
         foreach ($quick['s'] as $k => $_) unset($held[$k]);
         // gleich wieder abgegeben: vor oder nach den anderen Einnahmen, es muss angrenzen und ein Platz frei sein

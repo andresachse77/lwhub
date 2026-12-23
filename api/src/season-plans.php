@@ -61,13 +61,6 @@ function seasonHoldCap(string $date, int $cities): int {
     return $cap;
 }
 
-/** Wer Staedte dieser Stufe zuerst einnimmt (map.json first_capture, Ersteinnahme-Bonus), sonst null. */
-function seasonFirstBy(int $level): ?string {
-    $f = seasonMap()['first_capture'] ?? null;
-    if (!is_array($f) || !is_string($f['by'] ?? null) || $f['by'] === '') return null;
-    return $level >= (int)($f['from_level'] ?? 99) ? $f['by'] : null;
-}
-
 function seasonShLevel(int $c, int $r): int { return min($c, $r, 12 - $c, 12 - $r) + 1; }
 function seasonCityLevel(int $i, int $j): int { return min($i, $j, 13 - $i, 13 - $j); }
 
@@ -370,8 +363,7 @@ function seasonBuildDays(array $model, array $crop, ?array $actual = null, int $
                 'xy' => seasonGameXY($t[0], $t[1])] + $quickInfo('s', $t) + seasonShPos($crop, $t[0], $t[1]), $d['takes']),
             'cities' => array_map(static fn($c) => ['nr' => $cityNo[$key($c)], 'level' => seasonCityLevel($c[0], $c[1]),
                 'done' => in_array($c, $d['done_cities'] ?? [], true), 'tile' => $c,
-                // Ersteinnahme durch eine andere Allianz: wir bekommen die Stadt erst danach (Termin offen)
-                'first_by' => seasonFirstBy(seasonCityLevel($c[0], $c[1])), 'xy' => seasonGameXY($c[0] - 0.5, $c[1] - 0.5)]
+                'xy' => seasonGameXY($c[0] - 0.5, $c[1] - 0.5)]
                 + $quickInfo('c', $c) + seasonCityPos($crop, $c[0], $c[1]), $d['cities']),
             'release' => array_map(static fn($r) => ['nr' => $order[$key($r['t'])] ?? 0, 'to' => $r['to'], 'tile' => $r['t'],
                 'done' => in_array($r['t'], $d['released'] ?? [], true), 'at' => $d['gone_at']['s' . $key($r['t'])] ?? null]
@@ -385,8 +377,7 @@ function seasonBuildDays(array $model, array $crop, ?array $actual = null, int $
             'warnings' => array_values(array_unique($warn)),
         ];
         $parts = [];
-        if ($e['cities']) $parts[] = 'Städte ' . implode(' + ', array_map(static fn($c) => "{$c['nr']} (Lv.{$c['level']}"
-            . ($c['first_by'] && !$c['done'] ? ", erst {$c['first_by']}" : '') . ')', $e['cities']));
+        if ($e['cities']) $parts[] = 'Städte ' . implode(' + ', array_map(static fn($c) => "{$c['nr']} (Lv.{$c['level']})", $e['cities']));
         if ($e['strongholds']) $parts[] = 'Strongholds ' . implode(' + ', array_map(static fn($s) => "{$s['nr']} (L{$s['level']})", $e['strongholds']));
         if ($e['release']) $parts[] = 'abgeben: ' . implode(', ', array_map(static fn($r) => "{$r['nr']} an {$r['to']}", $e['release']));
         if ($e['cities_return']) $parts[] = 'Städte ' . implode(' + ', array_map(static fn($c) => $c['nr'] . ($c['to'] !== 'frei' ? " an {$c['to']}" : ''),
@@ -786,7 +777,7 @@ function seasonActualLoad(PDO $pdo, string $alliance): ?array {
 
 /**
  * Verlauf: wer war schon wo (fuer die Planung, nur R4/R5). Eine Kachel, die heute leer ist, auf der aber noch keiner
- * war, hat fuer die Ersteinnahme noch Anspruch (z. B. ZpA, map.json first_capture); auf einer, wo die andere Allianz
+ * war, hat fuer die Ersteinnahme noch Anspruch (z. B. ZpA); auf einer, wo die andere Allianz
  * schon war, nicht mehr. Quellen: die gespeicherten Versionen der fremden Kacheln (ohne „beantragt“, nur was mindestens
  * 15 Minuten drin stand) und alle Haken
  * (erledigt) in den gueltigen Plaenen der verbundenen Allianzen, auch der eigenen.

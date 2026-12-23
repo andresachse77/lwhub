@@ -64,9 +64,7 @@ function s7Chips(day, planId) {
   const doneBtn = (kind, x) => quick ? ` <button type="button" class="s7-done-btn" title="${escHtml(x.done ? tr('Doch nicht erledigt') : tr('Als erledigt bestätigen'))}"
       data-action="s7QuickDone" data-args="${lwArgs(planId, day.date, kind, x.nr)}">${x.done ? '↺' : '✓'}</button>` : '';
   for (const c of day.cities || []) {
-    // Ersteinnahme durch eine andere Allianz (Bonus fuer den Server): wir bekommen die Stadt erst danach
-    const first = c.first_by && !c.done ? ` <span class="s7-help" title="${escHtml(tr('Ersteinnahme: wir bekommen die Stadt erst, wenn sie sie nicht mehr braucht'))}">⏳ ${escHtml(trf('erst {a}', { a: c.first_by }))}</span>` : '';
-    chips.push(`<span class="s7-chip s7-chip-city${c.done ? ' s7-chip-done' : ''}">🏙 ${escHtml(tr('Stadt'))} ${escHtml(c.nr)} · Lv.${escHtml(c.level)}${s7XyTag(c)}${first}${doneTag(c)}${doneBtn('cities', c)}</span>`);
+    chips.push(`<span class="s7-chip s7-chip-city${c.done ? ' s7-chip-done' : ''}">🏙 ${escHtml(tr('Stadt'))} ${escHtml(c.nr)} · Lv.${escHtml(c.level)}${s7XyTag(c)}${doneTag(c)}${doneBtn('cities', c)}</span>`);
   }
   for (const s of day.strongholds || []) {
     // L2+ (im JSON needs_zpa_clear): zpa raeumt nur, was sie selbst belegt – Hilfe holen wir uns selbst
@@ -418,23 +416,6 @@ function s7DrawAxes(ctx, plan, W, H) {
   ctx.restore();
 }
 
-// Ziel-Stadt, die zuerst eine andere Allianz einnimmt (city.first_by): gestrichelter Ring in deren Farbe, darueber
-// „ZpA zuerst“. Mitte x/y, Durchmesser s, lw = Strichstaerke.
-function s7DrawFirst(ctx, x, y, s, by, lw) {
-  ctx.save();
-  ctx.setLineDash([lw * 2, lw * 1.3]);
-  ctx.beginPath(); ctx.arc(x, y, s * 0.64, 0, Math.PI * 2);
-  ctx.lineWidth = lw * 1.6; ctx.strokeStyle = s7OwnerDark(by); ctx.stroke();
-  ctx.lineWidth = lw * 0.8; ctx.strokeStyle = s7OwnerColor(by); ctx.stroke();
-  const size = s * 0.24, label = trf('{a} zuerst', { a: by });
-  ctx.setLineDash([]);
-  ctx.font = `700 ${Math.round(size)}px Inter, Arial, sans-serif`;
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.lineWidth = size * 0.25; ctx.strokeStyle = '#fff'; ctx.strokeText(label, x, y - s * 0.8);
-  ctx.fillStyle = s7OwnerDark(by); ctx.fillText(label, x, y - s * 0.8);
-  ctx.restore();
-}
-
 // eigene Kacheln: Farbe der eigenen Allianz, wenn sie eine feste hat, sonst gruen wie bisher
 function s7OwnKnown() { const me = String(getEffectiveAllianceForApi() || '').toLowerCase(); return ['zpa', 'wolf', 'nxu1', 'nxu2', '1dva'].includes(me) ? me : ''; }
 function s7OwnColor() { return s7OwnKnown() ? s7OwnerColor(s7OwnKnown()) : '#2ecb7a'; }
@@ -704,7 +685,6 @@ async function s7DrawOverview(plan) {
       draw(c.x * W, c.y * H, sz, sz, 'rgba(255,248,214,0.95)', col, String(c.nr), '', col);
       const shield = s7CityShield(c.level, d.date);
       if (shield) s7DrawShield(ctx, c.x * W, c.y * H, sz, shield);
-      if (c.first_by && !c.done) s7DrawFirst(ctx, c.x * W, c.y * H, sz, c.first_by, lw * 1.5);
     }
   });
   s7DrawHistLayer(ctx, plan.cells, W, H, m, lw, s7PlanPos(plan, plan.days), { claim: false }); // Beantragtes: s7DrawClaims
@@ -878,7 +858,6 @@ function s7DrawOverviewDay(ctx, plan, idx, W, H, m) {
       box(c.x * W, c.y * H, sz * 1.06, sz * 1.06, '#fff3b0', '#f0a500', lw * 2.8); text(c.nr + back, c.x * W, c.y * H, sz * (back ? 0.42 : 0.55), '#a05a00');
       const shield = s7CityShield(c.level, day.date);
       if (shield) shields.push([c.x * W, c.y * H, sz, shield]);
-      if (c.first_by) s7DrawFirst(ctx, c.x * W, c.y * H, sz, c.first_by, lw * 1.5);
     }
   }
   for (const s of day.strongholds || []) {
@@ -1024,11 +1003,17 @@ async function s7DrawDayMap(plan) {
   const ownedLater = [];
   const inDay = new Set([...(day.strongholds || []).filter((s) => !s.gone).map((s) => 's' + s.nr), ...(day.cities || []).filter((c) => !c.gone).map((c) => 'c' + c.nr)]);
   const heldNow = new Set();
-  const blockedToday = []; // Ziele dieses Tages, die laut Ist-Stand eine andere Allianz haelt
+  const blockedToday = []; // Ziele dieses Tages, die laut Ist-Stand eine andere Allianz haelt oder beantragt hat
+  const releasing = new Set((day.release || []).map((r) => 's' + r.nr));
   const owned = plan.actual || plan.owned || [];
   const own = s7OwnColor(), ownDark = s7OwnDark();
   for (const o of owned) {
-    if (o.x == null || o.state === 'claim') continue; // beantragt: auf dieser Karte gar nicht
+    if (o.x == null) continue;
+    if (o.state === 'claim') { // beantragt (kommt vom Server nur fuer R4/R5); auf Zielen/Abgaben des Tages nur Ring und Name
+      if (o.nr && (inDay.has(o.t + o.nr) || releasing.has(o.t + o.nr))) blockedToday.push(o);
+      else s7DrawClaim(ctx, o.x * W, o.y * H, (o.t === 's' ? m.sh_w : m.city) * W, (o.t === 's' ? m.sh_h : m.city) * W, o.by, W * 0.006);
+      continue;
+    }
     if (o.state !== 'missing' && o.state !== 'foreign' && o.nr) heldNow.add(o.t + o.nr);
     if (o.nr && inDay.has(o.t + o.nr)) { if (o.state === 'foreign') blockedToday.push(o); continue; }
     const w = (o.t === 's' ? m.sh_w : m.city) * W, h = (o.t === 's' ? m.sh_h : m.city) * W;
@@ -1079,7 +1064,6 @@ async function s7DrawDayMap(plan) {
     text(c.nr + back, x, y, s * (back ? 0.42 : 0.55), '#a05a00');
     const shield = s7CityShield(c.level, day.date);
     if (shield) s7DrawShield(ctx, x, y, s, shield);
-    if (c.first_by) s7DrawFirst(ctx, x, y, s, c.first_by, lw);
   }
   for (const s of day.strongholds || []) {
     if (s.x == null || s.gone) continue; // gone: gleich wieder abgegeben, steht als Abgabe da
@@ -1094,19 +1078,20 @@ async function s7DrawDayMap(plan) {
     if (done) { box(x, y, w, h, own + 'e6', ownDark, lw * 1.8); text(String(s.nr), x - w * 0.18, y, h * 0.75, '#222'); text('✓', x + w * 0.25, y, h * 0.5, '#222'); } else if (st) text(st === 'ok' ? '✓' : st === 'soon' ? '~' : '✗', x + w * 0.25, y + h * 0.24, h * 0.3, st === 'ok' ? '#1b8a4f' : ok ? '#a66b00' : '#ffb3b3');
     if (s.quick) text('↪', x + w * 0.42, y - h * 0.32, h * 0.42, '#444');
   }
-  // Beantragtes anderer Allianzen (z. B. ZpA) hier nie zeichnen: diese Karte sehen auch Mitglieder (Screenshots)
+  // Ziele, die eine andere Allianz haelt („Name“) oder beantragt hat („Name?“)
   for (const o of blockedToday) {
     const w = (o.t === 's' ? m.sh_w : m.city) * W, h = (o.t === 's' ? m.sh_h : m.city) * W;
     box(o.x * W, o.y * H, w * 1.08, h * (o.t === 'c' ? 1.08 : 1.12), null, s7OwnerDark(o.by), lw * 1.8, [lw * 2, lw * 1.5]);
-    text(String(o.by).slice(0, 8), o.x * W, o.y * H - h * 0.62, h * 0.34, s7OwnerDark(o.by));
+    text(String(o.by).slice(0, 8) + (o.state === 'claim' ? '?' : ''), o.x * W, o.y * H - h * 0.62, h * 0.34, s7OwnerDark(o.by));
   }
-  // Wer war wo auf den uebrigen Kacheln; Beantragtes hier nie (Mitglieder, Screenshots)
+  // Wer war wo auf den uebrigen Kacheln; Beantragtes ist oben schon gezeichnet
   s7DrawHistLayer(ctx, plan.cells, W, H, m, lw, s7PlanPos(plan, [day]), { claim: false });
   s7DrawAxes(ctx, plan, W, H);
   if (cap) {
     cap.textContent = plan.actual
       ? tr('Farben wie im Spiel: eigene Farbe = Ist-Stand, schwarz gestrichelt = nicht im Plan, rot gestrichelt = laut Plan da, fehlt aber, mit Namen = andere Allianz, weiß = Ziele dieses Tages · antippen zum Vergrößern')
       : tr('Eigene Farbe (wie im Spiel) = schon gehalten, weiß = Ziele dieses Tages · antippen zum Vergrößern');
+    if ((plan.actual || []).some((o) => o.state === 'claim')) cap.textContent += ' · ' + tr('gestrichelt mit „?“ = beantragt');
     cap.textContent += s7HistCap();
   }
 }

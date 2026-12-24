@@ -28,6 +28,15 @@ async function s7LoadStatus() {
   if (document.getElementById('page-s7')?.classList.contains('active')) s7RenderPage();
 }
 
+// Der S7-Scanner (eingebettet, /s7/scan) hat den Ist-Stand gespeichert: neu laden, damit alle Karten ihn zeigen
+window.addEventListener('message', (e) => {
+  if (e.origin !== window.location.origin || e.data?.type !== 'lwhub:s7-saved') return;
+  if (document.getElementById('s7scan-frame')?.contentWindow !== e.source) return;
+  // Der Scanner kann Haken im Plan gesetzt haben: Editor ohne eigene Aenderungen mit dem neuen Stand oeffnen
+  if (typeof s7Ed !== 'undefined' && s7Ed && !s7Ed.dirty) s7Ed = null;
+  s7LoadStatus();
+});
+
 // ── Darstellung eines Tages ──
 function s7FormatDate(iso) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));

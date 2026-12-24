@@ -591,12 +591,17 @@ function computeChanges() {
   const prevChecked = new Map(changes.map((c) => [c.key, c.checked]));
   const cur = new Map(currentOthers().map((o) => [o.t + o.a + ',' + o.b, o]));
   const haken = plannedLinked();
+  const own = tickedOwners();
+  const handovers = new Map((plan?.handovers || []).map((h) => [h.t + h.a + ',' + h.b, h.by]));
   changes = [];
   for (const tile of merged.tiles) {
     if (tile.owner.startsWith('?')) continue; // unbekannte Farbe: erst benennen
     const key = tile.t + tile.a + ',' + tile.b;
     const name = displayName(tile.owner);
     const old = cur.get(key);
+    // Abgehakt im Plan, laut Scan aber nicht mehr dort: geplante Abgabe anbieten (der Server hakt sie ab), sonst nur Hinweis
+    const gone = handovers.has(key) && tagKey(handovers.get(key)) !== tagKey(name) ? handovers.get(key) : '';
+    if (!gone && own.has(key) && tagKey(own.get(key)) !== tagKey(name)) continue;
     // eigene kommen aus den Haken; eine verbundene Allianz nur, wenn sie die Kachel dort schon abgehakt hat. Sonst
     // eintragen: der Server hakt sie in deren Plan ab, wenn sie bis heute geplant ist, sonst bleibt sie mit Namen stehen
     const ours = name && (isOwn(name) || tagKey(haken.get(key) || '') === tagKey(name));
@@ -607,8 +612,10 @@ function computeChanges() {
     } else if (old && (!old.claim || ours)) {
       kind = 'remove'; // frei oder unsere: fremder Eintrag ist veraltet (beantragt bleibt, das sieht man auf der Karte nicht)
     }
+    if (!kind && gone) kind = 'remove';
     if (!kind) continue;
-    const c = { key, t: tile.t, a: tile.a, b: tile.b, kind, from: old ? old.by + (old.claim ? ' (beantragt)' : '') : '', to: name, toBy: ours ? '' : name, sure: tile.sure };
+    const c = { key, t: tile.t, a: tile.a, b: tile.b, kind, from: old ? old.by + (old.claim ? ' (beantragt)' : '') : '', to: name, toBy: ours ? '' : name, sure: tile.sure, gone };
+    if (gone) c.from = `${gone} (Abgabe geplant)`;
     c.checked = prevChecked.has(key) ? prevChecked.get(key) : tile.sure;
     changes.push(c);
   }
@@ -720,11 +727,12 @@ function renderChanges() {
   const rows = changes.map((c, idx) => {
     const cls = c.kind === 'add' ? 's7s-add' : c.kind === 'remove' ? 's7s-del' : 's7s-chg';
     const after = c.kind === 'remove' ? (c.to ? `${c.to} (aus den Haken)` : 'frei') : c.to;
+    const tick = c.gone ? ` <span class="s7s-muted">Abgabe wird im Plan von ${esc(c.gone)} abgehakt</span>` : '';
     return `<tr>
       <td class="s7s-check"><input type="checkbox" data-change="${idx}"${c.checked ? ' checked' : ''} aria-label="übernehmen"></td>
       <td>${esc(tileName(c.t, c.a, c.b))}</td>
       <td>${esc(c.from || '—')}</td>
-      <td class="${cls}">${esc(after)}${c.sure ? '' : ' <span class="s7s-unsure">unsicher, bitte prüfen</span>'}</td>
+      <td class="${cls}">${esc(after)}${c.sure ? '' : ' <span class="s7s-unsure">unsicher, bitte prüfen</span>'}${tick}</td>
     </tr>`;
   }).join('');
   const checked = changes.filter((c) => c.checked).length;
@@ -737,13 +745,20 @@ function renderChanges() {
   renderOwnHints();
 }
 
-// Was wir bzw. die verbundenen Allianzen laut Haken halten, gegen den Scan (nur Hinweis, aendern im Plan)
-function renderOwnHints() {
+// Was wir bzw. die verbundenen Allianzen laut Haken halten: Schluessel → Name
+function tickedOwners() {
   const a = plan?.actual;
   const own = new Map();
   for (const t of a?.sh || []) own.set('s' + t[0] + ',' + t[1], displayName(alliance()));
   for (const t of a?.cities || []) own.set('c' + t[0] + ',' + t[1], displayName(alliance()));
   for (const o of a?.others || []) if (o.plan) own.set(o.t + o.a + ',' + o.b, o.by);
+  return own;
+}
+
+// Haken gegen den Scan (nur Hinweis, aendern im Plan)
+function renderOwnHints() {
+  const own = tickedOwners();
+  const offered = new Set(changes.filter((c) => c.gone).map((c) => c.key)); // stehen oben als Aenderung
   const hints = [];
   for (const tile of merged.tiles) {
     if (tile.owner.startsWith('?')) continue;
@@ -751,6 +766,7 @@ function renderOwnHints() {
     const name = displayName(tile.owner);
     const ours = name && isOwn(name); // verbundene Allianzen ohne Haken stehen oben als Aenderung
     const haken = own.get(key);
+    if (offered.has(key)) continue;
     if (haken && tagKey(haken) !== tagKey(name)) hints.push(`${tileName(tile.t, tile.a, tile.b)}: im Plan abgehakt für ${haken}, laut Scan ${name || 'frei'}`);
     else if (!haken && ours) hints.push(`${tileName(tile.t, tile.a, tile.b)}: laut Scan ${name}, im Plan nicht abgehakt`);
   }
@@ -779,6 +795,7 @@ async function loadPlan() {
 
 async function save() {
   const others = newOthers();
+  const gone = changes.filter((c) => c.checked && c.gone).map((c) => ({ t: c.t, a: c.a, b: c.b, by: c.gone }));
   const btn = $('btnSave');
   btn.disabled = true;
   const box = $('saveResult');
@@ -787,19 +804,27 @@ async function save() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...LwhubAccess.authHeaders() },
       // free (fuer uns freigegeben) unveraendert mitschicken, sonst ginge es beim Speichern verloren
-      body: JSON.stringify({ others, free: plan?.actual?.free || [], discord_id: discordId() }),
+      body: JSON.stringify({ others, gone, free: plan?.actual?.free || [], discord_id: discordId() }),
     });
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok || !data.ok) throw new Error(data.error || `HTTP ${resp.status}`);
-    const n = changes.filter((c) => c.checked).length;
+    // Karten und Plaene im LWHub neu laden (pages/s7.js), sonst zeigen sie bis zum Neuladen der Seite den alten Stand
+    if (window.self !== window.top) window.parent.postMessage({ type: 'lwhub:s7-saved' }, location.origin);
+    const sent = new Map(changes.filter((c) => c.checked).map((c) => [c.key, c]));
     await loadPlan();
     changes = [];
     computeChanges();
     renderAll();
-    box.className = 's7s-result ok';
+    // Haken im Plan gehen vor: eine Kachel, die dort noch als gehalten steht, behaelt ihren alten Besitzer
+    const own = tickedOwners();
+    const blocked = [...sent.values()].filter((c) => own.has(c.key) && tagKey(own.get(c.key)) !== tagKey(c.to));
+    const n = sent.size - blocked.length;
+    box.className = 's7s-result ' + (blocked.length ? 'err' : 'ok');
     const ticked = (data.ticked || []).map((x) => `${tileName(x.t, x.a, x.b)} bei ${x.by}`);
     box.textContent = `✓ ${n} Änderung${n === 1 ? '' : 'en'} gespeichert. Im LWHub unter S7 Plan → Ist-Stand rechnen Karte und Warnungen ab jetzt damit.`
-      + (ticked.length ? ` Im Plan abgehakt: ${ticked.join(', ')}.` : '');
+      + (ticked.length ? ` Im Plan abgehakt: ${ticked.join(', ')}.` : '')
+      + (data.released?.length ? ` Abgabe im Plan abgehakt: ${data.released.map((x) => `${tileName(x.t, x.a, x.b)} bei ${x.by}`).join(', ')}.` : '')
+      + (blocked.length ? ` ⚠ Nicht übernommen, weil im Plan noch abgehakt: ${blocked.map((c) => `${tileName(c.t, c.a, c.b)} (Plan: ${own.get(c.key)}, Scan: ${c.to || 'frei'})`).join(', ')}. Dort die Abgabe abhaken bzw. den Haken entfernen.` : '');
   } catch (err) {
     box.className = 's7s-result err';
     box.textContent = `Speichern fehlgeschlagen: ${err.message}`;

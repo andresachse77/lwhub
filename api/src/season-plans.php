@@ -999,7 +999,87 @@ function seasonTickPlanned(PDO $pdo, string $a, array $tiles, ?string $by): arra
 }
 
 /**
- * POST /s7-actual {others} – fremde Kacheln (R4/R5). Eigene (sh, cities) werden nicht mehr gespeichert, die kommen
+ * Geplante Abgaben bis heute, die noch nicht als abgegeben abgehakt sind, obwohl die Kachel laut Haken gehalten wird:
+ * [Schluessel 't' + 'a,b' => ['day' => Index, 'to' => Empfaenger]]. Je Kachel zaehlt die erste Abgabe nach der letzten Einnahme.
+ */
+function seasonOpenReleases(array $model, string $today): array {
+    $held = []; $open = [];
+    foreach ($model['days'] as $i => $d) {
+        if ((string)($d['date'] ?? '') > $today) break;
+        foreach (['s' => 'done', 'c' => 'done_cities'] as $t => $list) {
+            foreach ($d[$list] ?? [] as $x) { $k = "$t$x[0],$x[1]"; $held[$k] = true; unset($open[$k]); }
+        }
+        $gone = [];
+        foreach (['s' => 'released', 'c' => 'dropped'] as $t => $list) foreach ($d[$list] ?? [] as $x) $gone["$t$x[0],$x[1]"] = true;
+        $plan = [];
+        foreach ($d['release'] ?? [] as $r) $plan["s{$r['t'][0]},{$r['t'][1]}"] = $r['to'] ?? 'frei';
+        foreach ($d['drops'] ?? [] as $c) $plan["c$c[0],$c[1]"] = $d['drops_to']["$c[0],$c[1]"] ?? 'frei';
+        foreach ($plan as $k => $to) if (isset($held[$k]) && !isset($gone[$k])) $open[$k] ??= ['day' => $i, 'to' => $to];
+        foreach ($gone as $k => $_) unset($held[$k], $open[$k]);
+    }
+    return $open;
+}
+
+/** Hakt die Abgaben $tiles (Schluessel => egal) ab, ohne Speichern: [Modell, [Schluessel => Tag]]. */
+function seasonReleaseModel(array $model, array $tiles, string $today, int $now): array {
+    $out = [];
+    foreach (array_intersect_key(seasonOpenReleases($model, $today), $tiles) as $k => $o) {
+        $i = $o['day'];
+        $model['days'][$i][$k[0] === 's' ? 'released' : 'dropped'][] = array_map('intval', explode(',', substr($k, 1)));
+        $model['days'][$i]['gone_at'][$k] = $now; // Timer der Abklingzeit, wie beim Haken von Hand
+        $out[$k] = (string)$model['days'][$i]['date'];
+    }
+    return [$model, $out];
+}
+
+/** Gueltiger Plan der Allianz mit Modell oder null. */
+function seasonValidPlan(PDO $pdo, string $a): ?array {
+    foreach (seasonPlansForAlliance($pdo, $a) as $plan) if (($plan['variant'] ?? '') === '' && $plan['model']) return $plan;
+    return null;
+}
+
+/** Die eigene und die verbundenen Allianzen (klein). */
+function seasonSelfAndLinked(string $me): array {
+    return in_array($me, seasonLinkedAlliances(), true) ? seasonLinkedAlliances() : [$me];
+}
+
+/** Fuer den S7-Scanner: offene geplante Abgaben gehaltener Kacheln, auch der verbundenen Allianzen: [{t, a, b, by, to, date}]. */
+function seasonHandovers(PDO $pdo, string $alliance): array {
+    $today = seasonPlanToday();
+    $out = [];
+    foreach (seasonSelfAndLinked(strtolower($alliance)) as $a) {
+        $plan = seasonValidPlan($pdo, $a);
+        if ($plan === null) continue;
+        $held = [];
+        foreach (seasonDoneTiles($pdo, $a) as [$t, $x]) $held["$t$x[0],$x[1]"] = $x;
+        foreach (array_intersect_key(seasonOpenReleases($plan['model'], $today), $held) as $k => $o) {
+            $out[] = ['t' => $k[0], 'a' => $held[$k][0], 'b' => $held[$k][1], 'by' => seasonAllianceLabel($a), 'to' => $o['to'],
+                'date' => $plan['model']['days'][$o['day']]['date']];
+        }
+    }
+    return $out;
+}
+
+/** Geplante Abgaben $tiles im gueltigen Plan der Allianz abhaken (neue Planversion). Liefert [Schluessel => Tag]. */
+function seasonTickReleases(PDO $pdo, string $a, array $tiles, ?string $by): array {
+    $plan = seasonValidPlan($pdo, $a);
+    if ($plan === null) return [];
+    [$model, $out] = seasonReleaseModel($plan['model'], $tiles, seasonPlanToday(), time());
+    if (!$out) return [];
+    try {
+        $model = seasonCleanModel($model);
+    } catch (InvalidArgumentException) {
+        return [];
+    }
+    ensureSeasonPlanTable($pdo);
+    $pdo->prepare('INSERT INTO s7_plan_versions (alliance, plan_id, title, model, created_by) VALUES (?, ?, ?, ?, ?)')
+        ->execute([$a, $plan['id'], $plan['title'], json_encode($model, JSON_UNESCAPED_UNICODE), $by]);
+    return $out;
+}
+
+/**
+ * POST /s7-actual {others, gone?} – fremde Kacheln (R4/R5). gone (nur S7-Scanner) = [{t, a, b, by}]: haelt laut Scan nicht
+ * mehr die Allianz by; ist die Abgabe bis heute geplant, wird sie in deren Plan abgehakt, sonst passiert nichts. Eigene (sh, cities) werden nicht mehr gespeichert, die kommen
  * aus den Haken; ebenso nicht die Kacheln einer Allianz der Karte (kommen aus deren Haken).
  */
 function handleSeasonActualSave(PDO $pdo, string $alliance, array $body): never {
@@ -1011,6 +1091,20 @@ function handleSeasonActualSave(PDO $pdo, string $alliance, array $body): never 
     }
     $me = strtolower($alliance);
     $skip = strtolower(seasonAllianceLabel($me));
+    // Abgaben zuerst: danach gilt der alte Haken nicht mehr und der neue Besitzer wird unten uebernommen
+    $gone = [];
+    foreach (array_slice(array_values((array)($body['gone'] ?? [])), 0, 300) as $o) {
+        if (!is_array($o)) continue;
+        $gone[strtolower((string)($o['by'] ?? ''))][(($o['t'] ?? '') === 'c' ? 'c' : 's') . (int)($o['a'] ?? -1) . ',' . (int)($o['b'] ?? -1)] = true;
+    }
+    $released = [];
+    foreach ($gone ? seasonSelfAndLinked($me) : [] as $a) {
+        $label = seasonAllianceLabel($a);
+        foreach (seasonTickReleases($pdo, $a, $gone[strtolower($label)] ?? [], $by) as $k => $date) {
+            [$x, $y] = array_map('intval', explode(',', substr($k, 1)));
+            $released[] = ['by' => $label, 't' => $k[0], 'a' => $x, 'b' => $y, 'date' => $date];
+        }
+    }
     $mine = [];
     foreach (seasonDoneTiles($pdo, $me) as [$t, $tile]) $mine[$t . $tile[0] . ',' . $tile[1]] = true;
     // Verbundene Allianzen (Nxu1, Nxu2, 1DVA): was schon abgehakt ist, kommt aus den Haken und wird nicht gespeichert.
@@ -1041,7 +1135,7 @@ function handleSeasonActualSave(PDO $pdo, string $alliance, array $body): never 
     ensureSeasonActualTable($pdo);
     $pdo->prepare('INSERT INTO s7_actual_versions (alliance, state, created_by) VALUES (?, ?, ?)')
         ->execute([seasonOthersKey($me), json_encode(['sh' => [], 'cities' => [], 'others' => $others, 'free' => $state['free']]), $by]);
-    jsonOut(200, ['ok' => true, 'ticked' => $ticked]);
+    jsonOut(200, ['ok' => true, 'ticked' => $ticked, 'released' => $released]);
 }
 
 /** Fuer Mitglieder nur, was der Tag braucht (keine Warnungen, keine Rasterkoordinaten). */
@@ -1133,6 +1227,8 @@ function handleSeasonPlans(PDO $pdo, string $alliance): never {
     $unlock = [];
     for ($lv = 1; $lv <= 7; $lv++) if (($u = seasonCityUnlock($lv)) !== null) $unlock[$lv] = $u;
     jsonOut(200, ['ok' => true, 'today' => $today, 'full' => $caller['full'], 'plans' => $out, 'resi' => $resi, 'actual' => $actualOut,
+        // offene geplante Abgaben (S7-Scanner hakt sie ab, wenn die Karte einen anderen Besitzer zeigt)
+        'handovers' => $caller['full'] ? seasonHandovers($pdo, $alliance) : [],
         'city_unlock' => (object)$unlock, 'hold_max' => seasonMap()['hold_max'] ?? null,
         // Verlauf (wer war wo) und fuer uns freigegebene Kacheln: alle Karten, auch fuer Mitglieder (ohne Beantragtes)
         'history' => seasonHistory($pdo, $alliance), 'free' => $actual['free'] ?? [],

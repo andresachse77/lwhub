@@ -145,9 +145,9 @@ function s7EdBuild(model) {
   for (const d of model.days) {
     const warn = [];
     const before = { held: new Map(held), cities: new Map(cities) };
-    // wie seasonHoldCap im Server: 6 + 1 je Stadt, vor hold_max.until hoechstens hold_max.max
+    // wie seasonHoldCap im Server: vor hold_max.until fest hold_max.max (S7: 8), sonst 6 + 1 je Stadt
     const hm = s7Data?.hold_max;
-    const capOf = (n) => (hm && d.date < hm.until ? Math.min(6 + n, hm.max) : 6 + n);
+    const capOf = (n) => (hm && d.date < hm.until ? hm.max : 6 + n);
     const plan = s7EdDayOrder(d, held, cities, capOf);
     const quick = s7EdQuickSets(d); // erst einnehmen, dann gleich aufgeben
     const took = { s: new Set((d.done || []).map(s7EdKey)), c: new Set((d.done_cities || []).map(s7EdKey)) };

@@ -250,7 +250,7 @@
   "7": "2027-01-10 15:00"
  },
  "hold_max": {
-  "_info": "Hoechstens so viele Strongholds bis zu diesem Tag. S7: fest 8 je Allianz (im Spiel 17.12.2026: 8/8 bei 3 Staedten, 19.12.2026: 8/8 bei 5 Staedten; Guides: 8 Staedte, 8 Digging Strongholds). 6 + 1 je Stadt gilt nur darunter.",
+  "_info": "So viele Strongholds sind bis zu diesem Tag erlaubt, egal wie viele Staedte. S7: fest 8 je Allianz (im Spiel 17.12.2026: 8/8 bei 3 Staedten, 19.12.2026: 8/8 bei 5 Staedten; Guides: 8 Staedte, 8 Digging Strongholds). Laut Leitung (24.12.2026) auch mit nur einer Stadt 8.",
   "until": "9999-12-31",
   "max": 8
  },

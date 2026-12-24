@@ -22,7 +22,7 @@ declare(strict_types=1);
 
 const SEASON_PLAN_DIR = __DIR__ . '/../data/s7';
 const SEASON_PLAN_TZ = 'Europe/Berlin';
-const SEASON_BASE_HOLD = 6;   // Strongholds ohne Staedte (im Spiel geprueft: 6 + 1 je Stadt)
+const SEASON_BASE_HOLD = 6;   // Strongholds ohne Staedte, + 1 je Stadt; nur ohne feste Grenze (map.json hold_max)
 const SEASON_MAX_CITIES = 8;
 const SEASON_MAX_TAKES = 2; // hoechstens 2 Strongholds und 2 Staedte am Tag einnehmen (Spielregel)
 // Wieder einnehmen (Antwort des Spiel-Supports vom 23.12.2026): eine aufgegebene Stadt erst 120 Stunden nach dem Aufgeben
@@ -53,11 +53,11 @@ function seasonCityUnlock(int $level): ?string {
     return is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/', $v) ? $v : null;
 }
 
-/** Hoechstzahl Strongholds an einem Tag: 6 + 1 je Stadt, vor map.json hold_max.until hoechstens hold_max.max. */
+/** Hoechstzahl Strongholds an einem Tag: vor map.json hold_max.until fest hold_max.max (S7: 8, egal wie viele Staedte), sonst 6 + 1 je Stadt. */
 function seasonHoldCap(string $date, int $cities): int {
     $cap = SEASON_BASE_HOLD + $cities;
     $h = seasonMap()['hold_max'] ?? null;
-    if (is_array($h) && is_string($h['until'] ?? null) && $date < $h['until']) $cap = min($cap, (int)($h['max'] ?? $cap));
+    if (is_array($h) && is_string($h['until'] ?? null) && $date < $h['until']) $cap = (int)($h['max'] ?? $cap);
     return $cap;
 }
 

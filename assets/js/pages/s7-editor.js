@@ -414,8 +414,9 @@ function s7EdDrawMap() {
       if (takenToday.has(k) && !(quick.s.has(k) && goneNow.s.has(k))) {
         const back = quick.s.has(k) ? ' ↪' : '';
         const done = day.done.some((t) => s7EdKey(t) === k);
-        rect(x, y, w, h, done ? 'rgba(180,240,200,0.95)' : 'rgba(255,255,255,0.92)', done ? '#1b8a4f' : '#f0a500', lw * 2.2);
-        text((done ? `${nr} ✓` : String(nr)) + back, x, y, h * (back ? 0.55 : 0.7), done ? '#0d4d2b' : '#c62828');
+        // erledigt: haben wir schon, also eigene Farbe wie auf der Tageskarte
+        rect(x, y, w, h, done ? s7OwnColor() + 'e6' : 'rgba(255,255,255,0.92)', done ? s7OwnDark() : '#f0a500', lw * 2.2);
+        text((done ? `${nr} ✓` : String(nr)) + back, x, y, h * (back ? 0.55 : done ? 0.6 : 0.7), done ? '#222' : '#c62828');
       } else if (releasedToday.has(k)) {
         const gone = (day.released || []).some((t) => s7EdKey(t) === k);
         rect(x, y, w, h, 'rgba(200,200,200,0.85)', gone ? '#1b8a4f' : '#444', lw * 1.5, gone ? null : [lw * 3, lw * 2]);
@@ -433,9 +434,11 @@ function s7EdDrawMap() {
       const s = m.city * W;
       const no = built.cityNo.get(k);
       if (citiesToday.has(k) && !(quick.c.has(k) && goneNow.c.has(k))) {
-        rect(x, y, s, s, 'rgba(255,243,176,0.95)', '#e09a00', lw * 2.2);
-        text(quick.c.has(k) ? `${no} ↩` : String(no), x, y, s * (quick.c.has(k) ? 0.38 : 0.5), '#a05a00');
-        const shield = typeof s7CityShield === 'function' ? s7CityShield(c.level, day.date) : null;
+        const back = quick.c.has(k) ? ' ↩' : '';
+        const done = day.done_cities.some((t) => s7EdKey(t) === k);
+        rect(x, y, s, s, done ? s7OwnColor() + 'e6' : 'rgba(255,243,176,0.95)', done ? s7OwnDark() : '#e09a00', lw * 2.2);
+        text((done ? `${no}✓` : String(no)) + back, x, y, s * (back ? (done ? 0.32 : 0.38) : done ? 0.45 : 0.5), done ? '#222' : '#a05a00');
+        const shield = !done && typeof s7CityShield === 'function' ? s7CityShield(c.level, day.date) : null;
         if (shield) s7DrawShield(ctx, x, y, s, shield);
       } else if (dropsToday.has(k)) {
         rect(x, y, s, s, 'rgba(200,200,200,0.85)', '#444', lw * 1.5, [lw * 3, lw * 2]);

@@ -593,6 +593,8 @@ function computeChanges() {
   const haken = plannedLinked();
   const own = tickedOwners();
   const handovers = new Map((plan?.handovers || []).map((h) => [h.t + h.a + ',' + h.b, h.by]));
+  // Allianzen, deren Kacheln der Scan setzt (1DVA): Haken im Plan gelten dort nicht gegen den Scan
+  const scanOwned = new Set((plan?.scan_owners || []).map(tagKey));
   changes = [];
   for (const tile of merged.tiles) {
     if (tile.owner.startsWith('?')) continue; // unbekannte Farbe: erst benennen
@@ -600,11 +602,13 @@ function computeChanges() {
     const name = displayName(tile.owner);
     const old = cur.get(key);
     // Abgehakt im Plan, laut Scan aber nicht mehr dort: geplante Abgabe anbieten (der Server hakt sie ab), sonst nur Hinweis
-    const gone = handovers.has(key) && tagKey(handovers.get(key)) !== tagKey(name) ? handovers.get(key) : '';
+    const holder = own.get(key) || handovers.get(key) || '';
+    const planned = handovers.has(key);
+    const gone = holder && tagKey(holder) !== tagKey(name) && (planned || scanOwned.has(tagKey(holder))) ? holder : '';
     if (!gone && own.has(key) && tagKey(own.get(key)) !== tagKey(name)) continue;
     // eigene kommen aus den Haken; eine verbundene Allianz nur, wenn sie die Kachel dort schon abgehakt hat. Sonst
     // eintragen: der Server hakt sie in deren Plan ab, wenn sie bis heute geplant ist, sonst bleibt sie mit Namen stehen
-    const ours = name && (isOwn(name) || tagKey(haken.get(key) || '') === tagKey(name));
+    const ours = name && ((isOwn(name) && (!scanOwned.has(tagKey(name)) || tagKey(own.get(key) || '') === tagKey(name))) || tagKey(haken.get(key) || '') === tagKey(name));
     let kind = null;
     if (name && !ours) {
       if (!old) kind = 'add';
@@ -614,8 +618,8 @@ function computeChanges() {
     }
     if (!kind && gone) kind = 'remove';
     if (!kind) continue;
-    const c = { key, t: tile.t, a: tile.a, b: tile.b, kind, from: old ? old.by + (old.claim ? ' (beantragt)' : '') : '', to: name, toBy: ours ? '' : name, sure: tile.sure, gone };
-    if (gone) c.from = `${gone} (Abgabe geplant)`;
+    const c = { key, t: tile.t, a: tile.a, b: tile.b, kind, from: old ? old.by + (old.claim ? ' (beantragt)' : '') : '', to: name, toBy: ours ? '' : name, sure: tile.sure, gone, planned };
+    if (gone) c.from = planned ? `${gone} (Abgabe geplant)` : gone;
     c.checked = prevChecked.has(key) ? prevChecked.get(key) : tile.sure;
     changes.push(c);
   }
@@ -727,7 +731,7 @@ function renderChanges() {
   const rows = changes.map((c, idx) => {
     const cls = c.kind === 'add' ? 's7s-add' : c.kind === 'remove' ? 's7s-del' : 's7s-chg';
     const after = c.kind === 'remove' ? (c.to ? `${c.to} (aus den Haken)` : 'frei') : c.to;
-    const tick = c.gone ? ` <span class="s7s-muted">Abgabe wird im Plan von ${esc(c.gone)} abgehakt</span>` : '';
+    const tick = c.gone && c.planned ? ` <span class="s7s-muted">Abgabe wird im Plan von ${esc(c.gone)} abgehakt</span>` : '';
     return `<tr>
       <td class="s7s-check"><input type="checkbox" data-change="${idx}"${c.checked ? ' checked' : ''} aria-label="übernehmen"></td>
       <td>${esc(tileName(c.t, c.a, c.b))}</td>
@@ -740,7 +744,8 @@ function renderChanges() {
     (changes.length
       ? `<table class="s7s-table"><thead><tr><th></th><th>Kachel</th><th>bisher</th><th>laut Scan</th></tr></thead><tbody>${rows}</tbody></table>`
       : '<p class="s7s-muted">Keine Änderungen: der gespeicherte Ist-Stand passt zu allem, was der Scan gesehen hat.</p>');
-  $('btnSave').disabled = !checked;
+  // Ohne Aenderung hier kann der Scan trotzdem fuer 1DVA neu sein
+  $('btnSave').disabled = !checked && !(plan?.scan_sync && plan?.scan_owners?.length);
   $('btnSave').textContent = checked ? `✓ ${checked} Änderung${checked === 1 ? '' : 'en'} übernehmen` : '✓ Ist-Stand übernehmen';
   renderOwnHints();
 }
@@ -758,7 +763,7 @@ function tickedOwners() {
 // Haken gegen den Scan (nur Hinweis, aendern im Plan)
 function renderOwnHints() {
   const own = tickedOwners();
-  const offered = new Set(changes.filter((c) => c.gone).map((c) => c.key)); // stehen oben als Aenderung
+  const offered = new Set(changes.filter((c) => c.gone || isOwn(c.toBy)).map((c) => c.key)); // stehen oben als Aenderung
   const hints = [];
   for (const tile of merged.tiles) {
     if (tile.owner.startsWith('?')) continue;
@@ -796,6 +801,9 @@ async function loadPlan() {
 async function save() {
   const others = newOthers();
   const gone = changes.filter((c) => c.checked && c.gone).map((c) => ({ t: c.t, a: c.a, b: c.b, by: c.gone }));
+  // Gesehene Kacheln ohne abgewaehlte und unsichere: nur die traegt der Server auch bei 1DVA ein
+  const off = new Set(changes.filter((c) => !c.checked).map((c) => c.key));
+  const seen = merged.tiles.filter((t) => t.sure && !t.owner.startsWith('?')).map((t) => t.t + t.a + ',' + t.b).filter((k) => !off.has(k));
   const btn = $('btnSave');
   btn.disabled = true;
   const box = $('saveResult');
@@ -804,7 +812,7 @@ async function save() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...LwhubAccess.authHeaders() },
       // free (fuer uns freigegeben) unveraendert mitschicken, sonst ginge es beim Speichern verloren
-      body: JSON.stringify({ others, gone, free: plan?.actual?.free || [], discord_id: discordId() }),
+      body: JSON.stringify({ others, gone, scan: true, seen, free: plan?.actual?.free || [], discord_id: discordId() }),
     });
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok || !data.ok) throw new Error(data.error || `HTTP ${resp.status}`);
@@ -824,6 +832,7 @@ async function save() {
     box.textContent = `✓ ${n} Änderung${n === 1 ? '' : 'en'} gespeichert. Im LWHub unter S7 Plan → Ist-Stand rechnen Karte und Warnungen ab jetzt damit.`
       + (ticked.length ? ` Im Plan abgehakt: ${ticked.join(', ')}.` : '')
       + (data.released?.length ? ` Abgabe im Plan abgehakt: ${data.released.map((x) => `${tileName(x.t, x.a, x.b)} bei ${x.by}`).join(', ')}.` : '')
+      + (data.synced?.length ? ` Fremde Kacheln auch bei ${data.synced.join(', ')} eingetragen.` : '')
       + (blocked.length ? ` ⚠ Nicht übernommen, weil im Plan noch abgehakt: ${blocked.map((c) => `${tileName(c.t, c.a, c.b)} (Plan: ${own.get(c.key)}, Scan: ${c.to || 'frei'})`).join(', ')}. Dort die Abgabe abhaken bzw. den Haken entfernen.` : '');
   } catch (err) {
     box.className = 's7s-result err';

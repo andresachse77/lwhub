@@ -498,6 +498,7 @@ function seasonPlansForAlliance(PDO $pdo, string $alliance): array {
             is_array($d) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($d['date'] ?? ''))));
         usort($days, static fn($a, $b) => strcmp($a['date'], $b['date']));
         $p['days'] = $days;
+        if (($p['variant'] ?? '') === '' && $p['model']) $p['scan'] = seasonScanRow($pdo, $alliance); // Scan-Stand (nur map.json friends.scan)
         $out[] = $p;
     }
     return $out;
@@ -562,11 +563,112 @@ function seasonPlanOwned(array $plan, ?int $idx, string $today, bool $withTiles 
         foreach ($d['released'] ?? [] as $t) unset($sh[$key($t)]);
         foreach ($d['dropped'] ?? [] as $t) unset($cities[$key($t)]);
     }
+    if (!empty($plan['scan'])) {
+        $sh = []; $cities = [];
+        foreach (seasonScanHeld($plan['scan'], $model, $today) as $k => $t) { if ($k[0] === 's') $sh[$key($t)] = $t; else $cities[$key($t)] = $t; }
+    }
     $out = [];
     $tile = static fn(array $t) => $withTiles ? ['a' => $t[0], 'b' => $t[1]] : [];
     foreach ($sh as $k => $t) $out[] = ['t' => 's', 'nr' => $nrSh[$k] ?? 0, 'level' => seasonShLevel($t[0], $t[1])] + $tile($t) + seasonShPos($plan['crop'], $t[0], $t[1]);
     foreach ($cities as $k => $t) $out[] = ['t' => 'c', 'nr' => $nrCity[$k] ?? 0, 'level' => seasonCityLevel($t[0], $t[1])] + $tile($t) + seasonCityPos($plan['crop'], $t[0], $t[1]);
     return $out;
+}
+
+// ── Scan-Stand: Allianzen, deren Kacheln der S7-Scanner setzt (map.json friends.scan, z. B. 1dva) ──
+// Eigene Zeilen in s7_actual_versions (alliance = '*scan:<allianz>'): {others: [{t, a, b, by}] = was sie haelt,
+// ticked: ['s1,2', …] = Haken im Plan zu diesem Zeitpunkt}. Haken, die danach von Hand dazukommen oder wegfallen,
+// gelten weiter (seasonScanHeld). Ohne Zeile zaehlen nur die Haken.
+
+/** Allianzen (klein), bei denen der Scan vor den Haken geht. */
+function seasonScanAlliances(): array {
+    return array_values(array_map(static fn($a) => strtolower((string)$a), (array)(seasonMap()['friends']['scan'] ?? [])));
+}
+
+/** Neuester Scan-Stand der Allianz: ['others' => […], 'ticked' => […]] oder null. */
+function seasonScanRow(PDO $pdo, string $alliance): ?array {
+    $a = strtolower($alliance);
+    if (!in_array($a, seasonScanAlliances(), true)) return null;
+    try {
+        ensureSeasonActualTable($pdo);
+        $stmt = $pdo->prepare('SELECT state FROM s7_actual_versions WHERE alliance = ? ORDER BY id DESC LIMIT 1');
+        $stmt->execute(['*scan:' . $a]);
+        $row = $stmt->fetch();
+    } catch (\PDOException) {
+        return null;
+    }
+    $state = $row ? json_decode((string)$row['state'], true) : null;
+    return is_array($state) ? ['others' => (array)($state['others'] ?? []), 'ticked' => (array)($state['ticked'] ?? [])] : null;
+}
+
+/** Haken im Plan bis heute (eingenommen, abzueglich als abgegeben bestaetigt): [Schluessel => [a, b]]. */
+function seasonTickSet(array $model, string $today): array {
+    $out = [];
+    foreach ($model['days'] as $d) {
+        if ((string)($d['date'] ?? '') > $today) break;
+        foreach (['s' => 'done', 'c' => 'done_cities'] as $t => $list) foreach ($d[$list] ?? [] as $x) $out["$t$x[0],$x[1]"] = [(int)$x[0], (int)$x[1]];
+        foreach (['s' => 'released', 'c' => 'dropped'] as $t => $list) foreach ($d[$list] ?? [] as $x) unset($out["$t$x[0],$x[1]"]);
+    }
+    return $out;
+}
+
+/** Scan-Stand mit den seither geaenderten Haken: [Schluessel => [a, b]]. */
+function seasonScanHeld(array $scan, array $model, string $today): array {
+    $held = [];
+    foreach ($scan['others'] as $o) $held[$o['t'] . (int)$o['a'] . ',' . (int)$o['b']] = [(int)$o['a'], (int)$o['b']];
+    $before = array_flip($scan['ticked']);
+    $now = seasonTickSet($model, $today);
+    return array_diff_key($held, array_diff_key($before, $now)) + array_diff_key($now, $before);
+}
+
+/**
+ * Scan fuer eine Scan-Allianz uebernehmen: $gone weg, $added dazu ([Schluessel => egal]); im Plan bis heute Geplantes wird
+ * dabei abgehakt. $before = was sie vor diesem Speichern hielt. Liefert die abgehakten Einnahmen [Schluessel => Tag].
+ */
+function seasonScanSave(PDO $pdo, string $a, array $before, array $gone, array $added, ?string $by): array {
+    $held = array_diff_key($before, $gone) + $added;
+    if (!array_diff_key($held, $before) && !array_diff_key($before, $held)) return [];
+    $ticked = $added ? seasonTickPlanned($pdo, $a, $added, $by) : [];
+    $plan = seasonValidPlan($pdo, $a);
+    if ($plan === null) return $ticked;
+    $label = seasonAllianceLabel($a);
+    $others = [];
+    foreach (array_keys($held) as $k) {
+        [$x, $y] = array_map('intval', explode(',', substr($k, 1)));
+        $others[] = ['t' => $k[0], 'a' => $x, 'b' => $y, 'by' => $label];
+    }
+    ensureSeasonActualTable($pdo);
+    $pdo->prepare('INSERT INTO s7_actual_versions (alliance, state, created_by) VALUES (?, ?, ?)')
+        ->execute(['*scan:' . $a, json_encode(['others' => $others, 'ticked' => array_keys(seasonTickSet($plan['model'], seasonPlanToday()))]), $by]);
+    return $ticked;
+}
+
+/**
+ * Fremde Kacheln eines Scans von nxu1/nxu2 bei der Scan-Allianz $a eintragen: nur Kacheln, die der Scan gesehen hat ($seen).
+ * $owners = Besitzer dort [Schluessel => Name]. Beantragtes bleibt, solange die Kachel frei ist.
+ */
+function seasonScanSync(PDO $pdo, string $a, array $seen, array $owners, ?string $by): bool {
+    $row = seasonOthersLoad($pdo, $a);
+    $skip = strtolower(seasonAllianceLabel($a));
+    $out = [];
+    foreach ($row['others'] as $o) {
+        $k = $o['t'] . $o['a'] . ',' . $o['b'];
+        if (!isset($seen[$k]) || (!empty($o['claim']) && !isset($owners[$k]))) $out[$k] = $o;
+    }
+    foreach (array_intersect_key($owners, $seen) as $k => $name) {
+        if (strtolower($name) === $skip) continue;
+        [$x, $y] = array_map('intval', explode(',', substr($k, 1)));
+        $out[$k] = ['t' => $k[0], 'a' => $x, 'b' => $y, 'by' => $name];
+    }
+    $norm = static function (array $list): array {
+        $m = [];
+        foreach ($list as $o) $m[$o['t'] . $o['a'] . ',' . $o['b']] = strtolower($o['by']) . (empty($o['claim']) ? '' : '?');
+        ksort($m);
+        return $m;
+    };
+    if ($norm($out) === $norm($row['others'])) return false;
+    $pdo->prepare('INSERT INTO s7_actual_versions (alliance, state, created_by) VALUES (?, ?, ?)')
+        ->execute([$a, json_encode(['sh' => [], 'cities' => [], 'others' => array_values($out), 'free' => $row['free']]), $by]);
+    return true;
 }
 
 // ── Ist-Stand ──
@@ -798,6 +900,7 @@ function seasonHistory(PDO $pdo, string $alliance): array {
     };
     $keys = [seasonOthersKey($me)];
     if ($keys[0] === SEASON_SHARED_KEY) $keys = [...$keys, ...seasonMapAlliances()]; // fruehere Zeilen je Allianz
+    if (in_array($me, seasonLinkedAlliances(), true)) foreach (seasonScanAlliances() as $a) $keys[] = '*scan:' . $a;
     try {
         ensureSeasonActualTable($pdo);
         $stmt = $pdo->prepare('SELECT alliance, state, created_at FROM s7_actual_versions WHERE alliance IN ('
@@ -1079,7 +1182,9 @@ function seasonTickReleases(PDO $pdo, string $a, array $tiles, ?string $by): arr
 
 /**
  * POST /s7-actual {others, gone?} – fremde Kacheln (R4/R5). gone (nur S7-Scanner) = [{t, a, b, by}]: haelt laut Scan nicht
- * mehr die Allianz by; ist die Abgabe bis heute geplant, wird sie in deren Plan abgehakt, sonst passiert nichts. Eigene (sh, cities) werden nicht mehr gespeichert, die kommen
+ * mehr die Allianz by; ist die Abgabe bis heute geplant, wird sie in deren Plan abgehakt, sonst passiert nichts.
+ * scan: true + seen: ['s1,2', …] (S7-Scanner, gesehene Kacheln ohne abgewaehlte): Kacheln der Scan-Allianzen (1DVA) gelten
+ * dann wie gescannt, und bei einem Scan von nxu1/nxu2 kommen die fremden Kacheln auch in deren Ist-Stand. Eigene (sh, cities) werden nicht mehr gespeichert, die kommen
  * aus den Haken; ebenso nicht die Kacheln einer Allianz der Karte (kommen aus deren Haken).
  */
 function handleSeasonActualSave(PDO $pdo, string $alliance, array $body): never {
@@ -1097,12 +1202,33 @@ function handleSeasonActualSave(PDO $pdo, string $alliance, array $body): never 
         if (!is_array($o)) continue;
         $gone[strtolower((string)($o['by'] ?? ''))][(($o['t'] ?? '') === 'c' ? 'c' : 's') . (int)($o['a'] ?? -1) . ',' . (int)($o['b'] ?? -1)] = true;
     }
+    $scan = !empty($body['scan']);
+    $scanBefore = []; // was die Scan-Allianzen vor diesem Speichern hielten
+    if ($scan) foreach (array_intersect(seasonScanAlliances(), seasonSelfAndLinked($me)) as $a) {
+        $scanBefore[$a] = [];
+        foreach (seasonDoneTiles($pdo, $a) as [$t, $x]) $scanBefore[$a]["$t$x[0],$x[1]"] = true;
+    }
     $released = [];
     foreach ($gone ? seasonSelfAndLinked($me) : [] as $a) {
         $label = seasonAllianceLabel($a);
         foreach (seasonTickReleases($pdo, $a, $gone[strtolower($label)] ?? [], $by) as $k => $date) {
             [$x, $y] = array_map('intval', explode(',', substr($k, 1)));
             $released[] = ['by' => $label, 't' => $k[0], 'a' => $x, 'b' => $y, 'date' => $date];
+        }
+    }
+    $ticked = [];
+    foreach ($scanBefore as $a => $before) {
+        $label = seasonAllianceLabel($a);
+        $taken = []; // laut Haken einer anderen Allianz: geht vor
+        foreach (seasonSelfAndLinked($me) as $x) if ($x !== $a) foreach (seasonDoneTiles($pdo, $x) as [$t, $y]) $taken["$t$y[0],$y[1]"] = true;
+        $added = [];
+        foreach ($state['others'] as $o) {
+            $k = $o['t'] . $o['a'] . ',' . $o['b'];
+            if (strtolower($o['by']) === strtolower($label) && empty($o['claim']) && !isset($taken[$k])) $added[$k] = true;
+        }
+        foreach (seasonScanSave($pdo, $a, $before, $gone[strtolower($label)] ?? [], $added, $by) as $k => $date) {
+            [$x, $y] = array_map('intval', explode(',', substr($k, 1)));
+            $ticked[] = ['by' => $label, 't' => $k[0], 'a' => $x, 'b' => $y, 'date' => $date];
         }
     }
     $mine = [];
@@ -1125,7 +1251,6 @@ function handleSeasonActualSave(PDO $pdo, string $alliance, array $body): never 
         if ($a !== null) $toTick[$a][$k] = $o;
         $others[] = $o;
     }
-    $ticked = [];
     foreach ($toTick as $a => $tiles) {
         foreach (seasonTickPlanned($pdo, $a, $tiles, $by) as $k => $date) {
             $ticked[] = ['by' => seasonAllianceLabel($a), 't' => $tiles[$k]['t'], 'a' => $tiles[$k]['a'], 'b' => $tiles[$k]['b'], 'date' => $date];
@@ -1135,7 +1260,14 @@ function handleSeasonActualSave(PDO $pdo, string $alliance, array $body): never 
     ensureSeasonActualTable($pdo);
     $pdo->prepare('INSERT INTO s7_actual_versions (alliance, state, created_by) VALUES (?, ?, ?)')
         ->execute([seasonOthersKey($me), json_encode(['sh' => [], 'cities' => [], 'others' => $others, 'free' => $state['free']]), $by]);
-    jsonOut(200, ['ok' => true, 'ticked' => $ticked, 'released' => $released]);
+    $synced = [];
+    if ($scan && in_array($me, seasonMapAlliances(), true)) {
+        $seen = array_flip(array_filter(array_slice((array)($body['seen'] ?? []), 0, 400), static fn($k) => is_string($k) && preg_match('/^[sc]\d{1,2},\d{1,2}$/', $k)));
+        $owners = [];
+        foreach ($others as $o) if (empty($o['claim'])) $owners[$o['t'] . $o['a'] . ',' . $o['b']] = $o['by'];
+        foreach (array_keys($scanBefore) as $a) if ($seen && seasonScanSync($pdo, $a, $seen, $owners, $by)) $synced[] = seasonAllianceLabel($a);
+    }
+    jsonOut(200, ['ok' => true, 'ticked' => $ticked, 'released' => $released, 'synced' => $synced]);
 }
 
 /** Fuer Mitglieder nur, was der Tag braucht (keine Warnungen, keine Rasterkoordinaten). */
@@ -1229,6 +1361,9 @@ function handleSeasonPlans(PDO $pdo, string $alliance): never {
     jsonOut(200, ['ok' => true, 'today' => $today, 'full' => $caller['full'], 'plans' => $out, 'resi' => $resi, 'actual' => $actualOut,
         // offene geplante Abgaben (S7-Scanner hakt sie ab, wenn die Karte einen anderen Besitzer zeigt)
         'handovers' => $caller['full'] ? seasonHandovers($pdo, $alliance) : [],
+        // Allianzen, deren Kacheln der Scan setzt (1DVA), und ob dieser Scan auch deren fremde Kacheln mit eintraegt
+        'scan_owners' => array_map('seasonAllianceLabel', array_values(array_intersect(seasonScanAlliances(), seasonSelfAndLinked(strtolower($alliance))))),
+        'scan_sync' => in_array(strtolower($alliance), seasonMapAlliances(), true),
         'city_unlock' => (object)$unlock, 'hold_max' => seasonMap()['hold_max'] ?? null,
         // Verlauf (wer war wo) und fuer uns freigegebene Kacheln: alle Karten, auch fuer Mitglieder (ohne Beantragtes)
         'history' => seasonHistory($pdo, $alliance), 'free' => $actual['free'] ?? [],

@@ -185,10 +185,13 @@ nav {
 .page { display: none; padding: 1.25rem 1.5rem; max-width: 1400px; margin: 0 auto; }
 .page.active { display: block; }
 /* Scanner: volle Breite, iframe fuellt den Bildschirm unter der Navigation */
-#page-sc { max-width: none; padding: 0; }
+#page-sc, #page-s7s { max-width: none; padding: 0; }
 .scanner-frame-bar { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; padding: 6px 16px; font-size: 12px; color: var(--muted, #8b949e); }
 .scanner-frame-bar a { color: inherit; }
 #scanner-frame, #s7scan-frame { display: block; width: 100%; height: calc(100vh - 56px); border: 0; }
+.s7scan-bar { display: flex; align-items: center; height: 56px; padding: 0 12px; }
+.s7scan-bar .flt { min-height: 48px; }
+#s7scan-frame { height: calc(100vh - 112px); }
 .au-frame { display: block; width: 100%; height: calc(100vh - 56px - 56px); border: 0; } /* Auswertungen: Trend, Server-Events */
 
 /* ── STAT CARDS ── */

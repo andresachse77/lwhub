@@ -13,17 +13,26 @@ function s7HasPlan() {
 }
 
 // Nach der Anmeldung (start.js): Plaene holen, Reiter und Karte ein-/ausblenden
+// Beim Neuladen bleibt der bisherige Stand der Allianz stehen, bis der neue da ist (und wenn er nicht kommt): sonst
+// fehlte der Reiter waehrenddessen, bzw. nach einem Netzfehler bis zum Neuladen der ganzen Seite.
+let s7DataFor = null; // fuer wen s7Data gilt (Allianz, Konto, Charakter, Rang)
+let s7LoadNr = 0;
 async function s7LoadStatus() {
-  s7Data = null;
+  const nr = ++s7LoadNr;
+  const alliance = getEffectiveAllianceForApi();
+  const who = [alliance, authMember?.discord_id, authMember?.name || authMember?.member_name, authMember?.rank].join('|');
+  if (s7DataFor !== who) s7Data = null; // anderer Charakter oder abgemeldet
   try {
-    const alliance = getEffectiveAllianceForApi();
     const params = new URLSearchParams();
     if (alliance) params.set('alliance', alliance);
     if (authMember?.discord_id) params.set('discord_id', authMember.discord_id);
     const data = await fetchJson('/s7-plan?' + params.toString());
-    if (data?.ok) s7Data = data;
+    if (nr !== s7LoadNr) return; // inzwischen neuer angefragt
+    if (data?.ok) { s7Data = data; s7DataFor = who; }
   } catch (_) { /* kein Plan oder kein Zugriff: Reiter bleibt aus */ }
+  if (nr !== s7LoadNr) return;
   setTabVisible('tab-s7', s7HasPlan());
+  updateNavCompact(); // im Ausklappmenue stehen nur ausgeblendete Reiter: neu rechnen, sonst fehlt S7 Plan dort
   s7RenderMeCard();
   if (document.getElementById('page-s7')?.classList.contains('active')) s7RenderPage();
 }
@@ -67,13 +76,14 @@ function s7HandoverTag(tile, to, kind) {
 
 // planId: R4/R5 koennen heute Einnahmen per Tipp bestaetigen (s7QuickDone in pages/s7-editor.js)
 function s7Chips(day, planId) {
-  const chips = [];
+  const chips = []; // [Nummer in der sinnvollen Reihenfolge des Tages (Server, seasonDayOrder), HTML]
+  const put = (x, html) => chips.push([x?.seq ?? 99, html]);
   const quick = planId && s7Data?.full && typeof window.s7QuickDone === 'function' && day.date <= s7Data.today;
   const doneTag = (x) => x.done ? ` <span class="s7-done-tag">✓ ${escHtml(tr('erledigt'))}</span>` : '';
   const doneBtn = (kind, x) => quick ? ` <button type="button" class="s7-done-btn" title="${escHtml(x.done ? tr('Doch nicht erledigt') : tr('Als erledigt bestätigen'))}"
       data-action="s7QuickDone" data-args="${lwArgs(planId, day.date, kind, x.nr)}">${x.done ? '↺' : '✓'}</button>` : '';
   for (const c of day.cities || []) {
-    chips.push(`<span class="s7-chip s7-chip-city${c.done ? ' s7-chip-done' : ''}">🏙 ${escHtml(tr('Stadt'))} ${escHtml(c.nr)} · Lv.${escHtml(c.level)}${s7XyTag(c)}${doneTag(c)}${doneBtn('cities', c)}</span>`);
+    put(c, `<span class="s7-chip s7-chip-city${c.done ? ' s7-chip-done' : ''}">🏙 ${escHtml(tr('Stadt'))} ${escHtml(c.nr)} · Lv.${escHtml(c.level)}${s7XyTag(c)}${doneTag(c)}${doneBtn('cities', c)}</span>`);
   }
   for (const s of day.strongholds || []) {
     // L2+ (im JSON needs_zpa_clear): zpa raeumt nur, was sie selbst belegt – Hilfe holen wir uns selbst
@@ -81,7 +91,7 @@ function s7Chips(day, planId) {
     const st = s.done ? null : s7LevelState(s.level, day.date);
     const cls = s.done ? ' s7-chip-done' : st ? ' s7-res-' + st.state : '';
     const tag = st ? ` <span class="s7-res-tag">${escHtml(st.text)}</span>` : '';
-    chips.push(`<span class="s7-chip s7-chip-sh${cls}">🏯 Stronghold ${escHtml(s.nr)} · L${escHtml(s.level)}${s7XyTag(s)}${s.done ? '' : help}${tag}${doneTag(s)}${doneBtn('takes', s)}</span>`);
+    put(s, `<span class="s7-chip s7-chip-sh${cls}">🏯 Stronghold ${escHtml(s.nr)} · L${escHtml(s.level)}${s7XyTag(s)}${s.done ? '' : help}${tag}${doneTag(s)}${doneBtn('takes', s)}</span>`);
   }
   // Abgaben: R4/R5 bestaetigen mit „✓ abgegeben“, dann ist die Kachel sofort frei (sonst erst mit dem naechsten Tag)
   const goneTag = (x) => x.done ? ` <span class="s7-done-tag">✓ ${escHtml(tr('abgegeben'))}</span>` : '';
@@ -90,18 +100,18 @@ function s7Chips(day, planId) {
   const rel = (x) => x.quick ? tr('gleich wieder abgeben') : tr('abgeben');
   for (const r of day.release || []) {
     const to = String(r.to || '').toLowerCase() === 'frei' ? tr('freigeben') : `${tr('an')} ${escHtml(r.to)}`;
-    chips.push(`<span class="s7-chip s7-chip-release${r.done ? ' s7-chip-done' : ''}">↪ ${escHtml(rel(r))}: Stronghold ${escHtml(r.nr)} ${to}${goneTag(r)}${r.done ? s7HandoverTag(r.tile, r.to, 's') : ''}${goneBtn('release', r)}</span>`);
+    put(r, `<span class="s7-chip s7-chip-release${r.done ? ' s7-chip-done' : ''}">↪ ${escHtml(rel(r))}: Stronghold ${escHtml(r.nr)} ${to}${goneTag(r)}${r.done ? s7HandoverTag(r.tile, r.to, 's') : ''}${goneBtn('release', r)}</span>`);
   }
   const drops = day.cities_return_items || (day.cities_return || []).map((nr) => ({ nr }));
   const dropTo = (c) => c.to && String(c.to).toLowerCase() !== 'frei' ? ` ${escHtml(tr('an'))} ${escHtml(c.to)}` : '';
   if (drops.length && quick) {
-    for (const c of drops) chips.push(`<span class="s7-chip s7-chip-release${c.done ? ' s7-chip-done' : ''}">↩ ${escHtml(c.quick ? tr('Stadt gleich wieder abgeben') : tr('Stadt zurückgeben'))}: ${escHtml(c.nr)}${dropTo(c)}${goneTag(c)}${c.done ? s7HandoverTag(c.tile, c.to, 'c') : ''}${goneBtn('drops', c)}</span>`);
+    for (const c of drops) put(c, `<span class="s7-chip s7-chip-release${c.done ? ' s7-chip-done' : ''}">↩ ${escHtml(c.quick ? tr('Stadt gleich wieder abgeben') : tr('Stadt zurückgeben'))}: ${escHtml(c.nr)}${dropTo(c)}${goneTag(c)}${c.done ? s7HandoverTag(c.tile, c.to, 'c') : ''}${goneBtn('drops', c)}</span>`);
   } else if (drops.length) {
     for (const [list, label] of [[drops.filter((c) => !c.quick), tr('Städte zurückgeben')], [drops.filter((c) => c.quick), tr('Stadt gleich wieder abgeben')]]) {
-      if (list.length) chips.push(`<span class="s7-chip s7-chip-release">↩ ${escHtml(label)}: ${list.map((c) => escHtml(c.nr) + dropTo(c)).join(' + ')}</span>`);
+      if (list.length) put(list[0], `<span class="s7-chip s7-chip-release">↩ ${escHtml(label)}: ${list.map((c) => escHtml(c.nr) + dropTo(c)).join(' + ')}</span>`);
     }
   }
-  return chips.join('');
+  return chips.sort((x, y) => x[0] - y[0]).map((x) => x[1]).join('');
 }
 
 // ── Resi (Fluchresistenz): machbar, wenn der beste eingetragene Spieler der Allianz die Stufe erreicht ──

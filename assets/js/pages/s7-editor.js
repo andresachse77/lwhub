@@ -89,6 +89,54 @@ function s7EdLabel(iso) {
   return wd + ' ' + d.getUTCDate() + '.' + (d.getUTCMonth() + 1) + '.';
 }
 
+// Sinnvolle Reihenfolge des Tages, wie seasonDayOrder (PHP): Schritte '+s1,2' einnehmen, '-s1,2' abgeben, ebenso mit c.
+// ok = alles geht in dieser Reihenfolge, seq = Map Schritt → Nummer, reach = Einnahmen, die irgendwann angrenzen.
+function s7EdDayOrder(d, held0, cities0, capOf) {
+  const tiles = new Map(); const done = [];
+  const add = (pre, list, doneList) => {
+    const ok = new Set((doneList || []).map(s7EdKey));
+    for (const t of list || []) { const op = pre + s7EdKey(t); if (!tiles.has(op) && ok.has(s7EdKey(t))) done.push(op); tiles.set(op, t); }
+  };
+  add('+c', d.cities, d.done_cities);
+  add('+s', d.takes, d.done);
+  add('-s', d.release.map((r) => r.t), d.released);
+  add('-c', d.drops, d.dropped);
+  const start = !held0.size && !cities0.size; // Einstieg: L1 am Rand
+  const apply = (op, h, c) => { const m = op[1] === 's' ? h : c; if (op[0] === '+') m.set(op.slice(2), tiles.get(op)); else m.delete(op.slice(2)); };
+  const held = new Map(held0); const cities = new Map(cities0);
+  for (const op of done) apply(op, held, cities);
+  const adjacent = (op, h, c) => {
+    const t = tiles.get(op);
+    if (op[1] === 'c') return s7EdCitySh(t).some((x) => h.has(s7EdKey(x)));
+    return (start && s7EdShLevel(t[0], t[1]) === 1)
+      || [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => h.has(s7EdKey([t[0] + dx, t[1] + dy])))
+      || [[0, 0], [1, 0], [0, 1], [1, 1]].some(([dx, dy]) => c.has(s7EdKey([t[0] + dx, t[1] + dy])));
+  };
+  const reach = new Set(); const seen = new Set();
+  const search = (open, h, c) => {
+    if (!open.length) return [];
+    const id = open.join('|');
+    if (seen.has(id) || seen.size > 3000) return null;
+    seen.add(id);
+    for (const op of open) if (op[0] === '+' && adjacent(op, h, c)) reach.add(op);
+    for (const op of open) {
+      if (op[0] === '+') {
+        const have = (op[1] === 's' ? h : c).has(op.slice(2));
+        const room = op[1] === 's' ? h.size < capOf(c.size) : c.size < 8;
+        if (!have && !(room && adjacent(op, h, c))) continue;
+      } else if (open.includes('+' + op.slice(1))) continue; // gleich wieder abgeben: erst einnehmen
+      const h2 = new Map(h); const c2 = new Map(c);
+      apply(op, h2, c2);
+      const tail = search(open.filter((x) => x !== op), h2, c2);
+      if (tail) return [op, ...tail];
+    }
+    return null;
+  };
+  const open = [...tiles.keys()].filter((op) => !done.includes(op));
+  const order = search(open, held, cities);
+  return { ok: !!order, seq: new Map([...done, ...(order || open)].map((op, n) => [op, n])), reach };
+}
+
 // Wie seasonBuildDays (PHP): je Tag Bestand nach dem Tag, Nummern, Warnungen
 function s7EdBuild(model) {
   const order = new Map(); const cityNo = new Map();
@@ -97,6 +145,10 @@ function s7EdBuild(model) {
   for (const d of model.days) {
     const warn = [];
     const before = { held: new Map(held), cities: new Map(cities) };
+    // wie seasonHoldCap im Server: 6 + 1 je Stadt, vor hold_max.until hoechstens hold_max.max
+    const hm = s7Data?.hold_max;
+    const capOf = (n) => (hm && d.date < hm.until ? Math.min(6 + n, hm.max) : 6 + n);
+    const plan = s7EdDayOrder(d, held, cities, capOf);
     const quick = s7EdQuickSets(d); // erst einnehmen, dann gleich aufgeben
     const took = { s: new Set((d.done || []).map(s7EdKey)), c: new Set((d.done_cities || []).map(s7EdKey)) };
     for (const r of d.release) {
@@ -112,16 +164,14 @@ function s7EdBuild(model) {
     const citiesBase = cities.size;
     for (const c of d.cities) {
       const isQuick = quick.c.has(s7EdKey(c));
-      if (!(isQuick && took.c.has(s7EdKey(c))) && !s7EdCitySh(c).some((s) => held.has(s7EdKey(s)))) warn.push(trf('Stadt {n} grenzt an keinen eigenen Stronghold', { n: cityNo.get(s7EdKey(c)) || cityNo.size + 1 }));
+      if (!plan.ok && !took.c.has(s7EdKey(c)) && !plan.reach.has('+c' + s7EdKey(c))) warn.push(trf('Stadt {n} grenzt an keinen eigenen Stronghold', { n: cityNo.get(s7EdKey(c)) || cityNo.size + 1 }));
       if (!cityNo.has(s7EdKey(c))) cityNo.set(s7EdKey(c), cityNo.size + 1);
       if (!isQuick) { cities.set(s7EdKey(c), c); continue; }
       if (cities.has(s7EdKey(c))) { warn.push(trf('Stadt {n} wird schon gehalten', { n: cityNo.get(s7EdKey(c)) })); cities.delete(s7EdKey(c)); }
-      else if (citiesBase + 1 > 8 && !took.c.has(s7EdKey(c))) warn.push(trf('Kein Platz, um Stadt {n} kurz zu halten: {a} von {b}', { n: cityNo.get(s7EdKey(c)), a: citiesBase + 1, b: 8 }));
+      else if (!plan.ok && citiesBase + 1 > 8 && !took.c.has(s7EdKey(c))) warn.push(trf('Kein Platz, um Stadt {n} kurz zu halten: {a} von {b}', { n: cityNo.get(s7EdKey(c)), a: citiesBase + 1, b: 8 }));
     }
     if (cities.size > 8) warn.push(tr('Mehr als 8 Städte'));
-    // wie seasonHoldCap im Server: 6 + 1 je Stadt, vor hold_max.until hoechstens hold_max.max
-    const hm = s7Data?.hold_max;
-    const cap = hm && d.date < hm.until ? Math.min(6 + cities.size, hm.max) : 6 + cities.size;
+    const cap = capOf(cities.size);
     const start = !held.size && !cities.size; // Einstieg: L1 am Rand
     const adjacent = (t) => (start && s7EdShLevel(t[0], t[1]) === 1)
       || [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => held.has(s7EdKey([t[0] + dx, t[1] + dy])))
@@ -149,17 +199,18 @@ function s7EdBuild(model) {
       open = open.filter((t) => !held.has(s7EdKey(t)));
     }
     for (const t of open) {
-      warn.push(trf('Stronghold {n} grenzt nicht an eigenes Gebiet', { n: order.get(s7EdKey(t)) }));
+      // abgehakt oder in passender Reihenfolge (z. B. vor einer Abgabe) angrenzend: kein Grund zu warnen
+      if (!plan.ok && !took.s.has(s7EdKey(t)) && !plan.reach.has('+s' + s7EdKey(t))) warn.push(trf('Stronghold {n} grenzt nicht an eigenes Gebiet', { n: order.get(s7EdKey(t)) }));
       held.set(s7EdKey(t), t);
     }
     tryQuick();
     for (const k of quick.s) {
-      if (took.s.has(k)) continue;
-      if (!quickOk.has(k)) warn.push(trf('Stronghold {n} grenzt nicht an eigenes Gebiet', { n: order.get(k) }));
+      if (plan.ok || took.s.has(k)) continue;
+      if (!quickOk.has(k) && !plan.reach.has('+s' + k)) warn.push(trf('Stronghold {n} grenzt nicht an eigenes Gebiet', { n: order.get(k) }));
       else if (quickOk.get(k) > cap) warn.push(trf('Kein Platz, um Stronghold {n} kurz zu halten: {a} von {b}', { n: order.get(k), a: quickOk.get(k), b: cap }));
     }
     if (held.size > cap) warn.push(trf('Zu viele Strongholds: {a} von {b}', { a: held.size, b: cap }));
-    out.push({ before, held: new Map(held), cities: new Map(cities), cap, warnings: [...new Set(warn)] });
+    out.push({ before, held: new Map(held), cities: new Map(cities), cap, seq: plan.seq, warnings: [...new Set(warn)] });
   }
   return { days: out, order, cityNo };
 }
@@ -233,6 +284,8 @@ function s7EdRender() {
     const b = built.days[i];
     const quick = s7EdQuickSets(d);
     const again = (on) => on ? escHtml(tr('gleich wieder')) + ' ' : '';
+    const ops = [...d.cities.map((c) => '+c' + s7EdKey(c)), ...d.takes.map((t) => '+s' + s7EdKey(t)),
+      ...d.release.map((r) => '-s' + s7EdKey(r.t)), ...d.drops.map((c) => '-c' + s7EdKey(c))];
     const chips = [
       ...d.cities.map((c, k) => chip(i, 'cities', k, `🏙 ${escHtml(tr('Stadt'))} ${cityOf(c)} · Lv.${s7EdCityLevel(c[0], c[1])}`, 's7-chip-city')),
       ...d.takes.map((t, k) => {
@@ -247,7 +300,7 @@ function s7EdRender() {
           ↩ ${escHtml(tr('Stadt'))} ${cityOf(c)} ${again(quick.c.has(s7EdKey(c)))}${escHtml(tr('zurück'))} ${escHtml(tr('an'))}
           <input class="s7-ed-to" list="s7-ed-to-list" value="${escHtml(d.drops_to?.[s7EdKey(c)] || 'frei')}" data-on-change="s7EdSetDropTo" data-args-change="${lwArgs(i, k, LW_VALUE)}" data-stop="click">${goneBits(i, 'drops', k, c, d.drops_to?.[s7EdKey(c)] || 'frei', 'c')}
           <button type="button" class="s7-ed-x" data-action="s7EdRemove" data-args="${lwArgs(i, 'drops', k)}" data-stop="click">✕</button></span>`),
-    ].join('');
+    ].map((html, n) => ({ html, seq: b.seq.get(ops[n]) ?? 99 })).sort((x, y) => x.seq - y.seq).map((x) => x.html).join(''); // in der Reihenfolge, in der es geht
     const warn = b.warnings.length ? `<div class="s7-ed-warn">⚠ ${b.warnings.map(escHtml).join(' · ')}</div>` : '';
     return `<li class="s7-day s7-ed-day${i === s7Ed.active ? ' is-active' : ''}${d.date === s7Data.today ? ' is-today' : ''}${pastClosed(d, i) ? ' s7-past-hidden' : ''}"
         data-action="s7EdSelectDay" data-args="${lwArgs(i)}"

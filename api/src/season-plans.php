@@ -207,6 +207,65 @@ function seasonCleanModel(mixed $model): array {
 }
 
 /**
+ * Sinnvolle Reihenfolge fuer alles, was an dem Tag ansteht (z. B. Stadt einnehmen, bevor der Stronghold daneben abgegeben
+ * wird). Abgehaktes ist schon passiert und steht vorn. $held/$cities = Bestand zu Tagesbeginn, $capOf(Staedte) = Platz.
+ * Schritte: '+s1,2' einnehmen, '-s1,2' abgeben, ebenso mit c. Liefert ok (alles geht in dieser Reihenfolge), seq
+ * [Schritt => Nummer] und reach (Einnahmen, die irgendwann angrenzen). Gleich: s7EdDayOrder in pages/s7-editor.js.
+ */
+function seasonDayOrder(array $d, array $held, array $cities, callable $capOf): array {
+    $key = static fn(array $t) => $t[0] . ',' . $t[1];
+    $tiles = []; $done = [];
+    $add = static function (string $pre, array $list, array $doneList) use (&$tiles, &$done, $key): void {
+        $ok = array_map($key, $doneList);
+        foreach ($list as $t) { $k = $pre . $key($t); $tiles[$k] = $t; if (in_array($key($t), $ok, true)) $done[$k] = true; }
+    };
+    $add('+c', $d['cities'] ?? [], $d['done_cities'] ?? []);
+    $add('+s', $d['takes'] ?? [], $d['done'] ?? []);
+    $add('-s', array_map(static fn($r) => $r['t'], $d['release'] ?? []), $d['released'] ?? []);
+    $add('-c', $d['drops'] ?? [], $d['dropped'] ?? []);
+    $start = !$held && !$cities; // Einstieg: L1 am Rand
+    $apply = static function (string $op, array &$h, array &$c) use ($tiles): void {
+        $k = substr($op, 2);
+        if ($op[1] === 's') { if ($op[0] === '+') $h[$k] = $tiles[$op]; else unset($h[$k]); }
+        elseif ($op[0] === '+') $c[$k] = $tiles[$op]; else unset($c[$k]);
+    };
+    foreach ($done as $op => $_) $apply($op, $held, $cities);
+    $adjacent = static function (string $op, array $h, array $c) use ($tiles, $key, $start): bool {
+        [$a, $b] = $tiles[$op];
+        if ($op[1] === 'c') return isset($h[$key([$a - 1, $b - 1])]) || isset($h[$key([$a, $b - 1])]) || isset($h[$key([$a - 1, $b])]) || isset($h[$key([$a, $b])]);
+        if ($start && seasonShLevel($a, $b) === 1) return true;
+        return isset($h[$key([$a + 1, $b])]) || isset($h[$key([$a - 1, $b])]) || isset($h[$key([$a, $b + 1])]) || isset($h[$key([$a, $b - 1])])
+            || isset($c[$key([$a, $b])]) || isset($c[$key([$a + 1, $b])]) || isset($c[$key([$a, $b + 1])]) || isset($c[$key([$a + 1, $b + 1])]);
+    };
+    $reach = []; $seen = [];
+    $search = static function (array $open, array $h, array $c) use (&$search, &$seen, &$reach, $apply, $adjacent, $capOf): ?array {
+        if (!$open) return [];
+        $id = implode('|', $open);
+        if (isset($seen[$id]) || count($seen) > 3000) return null;
+        $seen[$id] = true;
+        foreach ($open as $op) if ($op[0] === '+' && $adjacent($op, $h, $c)) $reach[$op] = true;
+        foreach ($open as $n => $op) {
+            $k = substr($op, 2);
+            if ($op[0] === '+') {
+                $have = $op[1] === 's' ? isset($h[$k]) : isset($c[$k]);
+                $room = $op[1] === 's' ? count($h) < $capOf(count($c)) : count($c) < SEASON_MAX_CITIES;
+                if (!$have && !($room && $adjacent($op, $h, $c))) continue;
+            } elseif (in_array('+' . substr($op, 1), $open, true)) continue; // gleich wieder abgeben: erst einnehmen
+            $h2 = $h; $c2 = $c;
+            $apply($op, $h2, $c2);
+            $rest = $open;
+            array_splice($rest, $n, 1);
+            $tail = $search($rest, $h2, $c2);
+            if ($tail !== null) return [$op, ...$tail];
+        }
+        return null;
+    };
+    $open = array_keys(array_diff_key($tiles, $done));
+    $order = $search($open, $held, $cities);
+    return ['ok' => $order !== null, 'seq' => array_flip([...array_keys($done), ...($order ?? $open)]), 'reach' => $reach];
+}
+
+/**
  * Tage wie fruehe (export_plan.py) aus dem Modell: Nummern (Reihenfolge der Einnahme), Stufen, Positionen,
  * Bestand (held/max) und Warnungen nach den Spielregeln (angrenzend, max. Kacheln, max. 8 Staedte).
  * $actual + $from: ab Tag $from mit dem Ist-Stand ({sh, cities}) statt dem geplanten Bestand rechnen. An diesem
@@ -249,6 +308,8 @@ function seasonBuildDays(array $model, array $crop, ?array $actual = null, int $
             foreach ($actual['cities'] as $c) $cities[$key($c)] = $c;
         }
         $foreignNow = $actual !== null && $i >= $from;
+        $plan = seasonDayOrder($d, $held, $cities, static fn(int $n): int => seasonHoldCap($d['date'], $n));
+        $seq = static fn(string $op, array $t): array => ['seq' => $plan['seq'][$op . $key($t)] ?? 99];
         // gleich wieder abgegeben: erst einnehmen, dann aufgeben; schon Abgehaktes braucht keine Pruefung mehr
         $quick = seasonQuick($d);
         $gave = ['s' => array_map($key, $d['released'] ?? []), 'c' => array_map($key, $d['dropped'] ?? [])];
@@ -272,12 +333,8 @@ function seasonBuildDays(array $model, array $crop, ?array $actual = null, int $
         $citiesBase = count($cities);
         foreach ($d['cities'] as $c) {
             if (seasonIsSpecialCity($c[0], $c[1])) $warn[] = 'Keine Stadt (Tempel/Handelsposten)';
-            $adj = false;
-            foreach ([[$c[0] - 1, $c[1] - 1], [$c[0], $c[1] - 1], [$c[0] - 1, $c[1]], [$c[0], $c[1]]] as $s) {
-                if (isset($held[$key($s)])) $adj = true;
-            }
             $isQuick = isset($quick['c'][$key($c)]);
-            if (!$adj && !($isQuick && in_array($key($c), $took['c'], true))) $warn[] = 'Stadt ' . ($cityNo[$key($c)] ?? count($cityNo) + 1) . ' grenzt an keinen eigenen Stronghold';
+            if (!$plan['ok'] && !isset($plan['reach']['+c' . $key($c)]) && !in_array($key($c), $took['c'], true)) $warn[] = 'Stadt ' . ($cityNo[$key($c)] ?? count($cityNo) + 1) . ' grenzt an keinen eigenen Stronghold';
             $cityNo[$key($c)] ??= count($cityNo) + 1;
             if ($foreignNow && isset($foreign['c'][$key($c)]) && !in_array($key($c), $gave['c'], true)) $warn[] = "Stadt {$cityNo[$key($c)]} gehört {$foreign['c'][$key($c)]} (Stand jetzt)";
             if ($foreignNow && isset($claimed['c'][$key($c)])) $warn[] = "Stadt {$cityNo[$key($c)]} hat {$claimed['c'][$key($c)]} beantragt";
@@ -288,7 +345,7 @@ function seasonBuildDays(array $model, array $crop, ?array $actual = null, int $
             if (!in_array($key($c), $took['c'], true) && ($w = $retakeCity($c, $d['date'], "Stadt {$cityNo[$key($c)]}"))) $warn[] = $w;
             if (!$isQuick) { $cities[$key($c)] = $c; continue; }
             if (isset($cities[$key($c)])) { $warn[] = "Stadt {$cityNo[$key($c)]} wird schon gehalten"; unset($cities[$key($c)]); }
-            elseif ($citiesBase + 1 > SEASON_MAX_CITIES && !in_array($key($c), $took['c'], true)) {
+            elseif (!$plan['ok'] && $citiesBase + 1 > SEASON_MAX_CITIES && !in_array($key($c), $took['c'], true)) {
                 $warn[] = "Kein Platz, um Stadt {$cityNo[$key($c)]} kurz zu halten: " . ($citiesBase + 1) . ' von ' . SEASON_MAX_CITIES;
             }
             $gone['c'][$key($c)] = $d['date'];
@@ -340,14 +397,15 @@ function seasonBuildDays(array $model, array $crop, ?array $actual = null, int $
             $open = array_values(array_filter($open, static fn($t) => !isset($held[$key($t)])));
         }
         foreach ($open as $t) {
-            $warn[] = "Stronghold {$order[$key($t)]} grenzt nicht an eigenes Gebiet";
+            // abgehakt oder in passender Reihenfolge (z. B. vor einer Abgabe) angrenzend: kein Grund zu warnen
+            if (!$plan['ok'] && !in_array($key($t), $took['s'], true) && !isset($plan['reach']['+s' . $key($t)])) $warn[] = "Stronghold {$order[$key($t)]} grenzt nicht an eigenes Gebiet";
             $held[$key($t)] = $t;
         }
         $tryQuick();
         foreach ($quick['s'] as $k => $t) {
             $gone['s'][$k] = $d['date'];
-            if (in_array($k, $took['s'], true)) continue;
-            if (!$quickOk[$k]['adj']) $warn[] = "Stronghold {$order[$k]} grenzt nicht an eigenes Gebiet";
+            if ($plan['ok'] || in_array($k, $took['s'], true)) continue;
+            if (!$quickOk[$k]['adj'] && !isset($plan['reach']['+s' . $k])) $warn[] = "Stronghold {$order[$k]} grenzt nicht an eigenes Gebiet";
             elseif (!$quickOk[$k]['ok']) $warn[] = "Kein Platz, um Stronghold {$order[$k]} kurz zu halten: {$quickOk[$k]['n']} von {$cap}";
         }
         if (count($held) > $cap) $warn[] = 'Zu viele Strongholds: ' . count($held) . " von {$cap}";
@@ -360,19 +418,19 @@ function seasonBuildDays(array $model, array $crop, ?array $actual = null, int $
             'label' => seasonDayLabel($d['date'], $firstMonth),
             'strongholds' => array_map(static fn($t) => ['nr' => $order[$key($t)], 'level' => seasonShLevel($t[0], $t[1]),
                 'done' => in_array($t, $d['done'] ?? [], true), 'needs_zpa_clear' => seasonShLevel($t[0], $t[1]) >= 2, 'tile' => $t,
-                'xy' => seasonGameXY($t[0], $t[1])] + $quickInfo('s', $t) + seasonShPos($crop, $t[0], $t[1]), $d['takes']),
+                'xy' => seasonGameXY($t[0], $t[1])] + $seq('+s', $t) + $quickInfo('s', $t) + seasonShPos($crop, $t[0], $t[1]), $d['takes']),
             'cities' => array_map(static fn($c) => ['nr' => $cityNo[$key($c)], 'level' => seasonCityLevel($c[0], $c[1]),
                 'done' => in_array($c, $d['done_cities'] ?? [], true), 'tile' => $c,
                 'xy' => seasonGameXY($c[0] - 0.5, $c[1] - 0.5)]
-                + $quickInfo('c', $c) + seasonCityPos($crop, $c[0], $c[1]), $d['cities']),
+                + $seq('+c', $c) + $quickInfo('c', $c) + seasonCityPos($crop, $c[0], $c[1]), $d['cities']),
             'release' => array_map(static fn($r) => ['nr' => $order[$key($r['t'])] ?? 0, 'to' => $r['to'], 'tile' => $r['t'],
                 'done' => in_array($r['t'], $d['released'] ?? [], true), 'at' => $d['gone_at']['s' . $key($r['t'])] ?? null]
-                + $quickInfo('s', $r['t']) + seasonShPos($crop, $r['t'][0], $r['t'][1]), $d['release']),
+                + $seq('-s', $r['t']) + $quickInfo('s', $r['t']) + seasonShPos($crop, $r['t'][0], $r['t'][1]), $d['release']),
             'cities_return' => array_map(static fn($c) => $cityNo[$key($c)] ?? 0, $d['drops']),
             // dieselben Staedte mit Kachel und Bestaetigung (fuer den Knopf „abgegeben“)
             'cities_return_items' => array_map(static fn($c) => ['nr' => $cityNo[$key($c)] ?? 0, 'tile' => $c,
                 'to' => $d['drops_to'][$key($c)] ?? 'frei', 'done' => in_array($c, $d['dropped'] ?? [], true),
-                'at' => $d['gone_at']['c' . $key($c)] ?? null] + $quickInfo('c', $c), $d['drops']),
+                'at' => $d['gone_at']['c' . $key($c)] ?? null] + $seq('-c', $c) + $quickInfo('c', $c), $d['drops']),
             'held' => count($held), 'max' => $cap, 'city_count' => count($cities),
             'warnings' => array_values(array_unique($warn)),
         ];

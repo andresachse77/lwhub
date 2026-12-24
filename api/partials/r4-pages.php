@@ -605,6 +605,7 @@ $auNav = function (string $active) use ($member): string {
      Vorerst nur fuer Betreiber (site_admins), auch lokal (nicht $lwOperator, das ist lokal immer wahr); ohne diese Seite
      fehlt auch der Knopf im Ist-Stand (s7-editor.js) ═══ -->
 <div class="page" id="page-s7s">
+  <div class="s7scan-bar"><button class="flt" type="button" data-action="showPage" data-args='["s7"]' data-i18n-skip="1">← S7 Plan</button></div>
   <iframe id="s7scan-frame" data-src="web-scanner-onnx/s7.html" title="S7-Scanner" allow="display-capture"></iframe>
 </div>
 <?php endif; ?>

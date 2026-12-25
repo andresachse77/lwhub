@@ -2309,7 +2309,7 @@ body.nav-compact .cs-mobile-only { display: flex !important; }
 .s7-act-tag { cursor: help; }
 .s7-act-bar { margin-top: 10px; }
 .s7-act-mapwrap { margin-top: 0; }
-.s7-daymap-wrap.s7-act-mapwrap .s7-ed-map { cursor: crosshair; }
+.s7-daymap-wrap.s7-act-mapwrap .s7-ed-map, .s7-daymap-wrap.s7-ed-mapwrap .s7-ed-map { cursor: crosshair; }
 .s7-act-label { font-size: 13px; color: var(--soft); }
 /* Allianzen im Ist-Stand (Farben wie im Spiel), gleiche Reihenfolge wie S7_OWNER_COLORS in pages/s7.js */
 .s7-own { border-width: 2px; }

@@ -556,7 +556,6 @@ function s7RenderPage() {
 // ── Gesamtkarte: ganze Serverkarte mit allen eingetragenen Allianzen (s7Data.world vom Server) ──
 // Startet zu (das Bild ist gross); Inhalt: eigene Haken, die der verbundenen Allianz und der Ist-Stand.
 let s7WorldOpen = false;
-let s7WorldImg = null;
 
 function s7WorldHtml() {
   const w = s7Data.world;
@@ -602,21 +601,12 @@ async function s7DrawWorld() {
   const canvas = document.getElementById('s7-world-map');
   const cap = document.getElementById('s7-world-cap');
   if (!w || !canvas) return;
-  if (!s7WorldImg) {
-    try {
-      const img = new Image();
-      img.src = await s7ImageUrl('full', 'full');
-      await img.decode();
-      s7WorldImg = img;
-    } catch (_) {
-      if (cap) cap.textContent = tr('Karte konnte nicht geladen werden.');
-      return;
-    }
+  let img;
+  try { img = await s7FullImage(); } catch (_) {
+    if (cap) cap.textContent = tr('Karte konnte nicht geladen werden.');
+    return;
   }
-  const W = s7WorldImg.naturalWidth, H = s7WorldImg.naturalHeight;
-  canvas.width = W; canvas.height = H;
-  const ctx = canvas.getContext('2d');
-  ctx.drawImage(s7WorldImg, 0, 0);
+  const { ctx, W, H } = s7PaintBase(canvas, img, null);
   const m = w.marker || { sh_w: 0.05, sh_h: 0.026, city: 0.032 };
   const lw = W * 0.0025;
   const cellAt = new Map((w.cells || []).map((c) => [c.t + c.a + ',' + c.b, c]));
@@ -653,27 +643,16 @@ async function s7DrawWorld() {
 
 // Uebersicht fuer R4/R5 aus den Daten: alle Kacheln des Plans mit Nummer und Tag (Farbe je Tag)
 // Mit gewaehltem Tag (s7PickedDay) stattdessen nur dieser Tag: s7DrawOverviewDay.
-const s7BaseImgs = {};
 async function s7DrawOverview(plan) {
   const canvas = document.getElementById('s7-overview-' + plan.id);
   const cap = document.getElementById('s7-overviewcap-' + plan.id);
   if (!canvas) return;
-  let img = s7BaseImgs[plan.id];
-  if (!img) {
-    try {
-      img = new Image();
-      img.src = await s7ImageUrl(plan.id, 'base');
-      await img.decode();
-      s7BaseImgs[plan.id] = img;
-    } catch (_) {
-      if (cap) cap.textContent = tr('Karte konnte nicht geladen werden.');
-      return;
-    }
+  let img;
+  try { img = await s7FullImage(); } catch (_) {
+    if (cap) cap.textContent = tr('Karte konnte nicht geladen werden.');
+    return;
   }
-  const W = img.naturalWidth, H = img.naturalHeight;
-  canvas.width = W; canvas.height = H;
-  const ctx = canvas.getContext('2d');
-  ctx.drawImage(img, 0, 0);
+  const { ctx, W, H } = s7PaintBase(canvas, img, plan.view);
   const m = plan.marker || { sh_w: 0.09, sh_h: 0.046, city: 0.056 };
   const picked = s7PickedDay[plan.id];
   if (picked != null && plan.days[picked]) {
@@ -968,7 +947,7 @@ async function s7LoadImage(planId) {
 }
 
 // Bild ueber die API holen (mit Anmeldung und Rangpruefung) und als blob:-Adresse merken.
-// kind '' = ganzer Plan (nur R4/R5), 'base' = Kartenausschnitt ohne Eintraege (alle)
+// kind '' = ganzer Plan (nur R4/R5), 'full' = ganze Serverkarte ohne Eintraege (alle)
 async function s7ImageUrl(planId, kind) {
   const key = kind + ':' + planId;
   if (s7ImageUrls[key]) return s7ImageUrls[key];
@@ -983,6 +962,32 @@ async function s7ImageUrl(planId, kind) {
   return s7ImageUrls[key];
 }
 
+// Ganze Serverkarte (einmal laden). Alle Karten sind Ausschnitte daraus, je Plan nur das Routengebiet (plan.view).
+let s7FullImg = null;
+async function s7FullImage() {
+  if (!s7FullImg) {
+    const img = new Image();
+    img.src = await s7ImageUrl('full', 'full');
+    await img.decode();
+    s7FullImg = img;
+  }
+  return s7FullImg;
+}
+
+// Ausschnitt view ([x, y, Breite, Hoehe] als Anteile der Gesamtkarte, null = ganz) auf den Canvas zeichnen. Kleine
+// Ausschnitte bis zu doppelt so gross, damit Nummern und Namen darauf scharf bleiben. Liefert { ctx, W, H }.
+function s7PaintBase(canvas, img, view) {
+  const [vx, vy, vw, vh] = view || [0, 0, 1, 1];
+  const sw = vw * img.naturalWidth, sh = vh * img.naturalHeight;
+  const k = Math.max(1, Math.min(2, 2000 / sw));
+  const W = Math.round(sw * k), H = Math.round(sh * k);
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, vx * img.naturalWidth, vy * img.naturalHeight, sw, sh, 0, 0, W, H);
+  return { ctx, W, H };
+}
+
 // Kartenausschnitt zeichnen, darauf nur die Kacheln des aktuellen Tages: Strongholds (weiss, gold umrandet),
 // Staedte (gelb) und was abgegeben wird (grau gestrichelt). Positionen x/y kommen als Anteil aus dem JSON.
 async function s7DrawDayMap(plan) {
@@ -990,19 +995,11 @@ async function s7DrawDayMap(plan) {
   const cap = document.getElementById('s7-daymapcap-' + plan.id);
   if (!canvas) return;
   let img;
-  try {
-    img = new Image();
-    img.src = await s7ImageUrl(plan.id, 'base');
-    await img.decode();
-  } catch (_) {
+  try { img = await s7FullImage(); } catch (_) {
     if (cap) cap.textContent = tr('Karte konnte nicht geladen werden.');
     return;
   }
-  const W = img.naturalWidth, H = img.naturalHeight;
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext('2d');
-  ctx.drawImage(img, 0, 0);
+  const { ctx, W, H } = s7PaintBase(canvas, img, plan.view);
   const m = plan.marker || { sh_w: 0.09, sh_h: 0.046, city: 0.056 };
   const day = plan.current;
   const box = (x, y, w, h, fill, stroke, lw, dash) => {

@@ -11,7 +11,7 @@
 // Knopf „gleich wieder abgeben“ an einer Einnahme (s7EdQuick): dieselbe Kachel steht am selben Tag in takes und release
 // (Stadt: cities und drops). Sie zaehlt als Einnahme, aber nicht zum Bestand am Tagesende.
 
-let s7Ed = null; // { planId, title, model, active, cells, marker, img, drag }
+let s7Ed = null; // { planId, title, model, active, view, whole, big, cells, marker, img, drag }
 
 const S7_ED_DAY_COLORS = ['#1565c0', '#c62828', '#2e7d32', '#6a1b9a', '#00838f', '#ef6c00', '#ad1457', '#5d4037'];
 
@@ -224,14 +224,12 @@ async function s7EditorOpen(planId) {
   const idx = plan.model.days.findIndex((d) => d.date >= today);
   s7Ed = {
     planId, title: plan.title, model: s7EdNormalize(JSON.parse(JSON.stringify(plan.model))), active: Math.max(0, idx),
-    cells: plan.cells || [], marker: plan.marker || { sh_w: 0.09, sh_h: 0.046, city: 0.056 }, img: null, drag: null, dirty: false,
+    view: plan.view || [0, 0, 1, 1], whole: false, big: false, cells: [], marker: null, img: null, drag: null, dirty: false,
   };
   if (!s7Ed.model.days.length) s7Ed.model.days.push(s7EdEmptyDay(today));
   s7EdRender();
   try {
-    const img = new Image();
-    img.src = await s7ImageUrl(planId, 'base');
-    await img.decode();
+    const img = await s7FullImage();
     if (s7Ed?.planId === planId) { s7Ed.img = img; s7EdDrawMap(); }
   } catch (_) { toast(tr('Karte konnte nicht geladen werden.')); }
 }
@@ -249,6 +247,42 @@ function s7EdChanged() {
   s7Ed.dirty = true;
   s7EdRender();
 }
+
+// ── Kartenausschnitt ──
+// Gezeigt wird nur das Routengebiet (plan.view vom Server). Kommt eine Kachel an den Rand, waechst er sofort mit
+// (nie kleiner, damit die Karte nicht springt), so ist immer die naechste Reihe antippbar. „Ganze Karte“ zeigt alles.
+const S7_ED_MARGIN = 1.85; // wie SEASON_ROUTE_MARGIN (api/src/season-plans.php)
+
+function s7EdFitView() {
+  const full = s7Data?.world;
+  if (!full?.cells?.length) return;
+  const at = new Map(full.cells.map((c) => [c.t + s7EdKey([c.a, c.b]), c]));
+  const padX = (at.get('s5,0').x - at.get('s4,0').x) * S7_ED_MARGIN;
+  const padY = (at.get('s0,5').y - at.get('s0,4').y) * S7_ED_MARGIN;
+  let [x0, y0, w, h] = s7Ed.view;
+  let x1 = x0 + w, y1 = y0 + h;
+  for (const d of s7Ed.model.days) {
+    for (const k of [...d.takes.map((t) => 's' + s7EdKey(t)), ...d.cities.map((c) => 'c' + s7EdKey(c))]) {
+      const c = at.get(k);
+      if (!c) continue;
+      x0 = Math.min(x0, Math.max(0, c.x - padX)); x1 = Math.max(x1, Math.min(1, c.x + padX));
+      y0 = Math.min(y0, Math.max(0, c.y - padY)); y1 = Math.max(y1, Math.min(1, c.y + padY));
+    }
+  }
+  s7Ed.view = [x0, y0, x1 - x0, y1 - y0];
+  const [vx, vy, vw, vh] = s7EdView();
+  const m = full.marker;
+  s7Ed.marker = { sh_w: m.sh_w / vw, sh_h: m.sh_h / vw, city: m.city / vw };
+  s7Ed.cells = full.cells.map((c) => ({ ...c, x: (c.x - vx) / vw, y: (c.y - vy) / vh }))
+    .filter((c) => c.x > 0.005 && c.x < 0.995 && c.y > 0.005 && c.y < 0.995);
+}
+
+function s7EdView() { return s7Ed.whole ? [0, 0, 1, 1] : s7Ed.view; }
+
+function s7EdSetWhole(on) { if (s7Ed) { s7Ed.whole = !!on; s7EdRender(); } }
+window.s7EdSetWhole = s7EdSetWhole;
+function s7EdSetBig(on) { if (s7Ed) { s7Ed.big = !!on; s7EdRender(); } }
+window.s7EdSetBig = s7EdSetBig;
 
 // ── Darstellung ──
 function s7EdRender() {
@@ -320,6 +354,8 @@ function s7EdRender() {
       ${warn}
     </li>`;
   }).join('');
+  const oldWrap = box.querySelector('.s7-ed-mapwrap'); // „Groß“: Scrollstand ueber das Neuzeichnen behalten
+  const scroll = oldWrap ? [oldWrap.scrollLeft, oldWrap.scrollTop] : [0, 0];
   const canUndo = plan && plan.versions > (plan.source === 'app' ? 1 : 0);
   box.innerHTML = `
     <div class="s7-ed">
@@ -327,6 +363,8 @@ function s7EdRender() {
         <input id="s7-ed-title" class="s7-input s7-ed-title" value="${escHtml(s7Ed.title)}" data-on-input="s7EdSetTitle" data-args-input="${lwArgs(LW_VALUE)}">
         <button class="flt on" type="button" data-action="s7EdSave">💾 ${escHtml(tr('Speichern'))}${s7Ed.dirty ? ' *' : ''}</button>
         <button class="flt" type="button" data-action="s7EditorClose">${escHtml(tr('Schließen'))}</button>
+        ${s7Data?.world?.cells?.length ? `<button class="flt${s7Ed.whole ? ' on' : ''}" type="button" data-action="s7EdSetWhole" data-args="${lwArgs(!s7Ed.whole)}">🗺 ${escHtml(tr('Ganze Karte'))}</button>` : ''}
+        <button class="flt${s7Ed.big ? ' on' : ''}" type="button" data-action="s7EdSetBig" data-args="${lwArgs(!s7Ed.big)}">🔍 ${escHtml(tr('Groß'))}</button>
         ${s7Data?.history ? `<button class="flt${s7HistOn ? ' on' : ''}" type="button" data-action="s7EdToggleHist" title="${escHtml(tr('Auf freien Kacheln zeigen, welche Allianz sie gerade hält oder schon einmal hatte und wo noch keiner war'))}">👣 ${escHtml(tr('Wer war wo'))}</button>` : ''}
         ${canUndo ? `<button class="flt" type="button" data-action="s7EdUndo">↶ ${escHtml(tr('Letzte Speicherung zurücknehmen'))}</button>` : ''}
         ${plan?.source === 'app'
@@ -337,7 +375,7 @@ function s7EdRender() {
       ${s7HistOn && s7Data?.history ? `<div class="s7-resi-hint">${escHtml(tr('Wer war wo (freie Kacheln): farbig mit Namen = hält die Allianz gerade, ohne Markierung = für uns freigegeben (im Ist-Stand „frei“ eintragen), „Name ✓“ = war schon dort (Ersteinnahme erledigt), gestrichelt mit „?“ = beantragt, grau gestrichelt „neu“ = noch keiner dort gewesen, die Ersteinnahme ist noch offen.'))}</div>` : ''}
       <datalist id="s7-ed-to-list"><option value="frei"></option><option value="zpa"></option><option value="Wolf"></option><option value="Nxu2"></option></datalist>
       <div class="s7-full-grid s7-ed-grid">
-        <div class="s7-daymap-wrap s7-ed-mapwrap"><canvas id="s7-ed-map" class="s7-daymap s7-ed-map" data-action="s7EdMapClick" data-args="${lwArgs(LW_EVENT)}"></canvas></div>
+        <div class="s7-daymap-wrap s7-ed-mapwrap${s7Ed.big ? ' s7-zoom' : ''}"><canvas id="s7-ed-map" class="s7-daymap s7-ed-map" data-action="s7EdMapClick" data-args="${lwArgs(LW_EVENT)}"></canvas></div>
         <div>
           <ol class="s7-days${s7ShowPast ? ' s7-show-past' : ''}">${s7PastRowHtml(pastCount)}${days}</ol>
           <button class="flt s7-ed-add" type="button" data-action="s7EdAddDay">＋ ${escHtml(tr('Tag hinzufügen'))}</button>
@@ -345,17 +383,16 @@ function s7EdRender() {
       </div>
     </div>`;
   s7EdDrawMap();
+  const wrap = box.querySelector('.s7-ed-mapwrap');
+  if (wrap && s7Ed.big) { wrap.scrollLeft = scroll[0]; wrap.scrollTop = scroll[1]; }
 }
 
 // Karte des gewaehlten Tages: Bestand, heutige Aenderungen, spaetere Plaene (schwach), Resi-Machbarkeit
 function s7EdDrawMap() {
   const canvas = document.getElementById('s7-ed-map');
   if (!canvas || !s7Ed?.img) return;
-  const img = s7Ed.img;
-  const W = img.naturalWidth, H = img.naturalHeight;
-  canvas.width = W; canvas.height = H;
-  const ctx = canvas.getContext('2d');
-  ctx.drawImage(img, 0, 0);
+  s7EdFitView();
+  const { ctx, W, H } = s7PaintBase(canvas, s7Ed.img, s7EdView());
   const m = s7Ed.marker;
   const built = s7EdBuild(s7Ed.model);
   const i = s7Ed.active;
@@ -799,7 +836,6 @@ window.s7SaveResiLevels = s7SaveResiLevels;
 // Fremde Kacheln stehen in state.others ({t, a, b, by}); dieselbe Kachel kann nur einem gehoeren.
 
 let s7ActOpen = false;            // Karte aufgeklappt
-let s7ActImg = null;              // { planId, img } (planId 'full' = ganze Serverkarte)
 let s7ActWhole = true;            // ganze Serverkarte (sonst Ausschnitt des Plans); andere Allianzen stehen ueberall
 let s7ActBig = false;             // Karte in voller Groesse (scrollen statt einpassen), fuer kleine Kacheln am Handy
 let s7ActQueue = Promise.resolve();
@@ -836,14 +872,14 @@ function s7ActualPlan() {
 }
 
 // Karte zum Eintragen: die ganze Serverkarte (s7Data.world), wenn es sie gibt und sie gewaehlt ist, sonst der
-// Ausschnitt des gueltigen Plans. { id, cells, marker, url() }
+// Ausschnitt des gueltigen Plans. { id, cells, marker, view }
 function s7ActualGeo() {
   const w = s7Data?.world;
   if (w?.cells?.length && (s7ActWhole || !s7ActualPlan())) {
-    return { id: 'full', cells: w.cells, marker: w.marker || { sh_w: 0.05, sh_h: 0.026, city: 0.032 }, url: () => s7ImageUrl('full', 'full') };
+    return { id: 'full', cells: w.cells, marker: w.marker || { sh_w: 0.05, sh_h: 0.026, city: 0.032 }, view: null };
   }
   const plan = s7ActualPlan();
-  return plan ? { id: plan.id, cells: plan.cells, marker: plan.marker || { sh_w: 0.09, sh_h: 0.046, city: 0.056 }, url: () => s7ImageUrl(plan.id, 'base') } : null;
+  return plan ? { id: plan.id, cells: plan.cells, marker: plan.marker || { sh_w: 0.09, sh_h: 0.046, city: 0.056 }, view: plan.view } : null;
 }
 
 function s7ActualState() {
@@ -922,20 +958,10 @@ async function s7ActualDraw() {
   const plan = s7ActualPlan();
   const geo = s7ActualGeo();
   if (!canvas || !geo) return;
-  if (s7ActImg?.planId !== geo.id) {
-    try {
-      const img = new Image();
-      img.src = await geo.url();
-      await img.decode();
-      s7ActImg = { planId: geo.id, img };
-    } catch (_) { toast(tr('Karte konnte nicht geladen werden.')); return; }
-  }
+  let img;
+  try { img = await s7FullImage(); } catch (_) { toast(tr('Karte konnte nicht geladen werden.')); return; }
   if (s7ActualGeo()?.id !== geo.id) return; // inzwischen umgeschaltet: der neuere Aufruf zeichnet
-  const img = s7ActImg.img;
-  const W = img.naturalWidth, H = img.naturalHeight;
-  canvas.width = W; canvas.height = H;
-  const ctx = canvas.getContext('2d');
-  ctx.drawImage(img, 0, 0);
+  const { ctx, W, H } = s7PaintBase(canvas, img, geo.view);
   const m = geo.marker;
   const state = s7ActualState();
   const sh = new Set(state.sh.map(s7EdKey)); const cities = new Set(state.cities.map(s7EdKey));
@@ -1059,7 +1085,7 @@ function s7ActualSave(state, undoState, text) {
 
 function s7ActualMapClick(e) {
   const geo = s7ActualGeo();
-  if (!geo || s7ActImg?.planId !== geo.id) return;
+  if (!geo) return; // noch nicht gezeichnet: s7HitCell
   const hit = s7HitCell(document.getElementById('s7-act-map'), e, geo.cells, geo.marker);
   if (!hit) return;
   const before = s7ActualState();

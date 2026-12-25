@@ -111,6 +111,39 @@ function seasonMarker(array $crop): array {
     return ['sh_w' => round(304 / $cw, 4), 'sh_h' => round(156 / $cw, 4), 'city' => round(184 / $cw, 4)];
 }
 
+/**
+ * Ausschnitt um das Routengebiet: alle Kacheln des Plans plus ringsum ein Stronghold und eine Stadt, hoechstens
+ * die Gesamtkarte. Waechst mit dem Plan mit (im Editor sofort: s7EdFitView in pages/s7-editor.js, gleicher Rand).
+ * null ohne Kacheln oder ohne Gesamtkarte.
+ */
+const SEASON_ROUTE_MARGIN = 1.85; // in Kachel-Abstaenden (140 der 1820er-Skala) ab der Kachelmitte
+function seasonRouteCrop(array $model): ?array {
+    $m = seasonMap();
+    $full = $m['full']['crop'] ?? null;
+    if (!is_array($full)) return null;
+    $xs = []; $ys = [];
+    foreach ($model['days'] ?? [] as $d) {
+        foreach ([...($d['takes'] ?? []), ...array_column($d['release'] ?? [], 't')] as $t) { $xs[] = $m['sx'][$t[0]]; $ys[] = $m['sy'][$t[1]]; }
+        foreach ([...($d['cities'] ?? []), ...($d['drops'] ?? [])] as $c) { $xs[] = $m['cx'][$c[0] - 1]; $ys[] = $m['cx'][$c[1] - 1]; }
+    }
+    if (!$xs) return null;
+    $k = (float)($m['k'] ?? 1);
+    $pad = SEASON_ROUTE_MARGIN * 140;
+    return [
+        max((int)$full[0], (int)round((min($xs) - $pad) * $k)), max((int)$full[1], (int)round((min($ys) - $pad) * $k)),
+        min((int)$full[2], (int)round((max($xs) + $pad) * $k)), min((int)$full[3], (int)round((max($ys) + $pad) * $k)),
+    ];
+}
+
+/** Lage des Ausschnitts in der Gesamtkarte (full-karte.jpg) als Anteile: [x, y, Breite, Hoehe]. */
+function seasonView(array $crop): ?array {
+    $f = seasonMap()['full']['crop'] ?? null;
+    if (!is_array($f)) return null;
+    $w = max(1, $f[2] - $f[0]); $h = max(1, $f[3] - $f[1]);
+    return [round(($crop[0] - $f[0]) / $w, 5), round(($crop[1] - $f[1]) / $h, 5),
+        round(($crop[2] - $crop[0]) / $w, 5), round(($crop[3] - $crop[1]) / $h, 5)];
+}
+
 /** Alle Kacheln im Ausschnitt (fuer den Editor): [{t:'s'|'c', a, b, level, x, y}]. */
 function seasonCells(array $crop): array {
     $out = [];
@@ -547,6 +580,7 @@ function seasonPlansForAlliance(PDO $pdo, string $alliance): array {
         if ($p['crop'] && $p['model'] && $map) {
             try {
                 $p['model'] = seasonCleanModel($p['model']);
+                $p['crop'] = seasonRouteCrop($p['model']) ?? $p['crop'];
                 $p['days'] = seasonBuildDays($p['model'], $p['crop']);
             } catch (InvalidArgumentException) {
                 $p['model'] = null;
@@ -1388,6 +1422,8 @@ function handleSeasonPlans(PDO $pdo, string $alliance): never {
             'owned'    => seasonPlanOwned($plan, $idx, $today, $caller['full']),
             'actual'   => $actual !== null ? seasonActualCompare($plan, $idx, $actual, $caller['full']) : null,
             'has_base' => $plan['base_image'] !== '',
+            // Ausschnitt der Gesamtkarte, auf den sich alle Positionen dieses Plans beziehen
+            'view'     => $plan['crop'] ? seasonView($plan['crop']) : null,
             'marker'   => $plan['crop'] ? seasonMarker($plan['crop']) : null,
             'axes'     => $plan['crop'] ? seasonAxes($plan['crop']) : null,
             // Raster (Lage jeder Kachel) fuer „Wer war wo“ auf allen Karten
@@ -1489,7 +1525,7 @@ function handleSeasonPlanUndoReset(PDO $pdo, string $alliance, array $body, bool
  */
 function handleSeasonPlanImage(PDO $pdo, string $alliance): never {
     $caller = seasonPlanCaller($pdo, $alliance);
-    $base = ($_GET['kind'] ?? '') === 'base';
+    $base = in_array($_GET['kind'] ?? '', ['base', 'full'], true); // leere Karten: fuer alle Mitglieder
     if (!$base && !$caller['full']) jsonOut(403, ['ok' => false, 'error' => 'Nur R4/R5']);
     $want = (string)($_GET['plan'] ?? '');
     $plans = seasonPlansForAlliance($pdo, $alliance);

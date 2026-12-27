@@ -231,8 +231,14 @@ function s7CurrentHtml(plan, withMap = false) {
 // bunten Kartenbild abheben; zpa (rot-orange) und nxu2 (reines Gelb) bewusst weiter auseinander als im Spiel.
 const S7_OWNER_COLORS = ['#ff5a1f', '#a33cc4', '#ff3d8b', '#ffd600', '#1e88e5', '#00a693', '#8d6e63', '#78909c', '#43a047', '#5e35b1', '#4f5fe3', '#a4c639'];
 const S7_OWNER_DARK = ['#6e1a00', '#3d0a4f', '#5c0030', '#5e4800', '#0b3c73', '#00453d', '#3e2723', '#263238', '#1b5e20', '#311b92', '#1a237e', '#3f4f00'];
+// Hintergrund „Endposition“: Farben wie auf dem Bild ziel-karte.jpg, damit Besitzer und Ziel zusammenpassen.
+// Haengen hinten an den Listen oben: S7_GOAL[Name] = Index, passt zu .s7-own-12 … .s7-own-20 in app.css.
+const S7_GOAL = { zpa: 12, ivx: 13, zx7: 14, nxu1: 15, mads: 16, '1dva': 17, nxu2: 18, wolf: 19, fkd: 20 };
+S7_OWNER_COLORS.push('#46edb9', '#4e12d4', '#d84d2a', '#d81be8', '#2c9ad0', '#ede243', '#61177c', '#96d35f', '#4f7a28');
+S7_OWNER_DARK.push('#0b4a37', '#1d0657', '#5a1606', '#520659', '#0a3a54', '#544e00', '#2a0538', '#264a0a', '#1b3306');
 function s7OwnerIndex(by) {
   const name = String(by || '').toLowerCase();
+  if (s7BgIsGoal() && name in S7_GOAL) return S7_GOAL[name];
   // weitere Allianzen der Karte fest, damit sich Nachbarn unterscheiden (Zx7 blau, FkD tuerkis, IvX braun,
   // Mads gruen, 1DVA violett, CHuB koenigsblau, 6w9 gelbgruen wie im Spiel, soweit frei); unbekannte nach dem
   // Namen aus 4 … 9 (die festen Farben 10, 11 bekommt keine andere)
@@ -374,6 +380,9 @@ function s7PosKey(t, x, y) { return t + Math.round(x * 10000) + ',' + Math.round
 
 // Zusatz fuer die Bildunterschrift, solange „Wer war wo“ an ist
 function s7HistCap() {
+  return (s7BgIsGoal() ? ' · ' + tr('Hintergrund und Farben: Endposition') : '') + s7HistCapText();
+}
+function s7HistCapText() {
   return s7HistOn && s7Data?.history ? ' · ' + tr('„neu“ = dort war noch keiner (Ersteinnahme offen), „Name ✓“ = war schon dort') : '';
 }
 
@@ -557,6 +566,116 @@ function s7RenderPage() {
 // Startet zu (das Bild ist gross); Inhalt: eigene Haken, die der verbundenen Allianz und der Ist-Stand.
 let s7WorldOpen = false;
 
+// ── Hintergrund aller Karten: Spielkarte (full-karte.jpg) oder Endposition (ziel-karte.jpg, gleicher Ausschnitt) ──
+// Die Endposition (world.goal: Name → {sh, cities}) schickt der Server nur R4/R5. Gemerkt je Geraet.
+let s7Bg = 'full';
+try { if (localStorage.getItem('lwhub_s7_bg') === 'goal') s7Bg = 'goal'; } catch (_) { /* ohne Speicher */ }
+function s7BgIsGoal() { return s7Bg === 'goal' && !!s7Data?.world?.goal; }
+
+async function s7SetBg(kind) {
+  const old = s7Bg;
+  if (kind === old) return;
+  s7Bg = kind;
+  let img;
+  try { img = await s7FullImage(); } catch (_) { // erst laden, dann neu zeichnen: sonst springt die Seite
+    if (s7Bg === kind) s7Bg = old;
+    toast(tr('Karte konnte nicht geladen werden.'));
+    return;
+  }
+  if (s7Bg !== kind) return; // inzwischen wieder umgeschaltet
+  try { localStorage.setItem('lwhub_s7_bg', kind); } catch (_) { /* gilt dann bis zum Neuladen */ }
+  if (typeof s7Ed !== 'undefined' && s7Ed) s7Ed.img = img;
+  s7RenderPage();
+}
+window.s7SetBg = s7SetBg;
+
+// Abstand zur Endposition: je Allianz, welche Ziel-Kacheln sie laut Karte schon haelt.
+// goalAt: Kachel → Name der Allianz, der sie am Ende gehoert; heldBy: Kachel → wer sie jetzt haelt (ohne Beantragtes)
+let s7GoalPicked = null; // Name (klein) der hervorgehobenen Allianz
+function s7GoalInfo() {
+  const w = s7Data.world;
+  const goalAt = new Map(); const heldBy = new Map();
+  for (const o of w.tiles || []) if (!o.claim) heldBy.set(o.t + o.a + ',' + o.b, o.by);
+  const same = (a, b) => String(a || '').toLowerCase() === String(b || '').toLowerCase();
+  const rows = Object.entries(w.goal || {}).map(([name, g]) => {
+    const row = { name, s: 0, sMax: g.sh.length, c: 0, cMax: g.cities.length, held: 0 };
+    for (const [t, list] of [['s', g.sh], ['c', g.cities]]) {
+      for (const p of list) {
+        const k = t + p[0] + ',' + p[1];
+        goalAt.set(k, name);
+        if (same(heldBy.get(k), name)) row[t]++;
+      }
+    }
+    for (const by of heldBy.values()) if (same(by, name)) row.held++;
+    row.extra = row.held - row.s - row.c;
+    return row;
+  });
+  return { goalAt, heldBy, rows, same };
+}
+
+function s7GoalHtml() {
+  if (!s7Data.world?.goal) return '';
+  const own = String(getEffectiveAllianceForApi() || '').toLowerCase();
+  const share = (r) => (r.s + r.c) / Math.max(1, r.sMax + r.cMax);
+  const rows = s7GoalInfo().rows.sort((a, b) => (b.name.toLowerCase() === own) - (a.name.toLowerCase() === own) || share(b) - share(a));
+  return `<div class="s7-goal">
+      <div class="s7-goal-title">🎯 ${escHtml(tr('Abstand zur Endposition'))}</div>
+      <div class="s7-goal-list">${rows.map((r) => {
+    const on = s7GoalPicked === r.name.toLowerCase();
+    const text = r.held ? trf('{s}/{sm} Festungen · {c}/{cm} Städte', { s: r.s, sm: r.sMax, c: r.c, cm: r.cMax })
+      + (r.extra ? ' · ' + trf('{n} woanders', { n: r.extra }) : '') : tr('nichts eingetragen');
+    return `<button type="button" class="s7-goal-row s7-own s7-own-${s7OwnerIndex(r.name)}${on ? ' is-picked' : ''}" aria-pressed="${on}" data-action="s7GoalPick" data-args="${lwArgs(r.name)}">
+          <span class="s7-goal-name">${escHtml(r.name)}</span><b class="s7-goal-sum">${r.s + r.c}/${r.sMax + r.cMax}</b>
+          <span class="s7-goal-bar"><span class="s7-goal-fill s7-own-${s7OwnerIndex(r.name)} s7-own on" data-css="width:${Math.round(share(r) * 100)}%"></span></span>
+          <span class="s7-goal-text">${escHtml(text)}</span></button>`;
+  }).join('')}</div>
+      <div class="s7-resi-hint">${escHtml(tr('Allianz antippen: nur ihre Ziele auf der Karte zeigen. „woanders“ = hält sie jetzt, gehört aber nicht zu ihrer Endposition.'))}</div>
+    </div>`;
+}
+
+// Allianz antippen: nur sie hervorheben (nochmal = alle), dazu auf den Hintergrund „Endposition“ wechseln
+async function s7GoalPick(name) {
+  const key = String(name).toLowerCase();
+  s7GoalPicked = s7GoalPicked === key ? null : key;
+  if (s7GoalPicked && s7Bg !== 'goal') { await s7SetBg('goal'); return; }
+  s7WorldRerender();
+}
+window.s7GoalPick = s7GoalPick;
+
+// Gesamtkarte vor der Endposition: gehalten und am Ziel „Name ✓“, gehalten, aber Ziel einer anderen „Name → Ziel“ (rot
+// gestrichelt), noch von niemandem gehalten „Ziel fehlt“ (weiss gestrichelt), sonst nur der Besitzer.
+function s7DrawGoal(ctx, w, W, H, m, lw) {
+  const { goalAt, heldBy, same } = s7GoalInfo();
+  const pick = s7GoalPicked;
+  if (pick) { ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(0, 0, W, H); }
+  const cells = [...(w.cells || [])].sort((a, b) => (a.t === 's' ? 0 : 1) - (b.t === 's' ? 0 : 1));
+  for (const c of cells) {
+    const k = c.t + c.a + ',' + c.b;
+    const goal = goalAt.get(k); const by = heldBy.get(k);
+    if (!goal && !by) continue;
+    if (pick && !same(goal, pick) && !same(by, pick)) continue;
+    const round = c.t === 'c';
+    const x = c.x * W, y = c.y * H, bw = (round ? m.city : m.sh_w) * W, bh = (round ? m.city : m.sh_h) * W;
+    const ok = goal && same(by, goal); const wrong = goal && by && !ok;
+    ctx.save();
+    ctx.beginPath(); ctx.roundRect(x - bw / 2, y - bh / 2, bw, bh, round ? bw / 2 : bh * 0.15);
+    ctx.fillStyle = by ? s7OwnerColor(by) + 'f0' : 'rgba(255,255,255,0.88)'; ctx.fill();
+    if (!by || wrong) ctx.setLineDash([lw * 3, lw * 2]);
+    ctx.lineWidth = lw * (wrong ? 2.6 : 2); ctx.strokeStyle = wrong ? '#d50000' : s7OwnerDark(by || goal); ctx.stroke();
+    ctx.setLineDash([]);
+    const lines = !by ? [goal, tr('fehlt')] : wrong ? [by, '→ ' + goal] : [ok ? by + ' ✓' : by];
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    lines.forEach((t, n) => {
+      const size = s7FitSize(ctx, t, bw * 0.86, bh * (round ? 0.27 : 0.38));
+      ctx.font = `700 ${Math.round(size)}px Inter, Arial, sans-serif`;
+      const ty = y + (lines.length > 1 ? (n ? 1 : -1) * bh * (round ? 0.15 : 0.21) : 0);
+      ctx.lineWidth = size * 0.24; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.strokeText(t, x, ty);
+      ctx.fillStyle = s7OwnerDark(wrong && n ? goal : by || goal); ctx.fillText(t, x, ty);
+    });
+    ctx.restore();
+  }
+}
+
 function s7WorldHtml() {
   const w = s7Data.world;
   if (!w) return '';
@@ -574,7 +693,10 @@ function s7WorldHtml() {
         <span class="panel-sub">${escHtml(tr('Alle Allianzen, soweit eingetragen'))}</span>
         <button class="flt${s7WorldOpen ? ' on' : ''}" type="button" data-action="s7WorldToggle">${escHtml(s7WorldOpen ? tr('Karte schließen') : tr('Karte zeigen'))}</button>
       </div>
+      ${w.goal ? `<div class="s7-bg-row"><span class="s7-act-label">${escHtml(tr('Hintergrund aller Karten'))}:</span>
+        ${[['full', tr('Bisherige Karte')], ['goal', tr('Endposition')]].map(([kind, label]) => `<button class="flt${s7Bg === kind ? ' on' : ''}" type="button" aria-pressed="${s7Bg === kind}" data-action="s7SetBg" data-args="${lwArgs(kind)}">${escHtml(label)}</button>`).join('')}</div>` : ''}
       ${s7WorldOpen ? `<div class="s7-chips s7-world-legend">${legend || escHtml(tr('Noch nichts eingetragen.'))}</div>
+      ${s7GoalHtml()}
       <figure class="s7-figure">
         <canvas class="s7-img" id="s7-world-map" data-action="s7ToggleImage" data-args="${lwArgs(LW_EL)}"></canvas>
         <figcaption class="s7-figcap" id="s7-world-cap">${escHtml(tr('Karte wird geladen …'))}</figcaption>
@@ -584,11 +706,15 @@ function s7WorldHtml() {
 
 function s7WorldToggle() {
   s7WorldOpen = !s7WorldOpen;
+  s7WorldRerender();
+}
+window.s7WorldToggle = s7WorldToggle;
+
+function s7WorldRerender() {
   const box = document.getElementById('s7-world');
   if (box) box.outerHTML = s7WorldHtml();
   if (s7WorldOpen) s7DrawWorld();
 }
-window.s7WorldToggle = s7WorldToggle;
 
 // „2026-12-17 22:12:03“ → „17.12. 22:12“ (Serverzeit)
 function s7AtText(at) {
@@ -618,6 +744,11 @@ async function s7DrawWorld() {
   };
   // Koordinaten zuerst: die Kacheln am Rand bleiben lesbar
   s7DrawAxes(ctx, w, W, H);
+  if (s7BgIsGoal()) {
+    s7DrawGoal(ctx, w, W, H, m, lw);
+    if (cap) cap.textContent = (w.at ? tr('Stand') + ' ' + s7AtText(w.at) + ' · ' : '') + tr('Hintergrund = Endposition · „Name ✓“ = am Ziel, „fehlt“ = noch frei, rot gestrichelt = hält noch eine andere Allianz (→ wem es am Ende gehört) · antippen zum Vergrößern');
+    return;
+  }
   // erst Strongholds, dann Staedte darueber; Beantragtes anderer Allianzen hier gar nicht
   const tiles = (w.tiles || []).filter((o) => !o.claim).sort((a, b) => (a.t === 's' ? 0 : 1) - (b.t === 's' ? 0 : 1));
   for (const o of tiles) {
@@ -963,15 +1094,17 @@ async function s7ImageUrl(planId, kind) {
 }
 
 // Ganze Serverkarte (einmal laden). Alle Karten sind Ausschnitte daraus, je Plan nur das Routengebiet (plan.view).
-let s7FullImg = null;
+// Hintergrund „Endposition“ (s7SetBg): anderes Bild mit genau demselben Ausschnitt.
+const s7FullImgs = {};
 async function s7FullImage() {
-  if (!s7FullImg) {
+  const kind = s7BgIsGoal() ? 'goal' : 'full';
+  if (!s7FullImgs[kind]) {
     const img = new Image();
-    img.src = await s7ImageUrl('full', 'full');
+    img.src = await s7ImageUrl(kind, kind);
     await img.decode();
-    s7FullImg = img;
+    s7FullImgs[kind] = img;
   }
-  return s7FullImg;
+  return s7FullImgs[kind];
 }
 
 // Ausschnitt view ([x, y, Breite, Hoehe] als Anteile der Gesamtkarte, null = ganz) auf den Canvas zeichnen. Kleine

@@ -2339,6 +2339,36 @@ body.nav-compact .cs-mobile-only { display: flex !important; }
 .s7-own-9.on { background: #5e35b1; }
 .s7-own-10.on { background: #4f5fe3; }
 .s7-own-11.on { background: #a4c639; color: #2a3300; }
+/* Hintergrund „Endposition“: Farben des Bilds ziel-karte.jpg (S7_GOAL in pages/s7.js) */
+.s7-own-12 { border-color: #46edb9; }
+.s7-own-12.on { background: #46edb9; color: #0b4a37; }
+.s7-own-13 { border-color: #4e12d4; }
+.s7-own-13.on { background: #4e12d4; }
+.s7-own-14 { border-color: #d84d2a; }
+.s7-own-14.on { background: #d84d2a; }
+.s7-own-15 { border-color: #d81be8; }
+.s7-own-15.on { background: #d81be8; }
+.s7-own-16 { border-color: #2c9ad0; }
+.s7-own-16.on { background: #2c9ad0; }
+.s7-own-17 { border-color: #ede243; }
+.s7-own-17.on { background: #ede243; color: #544e00; }
+.s7-own-18 { border-color: #61177c; }
+.s7-own-18.on { background: #61177c; }
+.s7-own-19 { border-color: #96d35f; }
+.s7-own-19.on { background: #96d35f; color: #264a0a; }
+.s7-own-20 { border-color: #4f7a28; }
+.s7-own-20.on { background: #4f7a28; }
+.s7-bg-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; }
+.s7-bg-row .flt { min-height: 48px; }
+.s7-goal { margin-top: 12px; }
+.s7-goal-title { font-weight: 700; margin-bottom: 8px; }
+.s7-goal-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+.s7-goal-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; min-height: 48px; padding: 8px 10px; border-style: solid; border-radius: 8px; background: var(--card); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.s7-goal-row.is-picked { box-shadow: 0 0 0 2px var(--gold); }
+.s7-goal-name { font-weight: 700; }
+.s7-goal-bar { grid-column: 1 / -1; height: 8px; border-radius: 4px; background: var(--line2); overflow: hidden; }
+.s7-goal-fill { display: block; height: 100%; border: 0; }
+.s7-goal-text { grid-column: 1 / -1; font-size: 13px; color: var(--soft); }
 .s7-ed-grid { grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); }
 .s7-ed-day.is-today { box-shadow: none; }
 .s7-ed-day.is-active { border-color: var(--blue); box-shadow: 0 0 0 2px rgba(74,158,255,0.45); background: rgba(74,158,255,0.08); }

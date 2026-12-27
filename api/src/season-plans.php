@@ -5,7 +5,8 @@ declare(strict_types=1);
 // Startstand aus Dateien in api/data/s7/ (per api/data/.htaccess nicht direkt abrufbar):
 //   *.json: { "<allianz>": { "title", "base_image", "crop", "model": { "days": [ … ] } } } – erzeugt von
 //           s7/tools/export_plan.py. Statt eines Plans darf auch eine Liste stehen. Allianz Gross/Klein egal.
-//   map.json: Raster der Karte (Kachel-Mittelpunkte, Tempel/Handelsposten, Gesamtkarte full-karte.jpg).
+//   map.json: Raster der Karte (Kachel-Mittelpunkte, Tempel/Handelsposten, Gesamtkarte full-karte.jpg) und die
+//             Endposition je Allianz (goal, Bild ziel-karte.jpg, nur R4/R5).
 // Aendern: R4/R5 im Editor der App (pages/s7-editor.js). Jede Speicherung ist eine neue Zeile in
 // s7_plan_versions; die neueste gilt, „Rueckgaengig“ loescht sie wieder. Neue Plaene aus der App ("app-…")
 // liegen nur in der Datenbank und nutzen die Gesamtkarte.
@@ -1057,9 +1058,10 @@ function seasonHistory(PDO $pdo, string $alliance): array {
 /**
  * Gesamtkarte (ganze Serverkarte map.json full) mit allem, was eingetragen bzw. abgehakt ist: eigene Allianz
  * aus den Haken, die anderen Allianzen der Karte aus ihren Haken, alle weiteren aus dem Ist-Stand.
- * {cells, marker, axes, tiles: [{t, a, b, by, claim?}], at} oder null ohne Gesamtkarte.
+ * {cells, marker, axes, tiles: [{t, a, b, by, claim?}], at, goal} oder null ohne Gesamtkarte.
+ * goal = Endposition je Allianz ({Name: {sh, cities}}), nur mit $withGoal (R4/R5), sonst null.
  */
-function seasonWorld(PDO $pdo, string $alliance, ?array $actual): ?array {
+function seasonWorld(PDO $pdo, string $alliance, ?array $actual, bool $withGoal = false): ?array {
     $crop = seasonMap()['full']['crop'] ?? null;
     if (!is_array($crop) || (string)(seasonMap()['full']['base_image'] ?? '') === '') return null;
     $label = seasonAllianceLabel($alliance);
@@ -1070,7 +1072,7 @@ function seasonWorld(PDO $pdo, string $alliance, ?array $actual): ?array {
     foreach ($own['cities'] as $c) $tiles[] = ['t' => 'c', 'a' => $c[0], 'b' => $c[1], 'by' => $label];
     foreach ($actual['others'] ?? [] as $o) $tiles[] = $o;
     return ['cells' => seasonCells($crop), 'marker' => seasonMarker($crop), 'axes' => seasonAxes($crop),
-        'tiles' => $tiles, 'at' => $actual['at'] ?? null];
+        'tiles' => $tiles, 'at' => $actual['at'] ?? null, 'goal' => $withGoal ? (seasonMap()['goal']['tiles'] ?? null) : null];
 }
 
 /** Geplanter Bestand vor Tag $idx (ohne Spielregeln): [sh => [key => tile], cities => [key => tile]]. */
@@ -1461,7 +1463,7 @@ function handleSeasonPlans(PDO $pdo, string $alliance): never {
         'city_unlock' => (object)$unlock, 'hold_max' => seasonMap()['hold_max'] ?? null,
         // Verlauf (wer war wo) und fuer uns freigegebene Kacheln: alle Karten, auch fuer Mitglieder (ohne Beantragtes)
         'history' => seasonHistory($pdo, $alliance), 'free' => $actual['free'] ?? [],
-        'world' => seasonWorld($pdo, $alliance, $actual)]);
+        'world' => seasonWorld($pdo, $alliance, $actual, $caller['full'])]);
 }
 
 /** Plan der Allianz mit dieser ID oder 404. */
@@ -1521,7 +1523,8 @@ function handleSeasonPlanUndoReset(PDO $pdo, string $alliance, array $body, bool
 
 /**
  * GET /s7-plan/image?plan=<id>[&kind=base] – Bild eines Plans. Gezeichneter Plan nur fuer R4/R5,
- * kind=base (Kartenausschnitt ohne Eintraege) fuer alle Mitglieder der Allianz, kind=full die ganze Serverkarte.
+ * kind=base (Kartenausschnitt ohne Eintraege) fuer alle Mitglieder der Allianz, kind=full die ganze Serverkarte,
+ * kind=goal die ganze Serverkarte mit der Endposition aller Allianzen (nur R4/R5).
  */
 function handleSeasonPlanImage(PDO $pdo, string $alliance): never {
     $caller = seasonPlanCaller($pdo, $alliance);
@@ -1532,6 +1535,10 @@ function handleSeasonPlanImage(PDO $pdo, string $alliance): never {
     if (($_GET['kind'] ?? '') === 'full') {
         $base = true; $want = 'full';
         $plans = [['id' => 'full', 'base_image' => basename((string)(seasonMap()['full']['base_image'] ?? '')), 'image' => '']];
+    }
+    if (($_GET['kind'] ?? '') === 'goal') { // nur R4/R5, oben schon geprueft
+        $base = true; $want = 'goal';
+        $plans = [['id' => 'goal', 'base_image' => basename((string)(seasonMap()['goal']['base_image'] ?? '')), 'image' => '']];
     }
     foreach ($plans as $plan) {
         $name = $base ? $plan['base_image'] : $plan['image'];

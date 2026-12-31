@@ -83,7 +83,7 @@ function s7Chips(day, planId) {
   const doneBtn = (kind, x) => quick ? ` <button type="button" class="s7-done-btn" title="${escHtml(x.done ? tr('Doch nicht erledigt') : tr('Als erledigt bestätigen'))}"
       data-action="s7QuickDone" data-args="${lwArgs(planId, day.date, kind, x.nr)}">${x.done ? '↺' : '✓'}</button>` : '';
   for (const c of day.cities || []) {
-    put(c, `<span class="s7-chip s7-chip-city${c.done ? ' s7-chip-done' : ''}">🏙 ${escHtml(tr('Stadt'))} ${escHtml(c.nr)} · Lv.${escHtml(c.level)}${s7XyTag(c)}${doneTag(c)}${doneBtn('cities', c)}</span>`);
+    put(c, `<span class="s7-chip s7-chip-city${c.done ? ' s7-chip-done' : ''}">🏙 ${escHtml(tr('Stadt'))} ${escHtml(c.nr)} · Lv.${escHtml(c.level)}${s7XyTag(c)}${c.done ? '' : s7GuardTag(c.tile, day.date)}${doneTag(c)}${doneBtn('cities', c)}</span>`);
   }
   for (const s of day.strongholds || []) {
     // L2+ (im JSON needs_zpa_clear): zpa raeumt nur, was sie selbst belegt – Hilfe holen wir uns selbst
@@ -105,7 +105,7 @@ function s7Chips(day, planId) {
   const drops = day.cities_return_items || (day.cities_return || []).map((nr) => ({ nr }));
   const dropTo = (c) => c.to && String(c.to).toLowerCase() !== 'frei' ? ` ${escHtml(tr('an'))} ${escHtml(c.to)}` : '';
   if (drops.length && quick) {
-    for (const c of drops) put(c, `<span class="s7-chip s7-chip-release${c.done ? ' s7-chip-done' : ''}">↩ ${escHtml(c.quick ? tr('Stadt gleich wieder abgeben') : tr('Stadt zurückgeben'))}: ${escHtml(c.nr)}${dropTo(c)}${goneTag(c)}${c.done ? s7HandoverTag(c.tile, c.to, 'c') : ''}${goneBtn('drops', c)}</span>`);
+    for (const c of drops) put(c, `<span class="s7-chip s7-chip-release${c.done ? ' s7-chip-done' : ''}">↩ ${escHtml(c.quick ? tr('Stadt gleich wieder abgeben') : tr('Stadt zurückgeben'))}: ${escHtml(c.nr)}${dropTo(c)}${goneTag(c)}${dropTo(c) && !(c.done && s7HandoverTag(c.tile, c.to, 'c').includes('s7-done-tag')) ? s7GuardTag(c.tile, s7Data.today) : ''}${c.done ? s7HandoverTag(c.tile, c.to, 'c') : ''}${goneBtn('drops', c)}</span>`);
   } else if (drops.length) {
     for (const [list, label] of [[drops.filter((c) => !c.quick), tr('Städte zurückgeben')], [drops.filter((c) => c.quick), tr('Stadt gleich wieder abgeben')]]) {
       if (list.length) put(list[0], `<span class="s7-chip s7-chip-release">↩ ${escHtml(label)}: ${list.map((c) => escHtml(c.nr) + dropTo(c)).join(' + ')}</span>`);
@@ -252,10 +252,95 @@ function s7OwnerColor(by) { return S7_OWNER_COLORS[s7OwnerIndex(by)]; }
 function s7OwnerDark(by) { return S7_OWNER_DARK[s7OwnerIndex(by)]; }
 // Schutz-Phase einer Stadt (s7Data.city_unlock: Stufe → 'YYYY-MM-DD HH:MM', aus api/data/s7/map.json): ist sie am
 // Tag date noch geschuetzt? null = frei, sonst Text fuers Schild („ab 19.12.“, am letzten Schutz-Tag „ab 15:00“).
-function s7CityShield(level, date) {
+// Danach die Schutzzeit der Stadt selbst (tile, s7Data.city_guard: 7 Tage ab der Einnahme, wer sie auch haelt).
+function s7CityShield(level, date, tile) {
   const u = s7Data?.city_unlock?.[level];
-  if (!u || !date || date > u.slice(0, 10)) return null;
+  if (!u || !date || date > u.slice(0, 10)) return date && tile ? s7GuardLabel(tile, date) : null;
   return trf('ab {d}', { d: date === u.slice(0, 10) ? u.slice(11, 16) : `${u.slice(8, 10)}.${u.slice(5, 7)}.` });
+}
+// Laeuft am Tag date noch die Schutzzeit der Stadt? null = nein, sonst „ab 4.1.“. Einnahmetag nur aus einem Scan
+// geschaetzt: beide moeglichen Tage („ab 3./4.1.“). Ende immer um 15:00.
+function s7GuardLabel(tile, date) {
+  const g = Array.isArray(tile) ? s7Data?.city_guard?.[tile[0] + ',' + tile[1]] : null;
+  if (!g?.to || date > g.to) return null;
+  const [m1, d1] = g.from.slice(5).split('-').map(Number); const [m2, d2] = g.to.slice(5).split('-').map(Number);
+  if (g.from === g.to) return trf('ab {d}', { d: date === g.to ? '15:00' : `${d2}.${m2}.` });
+  return trf('ab {d}', { d: `${d1}.${m1 === m2 ? '' : m1 + '.'}/${d2}.${m2}.` });
+}
+// Gesamtkarte: kleines Schild am oberen Rand der Stadt (Mitte x/y, Durchmesser s) mit dem Tag, ab dem sie frei ist
+function s7DrawGuard(ctx, x, y, s, tile) {
+  const label = s7WorldGuard ? s7GuardLabel(tile, s7Data.today) : null;
+  if (!label) return;
+  const size = s * 0.25, h = size * 1.35, cy = y - s * 0.52;
+  ctx.save();
+  ctx.font = `700 ${Math.round(size)}px Inter, Arial, sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const w = ctx.measureText(label).width + size * 0.8;
+  ctx.beginPath(); ctx.roundRect(x - w / 2, cy - h / 2, w, h, h * 0.3);
+  ctx.fillStyle = '#0a3d3a'; ctx.fill();
+  ctx.lineWidth = s * 0.03; ctx.strokeStyle = '#2fe0d8'; ctx.stroke();
+  ctx.fillStyle = '#d9fffc'; ctx.fillText(label, x, cy);
+  ctx.restore();
+}
+
+// ── Schutzzeiten ansehen und korrigieren (R4/R5, unter der Gesamtkarte) ──
+let s7GuardOpen = false;
+let s7GuardBy = ''; // '' = eigene Zielstaedte der Endposition, sonst Allianz
+// Rest bis 15:00 am Tag iso, zum Vergleich mit dem Timer im Spiel (Serverzeit = Europe/Berlin)
+function s7GuardRest(iso) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+    .formatToParts(new Date()).map((x) => [x.type, x.value]));
+  const min = Math.floor((Date.parse(`${iso}T15:00:00Z`) - Date.parse(`${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:00Z`)) / 60000);
+  return min <= 0 ? tr('frei') : trf('noch {d} T {h} Std', { d: Math.floor(min / 1440), h: Math.floor(min % 1440 / 60) });
+}
+function s7GuardHtml() {
+  const w = s7Data.world;
+  if (!s7Data.full || !w?.cells || typeof s7EdPost !== 'function') return '';
+  const btn = `<button class="flt${s7GuardOpen ? ' on' : ''}" type="button" aria-expanded="${s7GuardOpen}" data-action="s7GuardToggle">🛡 ${escHtml(tr('Schutzzeiten ändern'))}</button>`;
+  if (!s7GuardOpen) return `<div class="s7-guard-box">${btn}</div>`;
+  const low = (x) => String(x || '').toLowerCase();
+  const owner = new Map((w.tiles || []).filter((o) => o.t === 'c' && !o.claim).map((o) => [o.a + ',' + o.b, o.by]));
+  const me = low(s7OwnKnown());
+  const goal = Object.entries(w.goal || {}).find(([n]) => low(n) === me)?.[1];
+  const mine = new Set((goal?.cities || []).map((c) => c.join(',')));
+  const names = [...new Set(owner.values())].sort((a, b) => a.localeCompare(b));
+  const by = s7GuardBy || (mine.size ? '' : names[0] || '');
+  const ax = w.axes; const mid = (l, n) => Math.round((l[n - 1][1] + l[n][1]) / 2);
+  const rows = w.cells.filter((c) => c.t === 'c' && (by === '*' ? !owner.has(c.a + ',' + c.b) : by ? owner.get(c.a + ',' + c.b) === by : mine.has(c.a + ',' + c.b)))
+    .sort((p, q) => p.b - q.b || p.a - q.a).map((c) => {
+      const k = c.a + ',' + c.b; const g = s7Data.city_guard?.[k];
+      const range = g && g.from !== g.to;
+      const state = !g || !g.to ? tr('kein Schutz') : range ? `${s7GuardRest(g.from)} / ${s7GuardRest(g.to)}` : s7GuardRest(g.to);
+      const pos = ax ? ` · X:${mid(ax.x, c.a)} Y:${mid(ax.y, c.b)}` : '';
+      return `<div class="s7-guard-row">
+        <span class="s7-guard-name"><b>L${escHtml(c.level)}${escHtml(pos)}</b><br>${escHtml(owner.get(k) || tr('frei'))}</span>
+        <input class="s7-input" type="date" aria-label="${escHtml(tr('Schutz bis'))}" min="${escHtml(s7Data.today)}" value="${escHtml(g?.to || '')}" data-on-change="s7GuardSave" data-args-change="${lwArgs(c.a, c.b, LW_VALUE)}">
+        <span class="s7-guard-state">${escHtml(state)}<br><small>${escHtml(g?.manual ? tr('von Hand') : range ? tr('automatisch, Tag unsicher') : tr('automatisch'))}</small></span>
+        ${g?.manual ? `<button class="flt" type="button" data-action="s7GuardSave" data-args="${lwArgs(c.a, c.b, 'auto')}">↺ ${escHtml(tr('Automatisch'))}</button>` : ''}
+      </div>`;
+    }).join('');
+  const opt = (v, label) => `<option value="${escHtml(v)}"${v === by ? ' selected' : ''}>${escHtml(label)}</option>`;
+  return `<div class="s7-guard-box">${btn}
+      <div class="s7-resi-form"><select class="s7-input" aria-label="${escHtml(tr('Städte von'))}" data-on-change="s7GuardOwner" data-args-change="${lwArgs(LW_VALUE)}">
+        ${mine.size ? opt('', tr('Unsere Zielstädte')) : ''}${names.map((n) => opt(n, n)).join('')}${opt('*', tr('Freie Städte'))}</select></div>
+      <div class="s7-resi-hint">${escHtml(tr('Der Schutz endet am gewählten Tag um 15:00 (7 Tage nach der Einnahme). Feld leeren = kein Schutz. Eine Korrektur gilt, bis die Stadt neu eingenommen wird.'))}</div>
+      ${rows || escHtml(tr('Keine Städte.'))}</div>`;
+}
+function s7GuardCap() { return s7WorldGuard ? ' · ' + tr('Schild = Schutzzeit der Stadt, frei ab diesem Tag 15:00') : ''; }
+function s7WorldGuardToggle() { s7WorldGuard = !s7WorldGuard; s7WorldRerender(); }
+function s7GuardToggle() { s7GuardOpen = !s7GuardOpen; s7RenderPage(); }
+function s7GuardOwner(by) { s7GuardBy = by; s7RenderPage(); }
+async function s7GuardSave(a, b, to) {
+  try {
+    await s7EdPost('/s7-guard', { a, b, to: to === 'auto' ? '' : to || 'free' });
+    toast(tr('✓ gespeichert'), 'ok');
+  } catch (e) { toast(tr('Speichern fehlgeschlagen') + ': ' + (e?.message || '')); }
+  await s7LoadStatus();
+}
+Object.assign(window, { s7WorldGuardToggle, s7GuardToggle, s7GuardOwner, s7GuardSave });
+function s7GuardTag(tile, date) {
+  const label = s7GuardLabel(tile, date);
+  return label ? ` <span class="s7-guard-tag">🛡 ${escHtml(label)}</span>` : '';
 }
 // Schild wie im Spiel (tuerkis) links oben an der Stadt (Mitte x/y, Durchmesser s), darunter ab wann sie frei ist
 function s7DrawShield(ctx, x, y, s, label) {
@@ -565,6 +650,7 @@ function s7RenderPage() {
 // ── Gesamtkarte: ganze Serverkarte mit allen eingetragenen Allianzen (s7Data.world vom Server) ──
 // Startet zu (das Bild ist gross); Inhalt: eigene Haken, die der verbundenen Allianz und der Ist-Stand.
 let s7WorldOpen = false;
+let s7WorldGuard = false; // Schutzzeiten auf der Gesamtkarte: nur auf Knopfdruck, nach dem Laden immer aus (zum Teilen)
 
 // ── Hintergrund aller Karten: Spielkarte (full-karte.jpg) oder Endposition (ziel-karte.jpg, gleicher Ausschnitt) ──
 // Die Endposition (world.goal: Name → {sh, cities}) schickt der Server nur R4/R5. Gemerkt je Geraet.
@@ -672,6 +758,7 @@ function s7DrawGoal(ctx, w, W, H, m, lw) {
       ctx.lineWidth = size * 0.24; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.strokeText(t, x, ty);
       ctx.fillStyle = s7OwnerDark(wrong && n ? goal : by || goal); ctx.fillText(t, x, ty);
     });
+    if (round) s7DrawGuard(ctx, x, y, bw, [c.a, c.b]);
     ctx.restore();
   }
 }
@@ -697,10 +784,12 @@ function s7WorldHtml() {
         ${[['full', tr('Bisherige Karte')], ['goal', tr('Endposition')]].map(([kind, label]) => `<button class="flt${s7Bg === kind ? ' on' : ''}" type="button" aria-pressed="${s7Bg === kind}" data-action="s7SetBg" data-args="${lwArgs(kind)}">${escHtml(label)}</button>`).join('')}</div>` : ''}
       ${s7WorldOpen ? `<div class="s7-chips s7-world-legend">${legend || escHtml(tr('Noch nichts eingetragen.'))}</div>
       ${s7GoalHtml()}
+      <div class="s7-bg-row"><button class="flt${s7WorldGuard ? ' on' : ''}" type="button" aria-pressed="${s7WorldGuard}" data-action="s7WorldGuardToggle">🛡 ${escHtml(tr('Schutzzeiten zeigen'))}</button></div>
       <figure class="s7-figure">
         <canvas class="s7-img" id="s7-world-map" data-action="s7ToggleImage" data-args="${lwArgs(LW_EL)}"></canvas>
         <figcaption class="s7-figcap" id="s7-world-cap">${escHtml(tr('Karte wird geladen …'))}</figcaption>
       </figure>` : ''}
+      ${s7GuardHtml()}
     </section>`;
 }
 
@@ -746,7 +835,7 @@ async function s7DrawWorld() {
   s7DrawAxes(ctx, w, W, H);
   if (s7BgIsGoal()) {
     s7DrawGoal(ctx, w, W, H, m, lw);
-    if (cap) cap.textContent = (w.at ? tr('Stand') + ' ' + s7AtText(w.at) + ' · ' : '') + tr('Hintergrund = Endposition · „Name ✓“ = am Ziel, „fehlt“ = noch frei, rot gestrichelt = hält noch eine andere Allianz (→ wem es am Ende gehört) · antippen zum Vergrößern');
+    if (cap) cap.textContent = (w.at ? tr('Stand') + ' ' + s7AtText(w.at) + ' · ' : '') + tr('Hintergrund = Endposition · „Name ✓“ = am Ziel, „fehlt“ = noch frei, rot gestrichelt = hält noch eine andere Allianz (→ wem es am Ende gehört) · antippen zum Vergrößern') + s7GuardCap();
     return;
   }
   // erst Strongholds, dann Staedte darueber; Beantragtes anderer Allianzen hier gar nicht
@@ -764,11 +853,12 @@ async function s7DrawWorld() {
   // Wer war wo auf den uebrigen Kacheln (Besitzer stehen schon da, Beantragtes zeigt diese Karte nie)
   s7DrawHistLayer(ctx, w.cells, W, H, m, lw, new Set(tiles.map((o) => o.t + o.a + ',' + o.b).filter((k) => cellAt.has(k))
     .map((k) => s7PosKey(cellAt.get(k).t, cellAt.get(k).x, cellAt.get(k).y))), { now: false, claim: false });
+  for (const c of w.cells || []) if (c.t === 'c') s7DrawGuard(ctx, c.x * W, c.y * H, m.city * W, [c.a, c.b]);
   if (cap) {
     cap.textContent = (w.at ? tr('Stand') + ' ' + s7AtText(w.at) + ' · ' : '')
       + (s7Data?.full
         ? tr('Farben wie im Spiel · fehlt etwas, im Ist-Stand eintragen · antippen zum Vergrößern')
-        : tr('Farben wie im Spiel · antippen zum Vergrößern')) + s7HistCap();
+        : tr('Farben wie im Spiel · antippen zum Vergrößern')) + s7GuardCap() + s7HistCap();
   }
 }
 
@@ -812,7 +902,7 @@ async function s7DrawOverview(plan) {
       if (c.x == null) continue;
       const sz = m.city * W;
       draw(c.x * W, c.y * H, sz, sz, 'rgba(255,248,214,0.95)', col, String(c.nr), '', col);
-      const shield = s7CityShield(c.level, d.date);
+      const shield = s7CityShield(c.level, d.date, c.tile);
       if (shield) s7DrawShield(ctx, c.x * W, c.y * H, sz, shield);
     }
   });
@@ -985,7 +1075,7 @@ function s7DrawOverviewDay(ctx, plan, idx, W, H, m) {
     if (c.done) { box(c.x * W, c.y * H, sz, sz, own + 'e6', ownDark, lw * 2.4); text(`${c.nr}✓${back}`, c.x * W, c.y * H, sz * (back ? 0.36 : 0.46), '#222'); }
     else {
       box(c.x * W, c.y * H, sz * 1.06, sz * 1.06, '#fff3b0', '#f0a500', lw * 2.8); text(c.nr + back, c.x * W, c.y * H, sz * (back ? 0.42 : 0.55), '#a05a00');
-      const shield = s7CityShield(c.level, day.date);
+      const shield = s7CityShield(c.level, day.date, c.tile);
       if (shield) shields.push([c.x * W, c.y * H, sz, shield]);
     }
   }
@@ -1211,7 +1301,7 @@ async function s7DrawDayMap(plan) {
     if (c.done || heldNow.has('c' + c.nr)) { box(x, y, s, s, own + 'e6', ownDark, W * 0.007); text(`${c.nr}✓${back}`, x, y, s * (back ? 0.36 : 0.46), '#222'); continue; }
     box(x, y, s, s, '#fff3b0', '#e09a00', lw * 1.3);
     text(c.nr + back, x, y, s * (back ? 0.42 : 0.55), '#a05a00');
-    const shield = s7CityShield(c.level, day.date);
+    const shield = s7CityShield(c.level, day.date, c.tile);
     if (shield) s7DrawShield(ctx, x, y, s, shield);
   }
   for (const s of day.strongholds || []) {

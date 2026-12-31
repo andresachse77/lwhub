@@ -177,6 +177,9 @@ try {
     if ($method === 'POST' && $path === '/s7-actual') {
         handleSeasonActualSave($pdo, $ALLIANCE, $body);
     }
+    if ($method === 'POST' && $path === '/s7-guard') {
+        handleSeasonGuardSave($pdo, $ALLIANCE, $body);
+    }
 
     // POST /discord-profile-cache
     if ($method === 'POST' && $path === '/discord-profile-cache') {

@@ -12,11 +12,17 @@
 
   <header class="top-bar">
     <div class="brand-section">
+      <a id="btnBack" class="btn btn-secondary btn-sm" href="/s7/plan" hidden>← Zurück zum S7 Plan</a>
       <div class="brand-title"><span>🗺️</span> S7 Ist-Stand-Scanner</div>
       <label for="allianceSelect" class="s7s-muted">Allianz:</label>
       <select id="allianceSelect" class="alliance-selector"><option value="NxU1">NxU1</option></select>
     </div>
     <div class="status-section">
+      <label for="ocrBackendSelect" class="s7s-muted">Texterkennung:</label>
+      <select id="ocrBackendSelect" class="alliance-selector">
+        <option value="webgpu">Grafikkarte (schnell)</option>
+        <option value="wasm">CPU</option>
+      </select>
       <div id="ocrStatusBadge" class="badge-stat">OCR startet erst mit dem ersten Bild</div>
       <div id="userBadge" class="badge-stat" hidden></div>
     </div>
@@ -83,7 +89,7 @@
             <button id="btnSave" class="btn btn-success" type="button" disabled>✓ Ist-Stand übernehmen</button>
           </div>
         </div>
-        <p class="s7s-muted">Gespeichert werden nur Kacheln anderer Allianzen. Was wir und die verbundenen Allianzen halten, kommt weiter aus den Haken im Plan; Ist eine Abgabe bis heute geplant und zeigt der Scan einen anderen Besitzer, wird sie im Plan abgehakt. Was 1DVA hält, setzt der Scan direkt, auch gegen die Haken; ein Scan als Nxu1 oder Nxu2 trägt die fremden Kacheln auch bei 1DVA ein. Andere Abweichungen stehen unten als Hinweis. Kacheln, die der Scan nicht gesehen hat, bleiben wie sie sind.</p>
+        <p class="s7s-muted">Was wir und die verbundenen Allianzen halten, kommt aus den Haken im Plan. Zeigt der Scan euch auf einer Kachel, die bis heute zur Einnahme geplant ist, wird sie im Plan abgehakt. Ist eine Abgabe bis heute geplant und zeigt der Scan einen anderen Besitzer, wird sie im Plan abgehakt. Was 1DVA hält, setzt der Scan direkt, auch gegen die Haken; ein Scan als Nxu1 oder Nxu2 trägt die fremden Kacheln auch bei 1DVA ein. Andere Abweichungen stehen unten als Hinweis. Kacheln, die der Scan nicht gesehen hat, bleiben wie sie sind.</p>
         <div id="changes"></div>
         <div id="ownHints"></div>
         <div id="saveResult" class="s7s-result" hidden></div>
@@ -94,7 +100,7 @@
 
 <script src="js/lwhub-access.js?v=20261110c"></script>
 <script src="js/ocr-client.js?v=20261221a"></script>
-<script src="js/s7-map.js?v=20261221c"></script>
-<script src="js/s7-page.js?v=20261224c"></script>
+<script src="js/s7-map.js?v=20261230e"></script>
+<script src="js/s7-page.js?v=20261230c"></script>
 </body>
 </html>

@@ -58,14 +58,30 @@ const discordId = () => String(LwhubAccess.readStorageJson('iny_auth_state_v1')?
 const isOwn = (name) => tagKey(name) === tagKey(alliance());
 
 // ── Texterkennung ──
+// Grafikkarte oder CPU: dieselbe Einstellung wie im Hauptscanner (scanner-app.js), Vorgabe Grafikkarte, wenn der Browser sie kann
+const OCR_BACKEND_KEY = 'lwhub.scanner.ocrBackend';
+(() => {
+  const sel = $('ocrBackendSelect');
+  let stored = null;
+  try { stored = localStorage.getItem(OCR_BACKEND_KEY); } catch (_) {}
+  if (!navigator.gpu) sel.querySelector('[value="webgpu"]').disabled = true;
+  // iPhone/iPad: WebGPU bleibt dort nach einigen Bildern haengen, also nur auf ausdrueckliche Wahl
+  const apple = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  sel.value = !navigator.gpu ? 'wasm' : ['webgpu', 'wasm'].includes(stored) ? stored : apple ? 'wasm' : 'webgpu';
+  sel.addEventListener('change', () => {
+    try { localStorage.setItem(OCR_BACKEND_KEY, sel.value); } catch (_) {}
+    ocrReady = null; // naechster Scan startet mit der neuen Wahl
+    if (!busy) setBadge('OCR startet mit dem nächsten Bild', '');
+  });
+})();
+
 function startOcr() {
   if (ocrReady) return ocrReady;
-  let backend = 'wasm';
-  try { backend = localStorage.getItem('lwhub.scanner.ocrBackend') || 'wasm'; } catch (_) {}
+  const backend = $('ocrBackendSelect').value;
   setBadge('OCR startet…', 'warning');
   const init = (b) => ocr.init(b, (text) => setBadge(text, 'warning'));
   ocrReady = init(backend)
-    .catch((err) => { if (backend === 'webgpu') return init('wasm'); throw err; })
+    .catch((err) => { if (backend !== 'webgpu') throw err; $('ocrBackendSelect').value = 'wasm'; return init('wasm'); })
     .then((info) => {
       setBadge(`OCR bereit (${info.backend === 'webgpu' ? 'WebGPU' : 'CPU'}${info.workers > 1 ? ` × ${info.workers}` : ''})`, 'success');
       return info;
@@ -546,20 +562,47 @@ function remerge() {
   const auto = namesFromActual(merged);
   if (Object.keys(auto).length) merged = S7Map.merge(results, { ...auto, ...names });
   autoNamed = new Set(Object.values(auto).map(tagKey));
+  nameAreas();
   computeChanges();
   renderAll();
+}
+
+// ── Gleiche Farbe fuer zwei Allianzen ──
+// S7Map.splitAreas findet Gebiete, die nicht zu ihrem Kuerzel gehoeren koennen (z. B. xq2 oben links und unten links).
+// Name: hier gewaehlt, sonst der gespeicherte Ist-Stand, wenn dort ein anderer Name steht; sonst wird gefragt.
+const areaNames = new Map(); // Gebiet (key) → Name, gilt fuer diese Sitzung
+const areaColors = new Map(); // Name → Farbe, nur fuer die Anzeige
+function nameAreas() {
+  const stored = new Map((plan?.actual?.others || []).filter((o) => !o.claim).map((o) => [o.t + o.a + ',' + o.b, o.by]));
+  areaColors.clear();
+  S7Map.splitAreas(merged.tiles).forEach((area, n) => {
+    const count = new Map();
+    for (const t of area.tiles) {
+      const by = stored.get(t.t + t.a + ',' + t.b);
+      if (by && tagKey(by) !== tagKey(area.tag)) count.set(by, (count.get(by) || 0) + 1);
+    }
+    const best = [...count.entries()].sort((x, y) => y[1] - x[1])[0];
+    const name = areaNames.get(area.key) || (best && best[1] >= area.tiles.length / 2 ? best[0] : '');
+    const color = area.tiles[0].color;
+    const id = '?g' + (n + 1);
+    for (const t of area.tiles) t.owner = name || id;
+    if (name) areaColors.set(name, color);
+    else merged.unknown.push({ id, color, n: area.tiles.length, area: area.key, like: area.tag, tiles: area.tiles.map((t) => `(${t.a}|${t.b})`) });
+  });
 }
 
 let autoNamed = new Set(); // Kuerzel, deren Farbe aus dem Ist-Stand benannt wurde
 
 /**
  * Name je unbekannter Farbe aus dem gespeicherten Ist-Stand (alle fremden Allianzen, auch die verbundenen):
- * Steht die Mehrheit ihrer Kacheln dort unter einem Namen, der noch keine Farbe hat, gilt dieser.
+ * Steht die Mehrheit ihrer Kacheln dort unter einem Namen, der noch keine Farbe hat, gilt dieser. Beanspruchen zwei
+ * Farben denselben Namen, bekommt ihn die mit mehr Kacheln; die andere muss benannt werden.
  */
 function namesFromActual(m) {
   const stored = new Map((plan?.actual?.others || []).filter((o) => !o.claim).map((o) => [o.t + o.a + ',' + o.b, o.by]));
   const taken = new Set(m.palette.map((p) => tagKey(p.tag)));
   const out = {};
+  const found = [];
   for (const u of m.unknown) {
     const count = new Map();
     let total = 0;
@@ -570,9 +613,13 @@ function namesFromActual(m) {
       if (by) count.set(by, (count.get(by) || 0) + 1);
     }
     const best = [...count.entries()].sort((x, y) => y[1] - x[1])[0];
-    if (!best || taken.has(tagKey(best[0])) || best[1] < Math.max(1, total / 2)) continue;
-    out[u.color] = best[0];
-    taken.add(tagKey(best[0]));
+    if (best && best[1] >= Math.max(1, total / 2)) found.push({ color: u.color, name: best[0], n: best[1] });
+  }
+  found.sort((x, y) => y.n - x.n);
+  for (const f of found) {
+    if (taken.has(tagKey(f.name))) continue;
+    out[f.color] = f.name;
+    taken.add(tagKey(f.name));
   }
   return out;
 }
@@ -595,6 +642,8 @@ function computeChanges() {
   const handovers = new Map((plan?.handovers || []).map((h) => [h.t + h.a + ',' + h.b, h.by]));
   // Allianzen, deren Kacheln der Scan setzt (1DVA): Haken im Plan gelten dort nicht gegen den Scan
   const scanOwned = new Set((plan?.scan_owners || []).map(tagKey));
+  // Eigene geplante Einnahmen ohne Haken: zeigt der Scan uns dort, hakt der Server sie im Plan ab
+  const openTakes = new Map((plan?.open_takes || []).map((o) => [o.t + o.a + ',' + o.b, o.date]));
   changes = [];
   for (const tile of merged.tiles) {
     if (tile.owner.startsWith('?')) continue; // unbekannte Farbe: erst benennen
@@ -617,18 +666,50 @@ function computeChanges() {
       kind = 'remove'; // frei oder unsere: fremder Eintrag ist veraltet (beantragt bleibt, das sieht man auf der Karte nicht)
     }
     if (!kind && gone) kind = 'remove';
+    const tick = ours && isOwn(name) && (!own.has(key) || gone) ? openTakes.get(key) || '' : '';
+    if (!kind && tick) kind = 'tick';
     if (!kind) continue;
-    const c = { key, t: tile.t, a: tile.a, b: tile.b, kind, from: old ? old.by + (old.claim ? ' (beantragt)' : '') : '', to: name, toBy: ours ? '' : name, sure: tile.sure, gone, planned };
+    const c = { key, t: tile.t, a: tile.a, b: tile.b, kind, from: old ? old.by + (old.claim ? ' (beantragt)' : '') : '', to: name, toBy: ours ? '' : name, sure: tile.sure, gone, planned, tick };
     if (gone) c.from = planned ? `${gone} (Abgabe geplant)` : gone;
     c.checked = prevChecked.has(key) ? prevChecked.get(key) : tile.sure;
     changes.push(c);
   }
+  // Scan-Allianz (1DVA) ueber dem Limit: Kacheln, die der Scan nicht bestaetigt hat, sind vermutlich veraltet. Zum
+  // Entfernen anbieten, aber nicht vorauswaehlen: Der Scan hat sie nicht frei gesehen.
+  for (const o of overLimit()) {
+    if (!scanOwned.has(tagKey(o.name))) continue;
+    for (const key of o.unseen) {
+      if (changes.some((c) => c.key === key)) continue;
+      const [a, b] = key.slice(1).split(',').map(Number);
+      changes.push({ key, t: key[0], a, b, kind: 'remove', from: o.name, to: '', toBy: '', sure: false, gone: o.name, planned: false, tick: '', limit: true,
+        checked: prevChecked.get(key) || false });
+    }
+  }
+}
+
+/** Wer nach dem Uebernehmen mehr als erlaubt haelt: [{ name, t, n, unseen }], unseen = Kacheln, die der Scan dort nicht bestaetigt hat. */
+function overLimit() {
+  const held = new Map([...currentOthers().filter((o) => !o.claim).map((o) => [o.t + o.a + ',' + o.b, o.by]), ...tickedOwners()]);
+  for (const c of changes) {
+    if (!c.checked) continue;
+    if (c.to) held.set(c.key, c.to); else held.delete(c.key);
+  }
+  const scanned = new Map(merged.tiles.map((t) => [t.t + t.a + ',' + t.b, displayName(t.owner)]));
+  const groups = new Map();
+  for (const [key, name] of held) {
+    const g = tagKey(name) + key[0];
+    if (!groups.has(g)) groups.set(g, { name, t: key[0], n: 0, unseen: [] });
+    const o = groups.get(g);
+    o.n++;
+    if (tagKey(scanned.get(key) || '') !== tagKey(name)) o.unseen.push(key);
+  }
+  return [...groups.values()].filter((o) => o.n > S7Map.MAX_HOLD);
 }
 
 function newOthers() {
   const out = new Map(currentOthers().map((o) => [o.t + o.a + ',' + o.b, { t: o.t, a: o.a, b: o.b, by: o.by, ...(o.claim ? { claim: true } : {}) }]));
   for (const c of changes) {
-    if (!c.checked) continue;
+    if (!c.checked || c.kind === 'tick') continue; // Haken im eigenen Plan: kein fremder Eintrag
     if (c.kind === 'remove') out.delete(c.key);
     else out.set(c.key, { t: c.t, a: c.a, b: c.b, by: c.toBy });
   }
@@ -650,6 +731,7 @@ function ownerColor(owner) {
   if (!owner) return '#cdbb96';
   const p = merged.palette.find((q) => q.tag === owner);
   if (p) return p.color;
+  if (areaColors.has(owner)) return areaColors.get(owner);
   const u = merged.unknown.find((q) => q.id === owner);
   return u ? u.color : '#777777';
 }
@@ -712,7 +794,17 @@ function renderColors() {
     seen.add(k);
     return true;
   });
-  $('colorsBox').innerHTML = merged.unknown.map((u) => `
+  const areaNamesFor = (like) => [...new Map([...knownNames(), ...S7Map.DEFAULT_TAGS.map(displayName)].map((n) => [tagKey(n), n])).values()].filter((n) => tagKey(n) !== tagKey(like));
+  $('colorsBox').innerHTML = merged.unknown.map((u) => u.area ? `
+    <div class="s7s-unknown">
+      <i class="s7s-sw" data-color="${esc(u.color)}"></i>
+      <span>Gleiche Farbe wie ${esc(displayName(u.like))}, aber ein eigenes Gebiet: ${esc(u.tiles.join(', '))}. ${esc(displayName(u.like))} hätte damit mehr als ${S7Map.MAX_HOLD} – welche Allianz ist das?</span>
+      <select data-area="${esc(u.area)}">
+        <option value="">– wählen –</option>
+        ${areaNamesFor(u.like).map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}
+        <option value="*other">Andere…</option>
+      </select>
+    </div>` : `
     <div class="s7s-unknown">
       <i class="s7s-sw" data-color="${esc(u.color)}"></i>
       <span>Farbe ohne lesbares Kürzel (${u.n} Kachel${u.n === 1 ? '' : 'n'}) – welche Allianz ist das?</span>
@@ -730,8 +822,10 @@ function renderChanges() {
   const unknownTiles = merged.tiles.filter((t) => t.owner.startsWith('?')).length;
   const rows = changes.map((c, idx) => {
     const cls = c.kind === 'add' ? 's7s-add' : c.kind === 'remove' ? 's7s-del' : 's7s-chg';
-    const after = c.kind === 'remove' ? (c.to ? `${c.to} (aus den Haken)` : 'frei') : c.to;
-    const tick = c.gone && c.planned ? ` <span class="s7s-muted">Abgabe wird im Plan von ${esc(c.gone)} abgehakt</span>` : '';
+    const after = c.kind === 'remove' && !c.tick ? (c.to ? `${c.to} (aus den Haken)` : 'frei') : c.to;
+    const tick = c.gone && c.planned ? ` <span class="s7s-muted">Abgabe wird im Plan von ${esc(c.gone)} abgehakt</span>`
+      : c.tick ? ` <span class="s7s-muted">Einnahme vom ${esc(c.tick.slice(8, 10))}.${esc(c.tick.slice(5, 7))}. wird in eurem Plan abgehakt</span>`
+      : c.limit ? ` <span class="s7s-muted">${esc(c.gone)} hätte sonst mehr als ${S7Map.MAX_HOLD}, vermutlich veraltet</span>` : '';
     return `<tr>
       <td class="s7s-check"><input type="checkbox" data-change="${idx}"${c.checked ? ' checked' : ''} aria-label="übernehmen"></td>
       <td>${esc(tileName(c.t, c.a, c.b))}</td>
@@ -763,7 +857,7 @@ function tickedOwners() {
 // Haken gegen den Scan (nur Hinweis, aendern im Plan)
 function renderOwnHints() {
   const own = tickedOwners();
-  const offered = new Set(changes.filter((c) => c.gone || isOwn(c.toBy)).map((c) => c.key)); // stehen oben als Aenderung
+  const offered = new Set(changes.filter((c) => c.gone || c.tick || isOwn(c.toBy)).map((c) => c.key)); // stehen oben als Aenderung
   const hints = [];
   for (const tile of merged.tiles) {
     if (tile.owner.startsWith('?')) continue;
@@ -774,6 +868,10 @@ function renderOwnHints() {
     if (offered.has(key)) continue;
     if (haken && tagKey(haken) !== tagKey(name)) hints.push(`${tileName(tile.t, tile.a, tile.b)}: im Plan abgehakt für ${haken}, laut Scan ${name || 'frei'}`);
     else if (!haken && ours) hints.push(`${tileName(tile.t, tile.a, tile.b)}: laut Scan ${name}, im Plan nicht abgehakt`);
+  }
+  for (const o of overLimit()) {
+    hints.push(`${o.name} hätte ${o.n} ${o.t === 's' ? 'Strongholds' : 'Städte'}, erlaubt sind ${S7Map.MAX_HOLD}.`
+      + (o.unseen.length ? ` Vom Scan nicht bestätigt: ${o.unseen.map((k) => '(' + k.slice(1).replace(',', '|') + ')').join(', ')}` : ''));
   }
   $('ownHints').innerHTML = hints.length
     ? `<div class="s7s-hints"><h3>Abweichungen zu den Haken im Plan (im LWHub unter S7 Plan ändern)</h3><ul>${hints.map((h) => `<li>${esc(h)}</li>`).join('')}</ul></div>`
@@ -801,6 +899,7 @@ async function loadPlan() {
 async function save() {
   const others = newOthers();
   const gone = changes.filter((c) => c.checked && c.gone).map((c) => ({ t: c.t, a: c.a, b: c.b, by: c.gone }));
+  const taken = changes.filter((c) => c.checked && c.tick).map((c) => ({ t: c.t, a: c.a, b: c.b }));
   // Gesehene Kacheln ohne abgewaehlte und unsichere: nur die traegt der Server auch bei 1DVA ein
   const off = new Set(changes.filter((c) => !c.checked).map((c) => c.key));
   const seen = merged.tiles.filter((t) => t.sure && !t.owner.startsWith('?')).map((t) => t.t + t.a + ',' + t.b).filter((k) => !off.has(k));
@@ -812,7 +911,7 @@ async function save() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...LwhubAccess.authHeaders() },
       // free (fuer uns freigegeben) unveraendert mitschicken, sonst ginge es beim Speichern verloren
-      body: JSON.stringify({ others, gone, scan: true, seen, free: plan?.actual?.free || [], discord_id: discordId() }),
+      body: JSON.stringify({ others, gone, taken, scan: true, seen, free: plan?.actual?.free || [], discord_id: discordId() }),
     });
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok || !data.ok) throw new Error(data.error || `HTTP ${resp.status}`);
@@ -844,6 +943,7 @@ async function save() {
 }
 
 function reset() {
+  areaNames.clear();
   frames = []; merged = null; changes = [];
   $('frameList').innerHTML = '';
   $('progress').hidden = true;
@@ -879,6 +979,15 @@ $('changes').addEventListener('change', (e) => {
   renderChanges();
 });
 $('colorsBox').addEventListener('change', (e) => {
+  const area = e.target.dataset.area;
+  if (area) {
+    let name = e.target.value;
+    if (name === '*other') name = String(window.prompt('Kürzel der Allianz (wie im Spiel):', '') || '').trim().slice(0, 30);
+    if (!name) { e.target.value = ''; return; }
+    areaNames.set(area, name);
+    remerge();
+    return;
+  }
   const hex = e.target.dataset.unknown;
   if (!hex) return;
   let name = e.target.value;
@@ -892,6 +1001,9 @@ $('colorsBox').addEventListener('change', (e) => {
 window.addEventListener('resize', () => { if (merged) drawMap(); });
 $('allianceSelect').addEventListener('change', () => init());
 $('accessGateRetry').addEventListener('click', () => init());
+
+// Allein geoeffnet (nicht im LWHub eingebettet) fehlt dessen Navigation: eigener Zurueck-Knopf
+if (window.self === window.top) $('btnBack').hidden = false;
 
 async function init() {
   const data = await LwhubAccess.check(apiUrl, alliance(), 'Der S7-Scanner');

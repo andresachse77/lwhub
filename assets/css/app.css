@@ -2264,6 +2264,12 @@ body.nav-compact .cs-mobile-only { display: flex !important; }
 .s7-res-no { opacity: 0.55; }
 .s7-xy { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: rgba(255,255,255,0.08); color: var(--soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .s7-res-tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: rgba(255,255,255,0.08); color: var(--soft); }
+.s7-guard-box { margin-top: 12px; }
+.s7-guard-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.s7-guard-name, .s7-guard-state { flex: 1 1 130px; }
+.s7-guard-state small { color: var(--soft); }
+.s7-guard-row .s7-input, .s7-guard-row .flt { min-height: 48px; }
+.s7-guard-tag { font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 4px; background: rgba(47,224,216,0.14); color: #2fe0d8; }
 .s7-res-ok .s7-res-tag { color: #9de6bd; }
 .s7-resi-best { margin-bottom: 8px; font-size: 14px; }
 .s7-resi-form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; align-items: center; }

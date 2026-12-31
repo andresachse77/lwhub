@@ -223,7 +223,7 @@ async function s7EditorOpen(planId) {
   const today = s7Data.today;
   const idx = plan.model.days.findIndex((d) => d.date >= today);
   s7Ed = {
-    planId, title: plan.title, model: s7EdNormalize(JSON.parse(JSON.stringify(plan.model))), active: Math.max(0, idx),
+    planId, rev: plan.rev || 0, title: plan.title, model: s7EdNormalize(JSON.parse(JSON.stringify(plan.model))), active: Math.max(0, idx),
     view: plan.view || [0, 0, 1, 1], whole: false, big: false, cells: [], marker: null, img: null, drag: null, dirty: false,
   };
   if (!s7Ed.model.days.length) s7Ed.model.days.push(s7EdEmptyDay(today));
@@ -475,7 +475,7 @@ function s7EdDrawMap() {
         const done = day.done_cities.some((t) => s7EdKey(t) === k);
         rect(x, y, s, s, done ? s7OwnColor() + 'e6' : 'rgba(255,243,176,0.95)', done ? s7OwnDark() : '#e09a00', lw * 2.2);
         text((done ? `${no}✓` : String(no)) + back, x, y, s * (back ? (done ? 0.32 : 0.38) : done ? 0.45 : 0.5), done ? '#222' : '#a05a00');
-        const shield = !done && typeof s7CityShield === 'function' ? s7CityShield(c.level, day.date) : null;
+        const shield = !done && typeof s7CityShield === 'function' ? s7CityShield(c.level, day.date, [c.a, c.b]) : null;
         if (shield) s7DrawShield(ctx, x, y, s, shield);
       } else if (dropsToday.has(k)) {
         rect(x, y, s, s, 'rgba(200,200,200,0.85)', '#444', lw * 1.5, [lw * 3, lw * 2]);
@@ -731,12 +731,37 @@ async function s7EdPost(path, body) {
   });
 }
 
+// Speichern bzw. Zuruecknehmen nur auf dem neuesten Stand: Hat inzwischen jemand (oder der Scan) gespeichert, meldet der Server
+// stale, und es wird erst nach Rueckfrage ueberschrieben. false = abgebrochen, nichts gespeichert.
+async function s7EdPostFresh(path, body) {
+  let r = await s7EdPost(path, body);
+  while (r?.stale) {
+    if (!window.confirm(s7EdStaleText(r.stale))) return false;
+    r = await s7EdPost(path, { ...body, force: r.stale.rev });
+  }
+  return true;
+}
+
+function s7EdStaleText(stale) {
+  const kinds = { done: 'Stronghold ({t}) eingenommen', done_cities: 'Stadt ({t}) eingenommen', released: 'Stronghold ({t}) abgegeben', dropped: 'Stadt ({t}) abgegeben' };
+  const lost = (stale.lost || []).map((x) => `• ${s7EdLabel(x.date)}: ${trf(kinds[x.kind], { t: `${x.a}|${x.b}` })}`);
+  const at = String(stale.at || '').slice(0, 16).replace(/^(\d+)-(\d+)-(\d+) /, '$3.$2.$1, ');
+  return [
+    trf('Es gibt schon einen neueren Stand vom {at}. Er würde zurückgedreht.', { at }),
+    lost.length ? `${tr('Diese neueren Haken gingen verloren:')}\n${lost.slice(0, 12).join('\n')}${lost.length > 12 ? '\n…' : ''}` : tr('Haken gehen keine verloren, aber neuere Änderungen am Plan.'),
+    tr('Trotzdem überschreiben? Mit „Abbrechen“ bleibt der neuere Stand.'),
+  ].join('\n\n');
+}
+
 async function s7EdSave() {
   if (!s7Ed) return;
   const warn = s7EdBuild(s7Ed.model).days.reduce((n, d) => n + d.warnings.length, 0);
   if (warn && !window.confirm(trf('Der Plan hat {n} Warnungen. Trotzdem speichern?', { n: warn }))) return;
   try {
-    await s7EdPost('/s7-plan/save', { plan: s7Ed.planId, title: s7Ed.title, model: s7Ed.model });
+    if (!await s7EdPostFresh('/s7-plan/save', { plan: s7Ed.planId, rev: s7Ed.rev, title: s7Ed.title, model: s7Ed.model })) {
+      toast(tr('Nicht gespeichert. Für den neueren Stand den Plan neu laden.'));
+      return;
+    }
     toast(tr('✓ gespeichert'), 'ok');
     const id = s7Ed.planId; const active = s7Ed.active;
     s7Ed.dirty = false;
@@ -753,7 +778,7 @@ async function s7EdUndo() {
   if (!s7Ed || !window.confirm(tr('Letzte Speicherung zurücknehmen? Dann gilt wieder der Stand davor.'))) return;
   try {
     const id = s7Ed.planId;
-    await s7EdPost('/s7-plan/undo', { plan: id });
+    if (!await s7EdPostFresh('/s7-plan/undo', { plan: id, rev: s7Ed.rev })) return;
     toast(tr('Zurückgenommen'), 'ok');
     s7Ed = null;
     await s7LoadStatus();
@@ -793,7 +818,7 @@ const S7_QUICK_KINDS = {
   takes: ['strongholds', 'done'], cities: ['cities', 'done_cities'],
   release: ['release', 'released'], drops: ['cities_return_items', 'dropped'],
 };
-async function s7QuickDone(planId, date, kind, nr) {
+async function s7QuickDone(planId, date, kind, nr, want) {
   const plan = s7Data?.plans?.find((p) => p.id === planId);
   const built = plan?.days?.find((d) => d.date === date);
   const [items, list] = S7_QUICK_KINDS[kind] || [];
@@ -804,10 +829,16 @@ async function s7QuickDone(planId, date, kind, nr) {
   const day = model.days.find((d) => d.date === date);
   if (!day) return;
   const n = day[list].findIndex((x) => s7EdKey(x) === s7EdKey(entry.tile));
+  if (want !== undefined && (n < 0) !== want) { toast(tr('Stand war veraltet und ist neu geladen. Der Haken stimmt schon.'), 'ok'); return; }
   if (n >= 0) day[list].splice(n, 1); else day[list].push(entry.tile);
   s7EdStampGone(day, list, entry.tile, n < 0);
   try {
-    await s7EdPost('/s7-plan/save', { plan: planId, title: plan.title, model }); // Haken = eigener Ist-Stand (Server)
+    const r = await s7EdPost('/s7-plan/save', { plan: planId, rev: plan.rev || 0, title: plan.title, model }); // Haken = eigener Ist-Stand (Server)
+    if (r?.stale) { // inzwischen neuer gespeichert: neuen Stand laden und nur diesen einen Haken darin setzen
+      await s7LoadStatus();
+      if (want === undefined) return s7QuickDone(planId, date, kind, nr, n < 0);
+      throw new Error(tr('Der Plan wird gerade geändert, bitte noch einmal.'));
+    }
     toast(n >= 0 ? tr('Zurückgenommen') : tr('✓ als erledigt bestätigt'), 'ok');
     if (s7Ed?.planId === planId) s7Ed = null;
     await s7LoadStatus();

@@ -30,6 +30,10 @@ const SEASON_MAX_TAKES = 2; // hoechstens 2 Strongholds und 2 Staedte am Tag ein
 // (das dauert selbst 1 Stunde). Strongholds haben keine Sperre, nur ihr Schutz nach einem Kampf (bis zu 36 Stunden)
 // laeuft weiter. Aufgeben startet nirgends einen neuen Schutz.
 const SEASON_CITY_RETAKE_DAYS = 5;
+// Schutzzeit einer Stadt: 7 Tage ab der Einnahme, Ende um 15:00. Laeuft weiter, egal wann sie aufgegeben wird; erst danach
+// kann die naechste Allianz sie nehmen (Leitung 30.12.2026, an acht Spiel-Timern geprueft).
+const SEASON_CITY_GUARD_DAYS = 7;
+const SEASON_CITY_GUARD_TIME = '15:00';
 const SEASON_SH_SHIELD_DAYS = 2; // 36 Stunden ab der Einnahme am Abend: am uebernaechsten Tag sicher vorbei
 const SEASON_RESI_TOLERANCE = 500; // so weit unter dem benoetigten Wert gilt eine Stufe schon als machbar
 const SEASON_WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
@@ -376,6 +380,10 @@ function seasonBuildDays(array $model, array $crop, ?array $actual = null, int $
             if ($unlock !== null && $d['date'] < substr($unlock, 0, 10)) {
                 $warn[] = "Stadt {$cityNo[$key($c)]} hat noch Schutz bis " . gmdate('d.m. H:i', (int)strtotime($unlock . ' UTC'));
             }
+            elseif ($foreignNow && !in_array($key($c), $took['c'], true) && ($g = $actual['guard'][$key($c)] ?? null) && $d['date'] < $g['to']) {
+                $until = ($g['from'] === $g['to'] ? '' : $dm($g['from']) . ' oder ') . $dm($g['to']) . ' ' . SEASON_CITY_GUARD_TIME;
+                $warn[] = "Stadt {$cityNo[$key($c)]} " . ($d['date'] < $g['from'] ? "hat noch Schutz bis $until" : "kann noch Schutz haben (bis $until)");
+            }
             if (!in_array($key($c), $took['c'], true) && ($w = $retakeCity($c, $d['date'], "Stadt {$cityNo[$key($c)]}"))) $warn[] = $w;
             if (!$isQuick) { $cities[$key($c)] = $c; continue; }
             if (isset($cities[$key($c)])) { $warn[] = "Stadt {$cityNo[$key($c)]} wird schon gehalten"; unset($cities[$key($c)]); }
@@ -534,7 +542,7 @@ function seasonDbPlans(PDO $pdo, string $alliance): array {
     try {
         ensureSeasonPlanTable($pdo);
         $stmt = $pdo->prepare('
-            SELECT v.plan_id, v.title, v.model, v.created_at, c.n
+            SELECT v.id, v.plan_id, v.title, v.model, v.created_at, c.n
             FROM s7_plan_versions v
             JOIN (SELECT plan_id, MAX(id) AS id, COUNT(*) AS n FROM s7_plan_versions WHERE alliance = ? GROUP BY plan_id) c
               ON c.id = v.id
@@ -547,7 +555,7 @@ function seasonDbPlans(PDO $pdo, string $alliance): array {
     $out = [];
     foreach ($stmt->fetchAll() as $r) {
         $out[$r['plan_id']] = ['title' => $r['title'], 'model' => $r['model'] !== null ? json_decode($r['model'], true) : null,
-            'versions' => (int)$r['n'], 'saved_at' => $r['created_at']];
+            'versions' => (int)$r['n'], 'saved_at' => $r['created_at'], 'rev' => (int)$r['id']];
     }
     return $out;
 }
@@ -566,6 +574,7 @@ function seasonPlansForAlliance(PDO $pdo, string $alliance): array {
     foreach ($plans as $p) {
         $p['versions'] = 0;
         $p['saved_at'] = null;
+        $p['rev'] = 0; // neueste Version (0 = nur Datei): Speichern erkennt daran einen veralteten Stand
         if (isset($db[$p['id']])) {
             $row = $db[$p['id']];
             if ($row['model'] === null) {
@@ -577,6 +586,7 @@ function seasonPlansForAlliance(PDO $pdo, string $alliance): array {
             }
             $p['versions'] = $row['versions'];
             $p['saved_at'] = $row['saved_at'];
+            $p['rev'] = $row['rev'];
         }
         if ($p['crop'] && $p['model'] && $map) {
             try {
@@ -1141,6 +1151,138 @@ function seasonActualCompare(array $plan, ?int $idx, array $actual, bool $withTi
     return $out;
 }
 
+/**
+ * Schutzzeit je Stadt aus gespeicherten Staenden und Haken (ohne Datenbank, siehe seasonCityGuard).
+ * $rows: [[Zeile, 'YYYY-MM-DD HH:MM:SS', others]] der Reihe nach, $ticks: [[a, b, Name, Tag]] abgehakte Einnahmen.
+ * Ein Scan zeigt nur, dass die Stadt seit dem vorigen Stand genommen wurde: darum fruehester (from) und spaetester
+ * (to) Tag, an dem der Schutz endet. Bei Haken ist der Tag bekannt (from = to).
+ * $manual: von Hand korrigiert ('i,j' => {to: Tag | 'free' = kein Schutz, auto: berechnetes Ende beim Eintragen}). Gilt, bis
+ * die Stadt neu genommen wird, das berechnete Ende also spaeter liegt als beim Eintragen.
+ */
+function seasonGuardDates(array $rows, array $ticks, string $today, array $manual = []): array {
+    $plus = static fn(string $date, int $days): string => gmdate('Y-m-d', (int)strtotime($date . ' UTC') + $days * 86400);
+    $byLine = [];
+    foreach ($rows as [$line, $at, $others]) $byLine[$line][] = [$at, $others];
+    $cand = []; // Stadt => [[Name, frueheste Einnahme, spaeteste Einnahme]]
+    foreach ($byLine as $list) {
+        $run = []; $prev = null;
+        foreach ($list as $n => [$at, $others]) {
+            // Zwischenstaende beim Antippen (kuerzer als 15 Minuten gueltig) nicht als Besitzerwechsel zaehlen
+            if (isset($list[$n + 1]) && strtotime($list[$n + 1][0]) - strtotime($at) < SEASON_HISTORY_MIN_SECONDS) continue;
+            $date = substr($at, 0, 10);
+            foreach ($others as $o) {
+                if (!is_array($o) || !empty($o['claim']) || ($o['t'] ?? '') !== 'c') continue;
+                $k = (int)($o['a'] ?? -1) . ',' . (int)($o['b'] ?? -1);
+                $by = strtolower(trim((string)($o['by'] ?? '')));
+                if ($by === '') continue;
+                // kurz weg und wieder da = nicht neu genommen (wieder einnehmen geht erst nach SEASON_CITY_RETAKE_DAYS)
+                if (($run[$k][0] ?? null) !== $by || $date >= $plus($run[$k][3], SEASON_CITY_RETAKE_DAYS)) $run[$k] = [$by, $prev ?? '', $date, $date]; // '' = stand schon im ersten Stand, Beginn unbekannt
+                $run[$k][3] = $date;
+            }
+            $prev = $date;
+        }
+        foreach ($run as $k => $x) $cand[$k][] = $x;
+    }
+    foreach ($ticks as [$a, $b, $by, $date]) $cand["$a,$b"][] = [strtolower($by), $date, $date, $date];
+    $out = [];
+    foreach ($cand as $k => $list) {
+        usort($list, static fn($x, $y) => [$y[2], $y[1]] <=> [$x[2], $x[1]]);
+        [$by, $lo, $hi] = $list[0];
+        // dieselbe Einnahme aus mehreren Quellen: engster Zeitraum
+        foreach ($list as $x) {
+            if ($x[0] !== $by) break; // davor hielt sie eine andere Allianz
+            if ($lo === '' || $plus($x[2], SEASON_CITY_RETAKE_DAYS) > $hi) { $hi = min($hi, $x[2]); $lo = max($lo, $x[1]); }
+        }
+        if ($lo === '') $lo = $hi;
+        [$a, $b] = array_map('intval', explode(',', $k));
+        $lo = min($hi, max($lo, substr((string)seasonCityUnlock(seasonCityLevel($a, $b)), 0, 10)));
+        $to = $plus($hi, SEASON_CITY_GUARD_DAYS);
+        $from = $plus($lo, SEASON_CITY_GUARD_DAYS);
+        if ($to >= $today) $out[$k] = ['from' => $from, 'to' => $to];
+    }
+    foreach ($manual as $k => $m) {
+        $auto = $out[$k]['to'] ?? '';
+        if ($auto > (string)($m['auto'] ?? '')) continue; // inzwischen neu genommen
+        $to = (string)($m['to'] ?? '');
+        if ($to === 'free') $out[$k] = ['from' => '', 'to' => '', 'manual' => true, 'auto' => $auto];
+        elseif ($to >= $today) $out[$k] = ['from' => $to, 'to' => $to, 'manual' => true, 'auto' => $auto];
+        else unset($out[$k]);
+    }
+    return $out;
+}
+
+/** Laufende Schutzzeiten der Staedte: ['i,j' => {from, to}] (Tag, an dem sie um 15:00 frei wird). $auto = ohne Korrekturen. */
+function seasonCityGuard(PDO $pdo, string $alliance, bool $auto = false): array {
+    $me = strtolower($alliance);
+    $linked = in_array($me, seasonLinkedAlliances(), true);
+    $keys = [seasonOthersKey($me)];
+    if ($keys[0] === SEASON_SHARED_KEY) $keys = [...$keys, ...seasonMapAlliances()];
+    if ($linked) foreach (seasonScanAlliances() as $a) $keys[] = '*scan:' . $a;
+    $rows = [];
+    try {
+        ensureSeasonActualTable($pdo);
+        $stmt = $pdo->prepare('SELECT alliance, state, created_at FROM s7_actual_versions WHERE alliance IN ('
+            . implode(',', array_fill(0, count($keys), '?')) . ') ORDER BY id');
+        $stmt->execute($keys);
+        foreach ($stmt->fetchAll() as $row) {
+            $rows[] = [(string)$row['alliance'], (string)$row['created_at'], (array)(json_decode((string)$row['state'], true)['others'] ?? [])];
+        }
+    } catch (\PDOException) {
+        // ohne Tabelle nur die Haken
+    }
+    $today = seasonPlanToday();
+    $ticks = [];
+    foreach ($linked ? seasonLinkedAlliances() : [$me] as $a) {
+        foreach (seasonPlansForAlliance($pdo, $a) as $plan) {
+            if (($plan['variant'] ?? '') !== '' || !$plan['model']) continue;
+            foreach ($plan['model']['days'] as $d) {
+                if ((string)$d['date'] > $today) continue;
+                foreach ($d['done_cities'] ?? [] as $t) $ticks[] = [(int)$t[0], (int)$t[1], seasonAllianceLabel($a), (string)$d['date']];
+            }
+            break;
+        }
+    }
+    return seasonGuardDates($rows, $ticks, $today, $auto ? [] : seasonGuardManual($pdo, $alliance));
+}
+
+/** Von Hand korrigierte Schutzzeiten, gemeinsam fuer die Allianzen der Karte (eigene Zeile in s7_actual_versions). */
+function seasonGuardKey(string $alliance): string { return '*guard:' . seasonOthersKey($alliance); }
+
+/** ['i,j' => {to, auto}], siehe seasonGuardDates. */
+function seasonGuardManual(PDO $pdo, string $alliance): array {
+    try {
+        ensureSeasonActualTable($pdo);
+        $stmt = $pdo->prepare('SELECT state FROM s7_actual_versions WHERE alliance = ? ORDER BY id DESC LIMIT 1');
+        $stmt->execute([seasonGuardKey($alliance)]);
+        $guard = json_decode((string)$stmt->fetchColumn(), true)['guard'] ?? [];
+    } catch (\PDOException) {
+        return [];
+    }
+    return is_array($guard) ? array_filter($guard, 'is_array') : [];
+}
+
+/** POST /s7-guard {a, b, to} – Schutzzeit einer Stadt korrigieren (R4/R5): Tag, 'free' = kein Schutz, '' = wieder automatisch. */
+function handleSeasonGuardSave(PDO $pdo, string $alliance, array $body): never {
+    $by = seasonPlanWriter($pdo, $alliance, $body);
+    $a = $body['a'] ?? null; $b = $body['b'] ?? null; $to = $body['to'] ?? null;
+    if (!is_int($a) || !is_int($b) || $a < 1 || $a > 12 || $b < 1 || $b > 12 || seasonIsSpecialCity($a, $b)) {
+        jsonOut(400, ['ok' => false, 'error' => 'Stadt ungültig']);
+    }
+    $valid = $to === '' || $to === 'free';
+    if (!$valid && is_string($to) && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $to, $m)) {
+        $days = (strtotime($to . ' UTC') - strtotime(seasonPlanToday() . ' UTC')) / 86400;
+        $valid = checkdate((int)$m[2], (int)$m[3], (int)$m[1]) && $days >= 0 && $days <= SEASON_CITY_GUARD_DAYS;
+    }
+    if (!$valid) jsonOut(400, ['ok' => false, 'error' => 'Datum ungültig (heute bis in ' . SEASON_CITY_GUARD_DAYS . ' Tagen)']);
+    $guard = seasonGuardManual($pdo, $alliance);
+    if ($to === '') unset($guard["$a,$b"]);
+    else $guard["$a,$b"] = ['to' => $to, 'auto' => seasonCityGuard($pdo, $alliance, true)["$a,$b"]['to'] ?? ''];
+    ensureSeasonActualTable($pdo);
+    $pdo->prepare('INSERT INTO s7_actual_versions (alliance, state, created_by) VALUES (?, ?, ?)')
+        ->execute([seasonGuardKey($alliance), json_encode(['guard' => (object)$guard]), $by]);
+    jsonOut(200, ['ok' => true]);
+}
+
 /** Tage ab $idx mit dem Ist-Stand neu rechnen: Bestand und Warnungen von dort an, Tag bekommt from_actual. */
 function seasonApplyActual(array $plan, ?int $idx, array $actual): array {
     if ($idx === null || !$plan['crop'] || !$plan['model']) return $plan['days'];
@@ -1257,6 +1399,23 @@ function seasonHandovers(PDO $pdo, string $alliance): array {
     return $out;
 }
 
+/** Fuer den S7-Scanner: eigene Einnahmen, die bis heute geplant und noch nicht abgehakt sind: [{t, a, b, date}] (je Kachel der erste Tag). */
+function seasonOpenTakes(PDO $pdo, string $alliance): array {
+    $plan = seasonValidPlan($pdo, $alliance);
+    if ($plan === null) return [];
+    $today = seasonPlanToday();
+    $all = [];
+    foreach ($plan['model']['days'] as $d) {
+        if ((string)$d['date'] > $today) break;
+        foreach (['s' => 'takes', 'c' => 'cities'] as $t => $list) foreach ($d[$list] as $x) $all["$t$x[0],$x[1]"] = [$x[0], $x[1]];
+    }
+    $out = [];
+    foreach (seasonTickModel($plan['model'], $all, $today)[1] as $k => $date) {
+        $out[] = ['t' => $k[0], 'a' => $all[$k][0], 'b' => $all[$k][1], 'date' => $date];
+    }
+    return $out;
+}
+
 /** Geplante Abgaben $tiles im gueltigen Plan der Allianz abhaken (neue Planversion). Liefert [Schluessel => Tag]. */
 function seasonTickReleases(PDO $pdo, string $a, array $tiles, ?string $by): array {
     $plan = seasonValidPlan($pdo, $a);
@@ -1278,7 +1437,9 @@ function seasonTickReleases(PDO $pdo, string $a, array $tiles, ?string $by): arr
  * POST /s7-actual {others, gone?} – fremde Kacheln (R4/R5). gone (nur S7-Scanner) = [{t, a, b, by}]: haelt laut Scan nicht
  * mehr die Allianz by; ist die Abgabe bis heute geplant, wird sie in deren Plan abgehakt, sonst passiert nichts.
  * scan: true + seen: ['s1,2', …] (S7-Scanner, gesehene Kacheln ohne abgewaehlte): Kacheln der Scan-Allianzen (1DVA) gelten
- * dann wie gescannt, und bei einem Scan von nxu1/nxu2 kommen die fremden Kacheln auch in deren Ist-Stand. Eigene (sh, cities) werden nicht mehr gespeichert, die kommen
+ * dann wie gescannt, und bei einem Scan von nxu1/nxu2 kommen die fremden Kacheln auch in deren Ist-Stand.
+ * taken (nur S7-Scanner) = [{t, a, b}]: haelt laut Scan die eigene Allianz; bis heute geplante Einnahmen werden im eigenen
+ * Plan abgehakt, alles andere bleibt unveraendert. Eigene (sh, cities) werden nicht mehr gespeichert, die kommen
  * aus den Haken; ebenso nicht die Kacheln einer Allianz der Karte (kommen aus deren Haken).
  */
 function handleSeasonActualSave(PDO $pdo, string $alliance, array $body): never {
@@ -1324,6 +1485,15 @@ function handleSeasonActualSave(PDO $pdo, string $alliance, array $body): never 
             [$x, $y] = array_map('intval', explode(',', substr($k, 1)));
             $ticked[] = ['by' => $label, 't' => $k[0], 'a' => $x, 'b' => $y, 'date' => $date];
         }
+    }
+    // Eigene Einnahmen laut Scan im eigenen Plan abhaken, vor $mine: danach gelten sie als unsere
+    $taken = [];
+    if ($scan) foreach (array_slice(array_values((array)($body['taken'] ?? [])), 0, 300) as $o) {
+        if (is_array($o)) $taken[(($o['t'] ?? '') === 'c' ? 'c' : 's') . (int)($o['a'] ?? -1) . ',' . (int)($o['b'] ?? -1)] = true;
+    }
+    foreach ($taken ? seasonTickPlanned($pdo, $alliance, $taken, $by) : [] as $k => $date) {
+        [$x, $y] = array_map('intval', explode(',', substr($k, 1)));
+        $ticked[] = ['by' => seasonAllianceLabel($me), 't' => $k[0], 'a' => $x, 'b' => $y, 'date' => $date];
     }
     $mine = [];
     foreach (seasonDoneTiles($pdo, $me) as [$t, $tile]) $mine[$t . $tile[0] . ',' . $tile[1]] = true;
@@ -1402,6 +1572,8 @@ function handleSeasonPlans(PDO $pdo, string $alliance): never {
     $caller = seasonPlanCaller($pdo, $alliance);
     $today = seasonPlanToday();
     $actual = seasonActualLoad($pdo, $alliance);
+    $guard = seasonCityGuard($pdo, $alliance);
+    if ($actual !== null) $actual['guard'] = $guard; // fuer die Warnungen (seasonBuildDays)
     // Mitglieder (nicht R4/R5) sehen nicht, was andere Allianzen nur beantragt haben (z. B. ZpA): weder auf den
     // Karten (actual je Plan, world) noch in Warnungen. Eingenommenes anderer Allianzen bleibt sichtbar.
     if ($actual !== null && !$caller['full']) {
@@ -1438,6 +1610,7 @@ function handleSeasonPlans(PDO $pdo, string $alliance): never {
             $item['source'] = $plan['source'];
             $item['versions'] = $plan['versions'];
             $item['saved_at'] = $plan['saved_at'];
+            $item['rev'] = $plan['rev'];
             $item['model'] = $plan['model'];
         }
         $out[] = $item;
@@ -1457,9 +1630,13 @@ function handleSeasonPlans(PDO $pdo, string $alliance): never {
     jsonOut(200, ['ok' => true, 'today' => $today, 'full' => $caller['full'], 'plans' => $out, 'resi' => $resi, 'actual' => $actualOut,
         // offene geplante Abgaben (S7-Scanner hakt sie ab, wenn die Karte einen anderen Besitzer zeigt)
         'handovers' => $caller['full'] ? seasonHandovers($pdo, $alliance) : [],
+        // eigene geplante Einnahmen ohne Haken (S7-Scanner hakt sie ab, wenn die Karte uns dort zeigt)
+        'open_takes' => $caller['full'] ? seasonOpenTakes($pdo, $alliance) : [],
         // Allianzen, deren Kacheln der Scan setzt (1DVA), und ob dieser Scan auch deren fremde Kacheln mit eintraegt
         'scan_owners' => array_map('seasonAllianceLabel', array_values(array_intersect(seasonScanAlliances(), seasonSelfAndLinked(strtolower($alliance))))),
         'scan_sync' => in_array(strtolower($alliance), seasonMapAlliances(), true),
+        // laufende Schutzzeit je Stadt (7 Tage ab der Einnahme)
+        'city_guard' => (object)$guard,
         'city_unlock' => (object)$unlock, 'hold_max' => seasonMap()['hold_max'] ?? null,
         // Verlauf (wer war wo) und fuer uns freigegebene Kacheln: alle Karten, auch fuer Mitglieder (ohne Beantragtes)
         'history' => seasonHistory($pdo, $alliance), 'free' => $actual['free'] ?? [],
@@ -1474,7 +1651,43 @@ function seasonFindPlan(PDO $pdo, string $alliance, string $id): array {
     jsonOut(404, ['ok' => false, 'error' => 'Plan nicht gefunden']);
 }
 
-/** POST /s7-plan/save {plan, title, model} – neue Version (R4/R5). */
+/** Haken eines Plans: [Tag|Liste|a,b => {date, kind, a, b}]. */
+function seasonTicks(?array $model): array {
+    $out = [];
+    foreach ($model['days'] ?? [] as $d) foreach (['done', 'done_cities', 'released', 'dropped'] as $list) foreach ($d[$list] ?? [] as $x) {
+        $out["{$d['date']}|$list|$x[0],$x[1]"] = ['date' => $d['date'], 'kind' => $list, 'a' => (int)$x[0], 'b' => (int)$x[1]];
+    }
+    return $out;
+}
+
+/**
+ * Haken, die seit dem Stand $base dazukamen (in $now) und durch $new verloren gingen. $base = null (Stand nicht mehr
+ * bekannt): alle, die in $new fehlen.
+ */
+function seasonLostTicks(?array $base, array $now, ?array $new): array {
+    $lost = array_diff_key(seasonTicks($now), seasonTicks($new));
+    return array_values($base === null ? $lost : array_diff_key($lost, seasonTicks($base)));
+}
+
+/**
+ * Speichern und Zuruecknehmen nur auf dem neuesten Stand: body.rev = Version, die der Nutzer vor sich hatte. Gibt es eine neuere,
+ * wird nichts gespeichert und { ok: false, stale: { at, lost } } geliefert; mit body.force: true gilt es trotzdem.
+ * Ohne rev (alte, noch offene Seite) immer 409, damit sie nichts ueberschreibt. $new = Modell nach dem Speichern.
+ */
+function seasonRequireFresh(PDO $pdo, string $alliance, array $plan, array $body, ?array $new): void {
+    if (!isset($body['rev'])) jsonOut(409, ['ok' => false, 'error' => 'Seite ist veraltet, bitte neu laden.']);
+    $rev = (int)$body['rev'];
+    if ($rev === $plan['rev'] || $plan['model'] === null) return;
+    // force gilt nur fuer den Stand, vor dem gewarnt wurde
+    if (isset($body['force']) && (int)$body['force'] === $plan['rev']) return;
+    $stmt = $pdo->prepare('SELECT model FROM s7_plan_versions WHERE alliance = ? AND plan_id = ? AND id = ?');
+    $stmt->execute([$alliance, $plan['id'], $rev]);
+    $base = json_decode((string)($stmt->fetchColumn() ?: ''), true);
+    jsonOut(200, ['ok' => false, 'stale' => ['rev' => $plan['rev'], 'at' => $plan['saved_at'],
+        'lost' => seasonLostTicks(is_array($base) ? $base : null, $plan['model'], $new)]]);
+}
+
+/** POST /s7-plan/save {plan, rev, title, model, force?} – neue Version (R4/R5), siehe seasonRequireFresh. */
 function handleSeasonPlanSave(PDO $pdo, string $alliance, array $body): never {
     $by = seasonPlanWriter($pdo, $alliance, $body);
     $plan = seasonFindPlan($pdo, $alliance, (string)($body['plan'] ?? ''));
@@ -1483,6 +1696,7 @@ function handleSeasonPlanSave(PDO $pdo, string $alliance, array $body): never {
     } catch (InvalidArgumentException $e) {
         jsonOut(400, ['ok' => false, 'error' => $e->getMessage()]);
     }
+    seasonRequireFresh($pdo, $alliance, $plan, $body, $model);
     $title = seasonCut(trim((string)($body['title'] ?? '')), 0, 120) ?: $plan['title'];
     $pdo->prepare('INSERT INTO s7_plan_versions (alliance, plan_id, title, model, created_by) VALUES (?, ?, ?, ?, ?)')
         ->execute([$alliance, $plan['id'], $title, json_encode($model, JSON_UNESCAPED_UNICODE), $by]);
@@ -1502,7 +1716,7 @@ function handleSeasonPlanNew(PDO $pdo, string $alliance, array $body): never {
 }
 
 /**
- * POST /s7-plan/undo {plan} – letzte Speicherung zuruecknehmen (vorige Version gilt wieder).
+ * POST /s7-plan/undo {plan, rev, force?} – letzte Speicherung zuruecknehmen (vorige Version gilt wieder).
  * POST /s7-plan/reset {plan} – Datei-Plan: alle Aenderungen weg (Startstand); App-Plan: loeschen.
  */
 function handleSeasonPlanUndoReset(PDO $pdo, string $alliance, array $body, bool $reset): never {
@@ -1514,6 +1728,10 @@ function handleSeasonPlanUndoReset(PDO $pdo, string $alliance, array $body, bool
     } elseif ($reset) {
         $pdo->prepare('DELETE FROM s7_plan_versions WHERE alliance = ? AND plan_id = ?')->execute([$alliance, $plan['id']]);
     } else {
+        $prev = $pdo->prepare('SELECT model FROM s7_plan_versions WHERE alliance = ? AND plan_id = ? AND id < ? ORDER BY id DESC LIMIT 1');
+        $prev->execute([$alliance, $plan['id'], $plan['rev']]);
+        $prevModel = json_decode((string)($prev->fetchColumn() ?: ''), true);
+        seasonRequireFresh($pdo, $alliance, $plan, $body, is_array($prevModel) ? $prevModel : null);
         if ($plan['source'] === 'app' && $plan['versions'] <= 1) jsonOut(400, ['ok' => false, 'error' => 'Nichts zum Zurücknehmen']);
         $pdo->prepare('DELETE FROM s7_plan_versions WHERE alliance = ? AND plan_id = ? ORDER BY id DESC LIMIT 1')
             ->execute([$alliance, $plan['id']]);

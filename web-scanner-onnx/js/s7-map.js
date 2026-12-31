@@ -13,6 +13,8 @@
  *  3b. Wem eine Stadt gehoert, steht im Kuerzel auf ihrem Schild: zweiter Durchgang nur auf Ausschnitten um die
  *     Schilder, vergroessert (labelRegions, ocrRegions, cityLabels). Text ausserhalb der Kacheln (Allianzzentren,
  *     Spielernamen) zaehlt nie.
+ *  3c. Naeher herangezoomt zeigt das Spiel auch an den Strongholds ein Schild („[ZpA]Bergbaustützpunkt“): Dann werden sie
+ *     genauso gelesen, das geht vor der Farbe (weiter weg gibt es dort kein Schild).
  *  4. Farbe jeder sichtbaren Kachel: Strongholds (Kreuze zwischen den Staedten) in der Mitte und auf den Armen,
  *     Staedte in den Ecken ihres Quadrats.
  * Ueber alle Bilder (merge): Kuerzel auf den Staedten lehren die Farben der Allianzen; Strongholds und Staedte
@@ -34,6 +36,7 @@
   const CAPITOL = [6, 6];            // Stronghold der Grossen Pyramide (nicht einnehmbar)
   const CENTER_EXTRA = 0.35;         // mittlere Reihe/Spalte im Spiel breiter (Einheiten des Stadt-Abstands)
   const ANCHOR = { x: 0, y: -0.17 }; // Schild (Textmitte) relativ zur Stadtmitte, in Karten-Einheiten
+  const SH_TYPE = 'sh';              // Schild eines Strongholds, zaehlt nicht fuer Kamera und Lage
 
   // Sonderstaedte (map.json special_cities) mit ihrem Typ; nicht einnehmbar wie normale Staedte
   const SPECIAL = {
@@ -60,9 +63,10 @@
     ...Object.entries(LEVEL_NAMES).map(([lv, name]) => ({ key: 'L' + lv, name })),
     ...Object.entries(SPECIAL_NAMES).map(([key, name]) => ({ key, name })),
     { key: 'capitol', name: 'Große Pyramide' },
+    { key: SH_TYPE, name: 'Bergbaustützpunkt' },
   ];
 
-  const DEFAULT_TAGS = ['ZpA', 'NxU1', 'NxU2', 'Mads', 'IvX', '1DVA', 'FkD', 'wOLF', 'Zx7', 'CHuB', '6w9', 'O5O', 'xq2', 'Go4T'];
+  const DEFAULT_TAGS = ['ZpA', 'NxU1', 'NxU2', 'Mads', 'IvX', '1DVA', 'FkD', 'wOLF', 'Zx7', 'CHuB', '6w9', 'O5O', 'xq2', 'Go4T', 'WiLD', 'DVU', 'Nw4', 'UKr'];
 
   const cityLevel = (i, j) => Math.min(i, j, 13 - i, 13 - j);
   const cityType = (i, j) => specialAt.get(i + ',' + j) || 'L' + cityLevel(i, j);
@@ -198,7 +202,15 @@
     [0.915, 0, 1, 0.185],     // Minikarte, Anleitung
     [0.925, 0.895, 1, 1],     // Knopf „Basis“
   ];
-  const inUi = (x, y, w, h) => UI_ZONES.some(([x0, y0, x1, y1]) => x >= x0 * w && x <= x1 * w && y >= y0 * h && y <= y1 * h);
+  // Anteile gelten fuer 16:9. Die Knoepfe wachsen mit der Fensterhoehe: im schmaleren Fenster sind sie anteilig breiter,
+  // vom linken bzw. rechten Rand oder von der Mitte aus.
+  const inUi = (x, y, w, h) => {
+    const k = Math.max(1, (16 / 9) * h / w);
+    return UI_ZONES.some(([x0, y0, x1, y1]) => {
+      const base = x0 === 0 ? 0 : x1 === 1 ? 1 : (x0 + x1) / 2;
+      return x >= (base + (x0 - base) * k) * w && x <= (base + (x1 - base) * k) * w && y >= y0 * h && y <= y1 * h;
+    });
+  };
 
   // ── Kamera ──
   const UNIT_STEPS = [];
@@ -221,7 +233,7 @@
     if (gaps.length) {
       let best = null;
       for (let beta = 0; beta <= 0.4001; beta += 0.02) {
-        for (let s0 = w / 3; s0 >= w / 16; s0 *= 0.995) {
+        for (let s0 = w / 1.8; s0 >= w / 16; s0 *= 0.995) {
           let score = 0;
           for (const { y, g } of gaps) {
             const m = g / (s0 * (1 + beta * (y / h - 0.5)));
@@ -316,7 +328,7 @@
       labels.push({ ...p, text: line.text, cx, cy, x0: Math.min(...xs), x1: Math.max(...xs) });
     }
     const out = { ok: false, reason: '', labels, cities: [], strongholds: [], width: w, height: h };
-    const geo = labels.filter((l) => l.full);
+    const geo = labels.filter((l) => l.full && l.type !== SH_TYPE);
     if (geo.length < 3) { out.reason = 'zu wenige Schilder erkannt'; return out; }
     // Zeilen nach Hoehe
     const sorted = geo.slice().sort((a, b) => a.cy - b.cy);
@@ -345,6 +357,7 @@
     const evaluate = (o) => {
       let score = 0; const hits = [];
       for (const l of labels) {
+        if (l.type === SH_TYPE) continue;
         const wx = o.X + l.X - ANCHOR.x, wy = o.Y + l.Y - ANCHOR.y;
         const ni = nearestIndex(wx, extra), nj = nearestIndex(wy, extra);
         const weight = l.full ? 1 : 0.5;
@@ -385,7 +398,7 @@
     for (const t of evaluate(origin).hits) if (!t.cap) labelAt.set(t.i + ',' + t.j, t.l);
     // Kein Schild fuer eine Stadt, aber eine unvollstaendige Zeile mit Kuerzel nahe dran: Kuerzel trotzdem nehmen
     for (const l of labels) {
-      if (l.full || !l.tag || !l.known) continue;
+      if (l.full || !l.tag || !l.known || l.type === SH_TYPE) continue;
       const ni = nearestIndex(origin.X + l.X - ANCHOR.x, extra), nj = nearestIndex(origin.Y + l.Y - ANCHOR.y, extra);
       if (ni && nj && ni.e < 0.4 && nj.e < 0.4 && !labelAt.has(ni.i + ',' + nj.i)) labelAt.set(ni.i + ',' + nj.i, l);
     }
@@ -403,7 +416,8 @@
         const p = toPx(X, Y);
         if (!visible(p)) continue;
         const c = sampleRGB(img, p.x, p.y, r);
-        if (c) got.push({ x: p.x, y: p.y, rgb: c });
+        // fast weiss = Meldung des Spiels ueber der Karte, keine Kachelfarbe (sonst gaelte die Kachel als frei)
+        if (c && Math.min(...c) < 215) got.push({ x: p.x, y: p.y, rgb: c });
       }
       return got;
     };
@@ -430,7 +444,7 @@
         const arm = c === 0 || c === N || rr === 0 || rr === N ? 0.2 : 0.33;
         const pts = samplePoints([[X, Y], [X - arm, Y], [X + arm, Y], [X, Y - arm], [X, Y + arm]]);
         if (pts.length < 3) continue;
-        out.strongholds.push({ c, r: rr, x: center.x, y: center.y, points: pts });
+        out.strongholds.push({ c, r: rr, x: center.x, y: center.y, points: pts, label: opts.cityLabels?.get('s' + c + ',' + rr) || null });
       }
     }
     out.toPx = (X, Y) => toPx(X, Y);
@@ -443,16 +457,22 @@
   // aus einem Ausschnitt um ihr Schild gelesen, vergroessert wie im Ranglisten-Scanner: So stoert kein Text
   // ausserhalb der Kacheln (Allianzzentren, Spielernamen, Hinweise), und die kleine Schrift wird sicher gelesen.
   const LABEL_BOX = { x0: -0.38, x1: 0.38, y0: ANCHOR.y - 0.1, y1: ANCHOR.y + 0.08 }; // um das Schild, Karten-Einheiten
+  const SH_EDGE = 0.15;
   const LABEL_TEXT_H = 0.067; // Schrifthoehe in Stadt-Abstaenden
   const LABEL_TEXT_PX = 36;   // darauf bringen (gut fuer Texterkennung, Tafel bleibt klein)
 
-  /** Ausschnitte um die Schilder der sichtbaren Staedte: [{ i, j, x0, y0, x1, y1, scale }] in Bildpixeln. */
+  /** Am Kartenrand steht das Schild eines Strongholds weiter aussen als die Mitte seines Arms. */
+  const shShift = (c) => (c === 0 ? -SH_EDGE : c === N ? SH_EDGE : 0);
+  /** Ausschnitte um die Schilder der sichtbaren Staedte und Strongholds (t: 's'): [{ i, j, x0, y0, x1, y1, scale }] in Bildpixeln. */
   function labelRegions(res) {
     if (!res || !res.ok || !res.toPx) return [];
     const w = res.width, h = res.height, extra = res.extra ?? CENTER_EXTRA;
     const out = [];
-    for (const c of res.cities) {
-      const X = W(c.i, extra), Y = W(c.j, extra);
+    const shLabels = res.labels.some((l) => l.type === SH_TYPE); // nah genug, dass auch Strongholds ein Schild haben
+    const spots = [...res.cities.map((c) => ({ i: c.i, j: c.j, X: W(c.i, extra), Y: W(c.j, extra) })),
+      ...(shLabels ? res.strongholds : []).map((s) => ({ t: 's', i: s.c, j: s.r, X: WS(s.c, extra) + shShift(s.c), Y: WS(s.r, extra) + shShift(s.r) }))];
+    for (const c of spots) {
+      const { X, Y } = c;
       const corners = [[LABEL_BOX.x0, LABEL_BOX.y0], [LABEL_BOX.x1, LABEL_BOX.y0], [LABEL_BOX.x0, LABEL_BOX.y1], [LABEL_BOX.x1, LABEL_BOX.y1]]
         .map(([dx, dy]) => res.toPx(X + dx, Y + dy));
       const mid = res.toPx(X, Y + ANCHOR.y);
@@ -464,7 +484,7 @@
       if (x1 - x0 < 16 || y1 - y0 < 8) continue;
       const unit = res.toPx(X + 0.5, Y).x - res.toPx(X - 0.5, Y).x; // Pixel je Stadt-Abstand hier
       const scale = Math.min(3, Math.max(0.75, LABEL_TEXT_PX / (LABEL_TEXT_H * unit)));
-      out.push({ i: c.i, j: c.j, x0, y0, x1, y1, scale: Math.round(scale * 100) / 100 });
+      out.push({ ...(c.t ? { t: c.t } : {}), i: c.i, j: c.j, x0, y0, x1, y1, scale: Math.round(scale * 100) / 100 });
     }
     return out;
   }
@@ -515,19 +535,19 @@
     return out;
   }
 
-  /** Schild je Stadt aus den gelesenen Ausschnitten: Map 'i,j' → { tag, known, full, text } (fehlt = nichts gelesen). */
+  /** Schild je Stadt ('i,j') und Stronghold ('sc,r') aus den gelesenen Ausschnitten: Map → { tag, known, full, text } (fehlt = nichts gelesen). */
   function cityLabels(regions, regionLines, tags = DEFAULT_TAGS) {
     const map = new Map();
     regions.forEach((r, k) => {
       const lines = (regionLines?.[k] || []).slice().sort((a, b) => Math.min(...a.box.map((p) => p[0])) - Math.min(...b.box.map((p) => p[0])));
-      const want = cityType(r.i, r.j);
+      const want = r.t === 's' ? SH_TYPE : cityType(r.i, r.j);
       const cands = [];
       for (const l of lines) { const p = parseLabel(l.text, tags); if (p) cands.push({ p, text: l.text }); }
       // Kuerzel und Name als getrennte Zeilen gelesen: zusammen versuchen (ohne die Stufe im Wappen davor)
       const joined = lines.map((l) => l.text).filter((t) => !/^\d{1,2}$/.test(t.trim())).join('');
       if (joined) { const p = parseLabel(joined, tags); if (p) cands.push({ p, text: joined }); }
-      const best = cands.find((c) => c.p.type === want && c.p.tag) || cands.find((c) => c.p.type === want) || cands.find((c) => c.p.tag);
-      if (best) map.set(r.i + ',' + r.j, { tag: best.p.tag, known: best.p.known, full: best.p.full, text: best.text });
+      const best = cands.find((c) => c.p.type === want && c.p.tag) || cands.find((c) => c.p.type === want) || (want !== SH_TYPE && cands.find((c) => c.p.tag && c.p.type !== SH_TYPE));
+      if (best) map.set((r.t || '') + r.i + ',' + r.j, { tag: best.p.tag, known: best.p.known, full: best.p.full, text: best.text });
     });
     return map;
   }
@@ -537,6 +557,8 @@
   const SAND_SAT = 0.68;   // Sandtoene (Farbton 15–60°) bis hierhin frei: roetlicher Sand um die Pyramide, im Video
                            // noch kraeftiger; Allianzen in diesem Farbbereich (ZpA, NxU2) liegen ueber 0,85
   const SAME_COLOR = 9;    // Lab-Abstand: gleiche Allianzfarbe (Messstreuung ~1–3; IvX/NxU1 liegen 14 auseinander)
+  const UNNAMED_COLOR = 4.5; // Farben ohne Kuerzel (kleine Allianzen am Rand) liegen dichter: xq2 oben links und das Gruen
+                           // unten links nur 7 auseinander (Aufnahme 30.12.2026), Streuung in einer Aufnahme bis 3
   const NAMED_COLOR = 20;  // vom Nutzer benannte Farbe: Screenshot und Video weichen voneinander ab
 
   function hue([r, g, b]) {
@@ -563,7 +585,7 @@
 
   /**
    * Alle ausgewerteten Bilder zusammenfuehren. names = { 'farbe-hex': 'Name' } (vom Nutzer benannte Farben,
-   * Schluessel = hex der Farbgruppe). Liefert { tiles: [{t, a, b, owner, source, color, votes}], palette, unknown }.
+   * Schluessel = hex der Farbgruppe). Ein Name gilt nur fuer die eine Farbe der Aufnahme, die am naechsten liegt. Liefert { tiles: [{t, a, b, owner, source, color, votes}], palette, unknown }.
    * owner: '' = frei, Kuerzel = Allianz, '?n' = unbekannte Farbe n.
    */
   function merge(frames, names = {}) {
@@ -572,7 +594,7 @@
     for (const f of frames) {
       if (!f || !f.ok) continue;
       for (const c of f.cities) add('c' + c.i + ',' + c.j, { color: tileColor(c.points), label: c.label });
-      for (const s of f.strongholds) add('s' + s.c + ',' + s.r, { color: tileColor(s.points), label: null });
+      for (const s of f.strongholds) add('s' + s.c + ',' + s.r, { color: tileColor(s.points), label: s.label || null });
     }
     // Farben der Allianzen aus den Kuerzeln (nur eindeutig gefaerbte Staedte)
     const palette = []; // { tag, lab, rgb, n }
@@ -586,13 +608,31 @@
         if (o.label?.tag && o.label.known !== false && !isTerrain(o.color) && o.color.agree >= Math.min(3, o.color.n)) learn(o.label.tag, o.color);
       }
     }
+    // Farben ohne Kuerzel in dieser Aufnahme
+    const groups = []; // { lab, rgb, n }
+    for (const list of obs.values()) {
+      for (const { color } of list) {
+        if (isTerrain(color) || color.agree < Math.min(3, color.n) || palette.some((p) => labDist(p.lab, color.lab) < SAME_COLOR)) continue;
+        const g = groups.find((q) => labDist(q.lab, color.lab) < UNNAMED_COLOR);
+        if (g) g.n++; else groups.push({ lab: color.lab, rgb: color.rgb, n: 1 });
+      }
+    }
     // Vom Nutzer benannte Farben (gespeichert) dazu, wenn das Kuerzel nicht schon mit derselben Farbe da ist
+    const wanted = [];
     for (const [hx, tag] of Object.entries(names || {})) {
       const m = /^#?([0-9a-f]{6})$/i.exec(hx);
       if (!m || !tag) continue;
       const rgb = [0, 2, 4].map((k) => parseInt(m[1].slice(k, k + 2), 16));
       const lab = srgbToLab(...rgb);
-      if (!palette.some((p) => p.tag === tag || labDist(p.lab, lab) < SAME_COLOR)) palette.push({ tag, lab, rgb, n: 0, named: true });
+      if (palette.some((p) => p.tag === tag || labDist(p.lab, lab) < SAME_COLOR)) continue;
+      for (const g of groups) { const d = labDist(g.lab, lab); if (d < NAMED_COLOR) wanted.push({ g, tag, d }); }
+    }
+    // naechste Paare zuerst, jede Farbe und jeder Name nur einmal
+    wanted.sort((x, y) => x.d - y.d);
+    for (const { g, tag } of wanted) {
+      if (g.used || palette.some((p) => p.tag === tag)) continue;
+      g.used = true;
+      palette.push({ tag, lab: g.lab.slice(), rgb: g.rgb.slice(), n: 0, named: true });
     }
     // Eine Allianz hat genau eine Farbe: weitere Farben unter demselben Kuerzel sind falsch gelesene Schilder
     // (z. B. „NxU1“ auf einer gelben NxU2-Stadt). Gleiche Farbe fuer zwei Kuerzel: das haeufigere gilt.
@@ -605,8 +645,8 @@
       if (isTerrain(color)) return { owner: '', dist: 0 };
       let best = null;
       for (const p of palette) { const d = labDist(p.lab, color.lab); if (!best || d < best.d) best = { p, d }; }
-      if (best && best.d < (best.p.named ? NAMED_COLOR : SAME_COLOR)) return { owner: best.p.tag, dist: best.d };
-      let u = unknown.find((q) => labDist(q.lab, color.lab) < SAME_COLOR);
+      if (best && best.d < (best.p.named ? UNNAMED_COLOR : SAME_COLOR)) return { owner: best.p.tag, dist: best.d };
+      let u = unknown.find((q) => labDist(q.lab, color.lab) < UNNAMED_COLOR);
       if (!u) { u = { id: '?' + (unknown.length + 1), lab: color.lab.slice(), rgb: color.rgb.slice(), n: 0 }; unknown.push(u); }
       u.n++;
       return { owner: u.id, dist: labDist(u.lab, color.lab) };
@@ -649,7 +689,46 @@
       tiles.push({ t, a, b, owner: ranked[0][0], votes: ranked, sure: ranked[0][1] / total >= 0.75, source, color: hex(color.rgb) });
     }
     tiles.sort((x, y) => (x.t === y.t ? (x.b - y.b) || (x.a - y.a) : x.t < y.t ? -1 : 1));
-    return { tiles, palette: palette.map((p) => ({ tag: p.tag, color: hex(p.rgb), n: p.n, named: !!p.named })), unknown: unknown.map((u) => ({ id: u.id, color: hex(u.rgb), n: u.n })) };
+    return { tiles, palette: palette.map((p) => ({ tag: p.tag, color: hex(p.rgb), n: p.n, named: !!p.named })), unknown: unknown.filter((u) => tiles.some((t) => t.owner === u.id)).map((u) => ({ id: u.id, color: hex(u.rgb), n: u.n })) };
+  }
+
+  const MAX_HOLD = 8; // hoechstens 8 Strongholds und 8 Staedte je Allianz (Spielregel)
+  const AREA_GAP = 2; // Kacheln mit hoechstens so viel Abstand gehoeren zum selben Gebiet
+
+  /**
+   * Gleiche Farbe fuer zwei Allianzen: Haelt ein Kuerzel mehr als erlaubt und liegt es in getrennten Gebieten, kann nur
+   * das groesste zu ihm gehoeren. Liefert die uebrigen Gebiete [{ tag, key, tiles }] (tiles = Eintraege aus merge().tiles).
+   */
+  function splitAreas(tiles) {
+    const byTag = new Map();
+    for (const t of tiles) {
+      if (!t.owner || t.owner.startsWith('?')) continue;
+      if (!byTag.has(t.owner)) byTag.set(t.owner, []);
+      byTag.get(t.owner).push(t);
+    }
+    const pos = (t) => (t.t === 's' ? [t.a, t.b] : [t.a - 0.5, t.b - 0.5]);
+    const out = [];
+    for (const [tag, list] of byTag) {
+      if (['s', 'c'].every((k) => list.filter((t) => t.t === k).length <= MAX_HOLD)) continue;
+      const rest = new Set(list);
+      const areas = [];
+      while (rest.size) {
+        const first = rest.values().next().value;
+        rest.delete(first);
+        const area = [first];
+        for (const t of area) {
+          const [x, y] = pos(t);
+          for (const o of [...rest]) {
+            const [ox, oy] = pos(o);
+            if (Math.max(Math.abs(ox - x), Math.abs(oy - y)) <= AREA_GAP) { rest.delete(o); area.push(o); }
+          }
+        }
+        areas.push(area);
+      }
+      areas.sort((x, y) => y.length - x.length);
+      for (const area of areas.slice(1)) out.push({ tag, key: tag + '@' + area[0].t + area[0].a + ',' + area[0].b, tiles: area });
+    }
+    return out;
   }
 
   /** Kamera einer Sitzung aus den einzelnen Bildern (Median), damit Bilder mit wenig Schildern sicherer liegen. */
@@ -663,6 +742,6 @@
   return {
     N, CAPITOL, CENTER_EXTRA, SPECIAL, LEVEL_NAMES, SPECIAL_NAMES, DEFAULT_TAGS,
     cityLevel, cityType, isSpecial, parseLabel, matchTag, tagKey,
-    analyzeFrame, merge, sessionCamera, srgbToLab, hex, labelRegions, ocrRegions, cityLabels,
+    analyzeFrame, merge, splitAreas, MAX_HOLD, sessionCamera, srgbToLab, hex, labelRegions, ocrRegions, cityLabels,
   };
 });
